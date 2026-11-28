@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/retro_screen.h"
+#include "app/translation_pack.h"
 
 #include "app/retro_cartridge.h"
 #include "app/retro_font.h"
@@ -22,7 +23,7 @@ public:
           battle(!page.alternate && w.battle(cart)), cursor(cart.byte(0xc26b)),
           party_size(std::min(4u, cart.byte(0xc4f0) + 1)),
           // The US cartridge uses a special tile for H in its HP counter.
-          br(cart.byte(0x30a9) != 0xf4) {}
+          br(!cart.translation() && cart.byte(0x30a9) != 0xf4) {}
 
     void draw() const {
         const bool cards_visible=field.active ? field.cards_visible() :
@@ -185,6 +186,18 @@ private:
     // These lists contain two tile rows per label, with the visible letters
     // in the upper row. Spell names use a separate layout in Cartridge.
     std::string native_row(unsigned operand, unsigned columns, unsigned index, unsigned bank = 27) const {
+        if (const auto* translation=cart.translation()) {
+            std::string_view key;
+            switch (operand) {
+            case 0x30d6: key="BattleMenu";break;
+            case 0x36f0: key="WorldMenu";break;
+            case 0x3766: key="ItemActionMenu";break;
+            case 0x3784: key="ToolShopMenu";break;
+            case 0x3a33: key="HapsbyTravelMenu";break;
+            case 0x37b0: key="ChoiceMenu";break;
+            }
+            if (!key.empty()) return translation->menus.find(key)->second.at(1+index);
+        }
         const auto offset = 2 * columns * (1 + 2 * index);
         return cart.tile_row(cart.word(operand) + offset + 2, columns - 2, bank);
     }
@@ -225,7 +238,14 @@ private:
         const auto name=[&](const Screen& layer) {
             layer.panel(100, 4, 94, 22);
             layer.label(107, 11, cart.enemy_name());
-            if (count > 1) layer.value(188, 11, "×" + to_string(count), grey);
+            if (count > 1) {
+                const auto group="×"+to_string(count);
+                if (cart.translation() && 107+text_width(cart.enemy_name())+3>188-text_width(group)) {
+                    layer.panel(100,4,94,31);
+                    layer.label(107,10,cart.enemy_name());
+                    layer.value(188,22,group,grey);
+                } else layer.value(188,11,group,grey);
+            }
         };
         if (field.active) {
             constexpr std::array edges{0,4,6,17,22};
@@ -430,7 +450,9 @@ private:
         const auto* redraw=w.inventory_redraw();
         const bool main = !w.show(Window::actions) && !targeting();
         const bool page_focus = !redraw && count > 8 && !cursor && main && has_selector(Window::items);
-        const int wd = battle ? 92 : 156;
+        int wd=battle ? 92 : 156;
+        if (battle && cart.translation()) for (unsigned i=0;i<8 && first+i<count;++i)
+            wd=std::max(wd,20+text_width(cart.item_name(cart.byte(0xc4c0+first+i))));
         list_motion(Window::items,4,104,count>8 ? 5 : 3,23,10,8,[&](const Screen& layer) {
             layer.panel(4, 4, wd, 104);
             layer.label(11, 10, native_row(0x36f0, 6, 2), gold);
@@ -600,7 +622,9 @@ private:
     }
     void choices(unsigned operand, unsigned columns, unsigned count, unsigned bank,
                  const WindowRows* motion=nullptr) const {
-        const int wd = count == 3 ? 66 : 54;
+        int wd=count==3 ? 66 : 54;
+        if (cart.translation()) for (unsigned i=0;i<count;++i)
+            wd=std::max(wd,20+text_width(native_row(operand,columns,i,bank)));
         // The choices stay above every dialogue that asks the question.
         const int ht = 10 + 11 * static_cast<int>(count);
         const int y = (battle || page.lines.size() > 3 || page.alternate ? 114 : 136) - 4 - ht;

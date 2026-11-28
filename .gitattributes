@@ -5,3 +5,5 @@ tools/mesence/mesence-2.2.1-block-io.patch -whitespace
 tools/mesence/mesence-2.2.1-ld-a-ir.patch -whitespace
 # Preserve the pinned upstream CRLF, including upstream trailing whitespace.
 third_party/nuked-opll/opll.[ch] -text -whitespace
+# Keep miniz's pinned upstream sources byte for byte.
+third_party/miniz/miniz*.[ch] -text -whitespace

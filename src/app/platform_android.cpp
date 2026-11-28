@@ -52,5 +52,25 @@ std::optional<std::filesystem::path> pick_rom_file(SDL_Window*,Language) {
     if (extension!=".sms" && extension!=".zip") throw std::runtime_error("Unsupported ROM suffix.");
     return production_save_folder()/"roms"/(".import"+extension);
 }
+std::optional<std::filesystem::path> pick_translation_file(SDL_Window*,Language) {
+    auto* env=static_cast<JNIEnv*>(SDL_AndroidGetJNIEnv());
+    if (env->PushLocalFrame(8)<0) throw std::runtime_error("Cannot allocate translation picker frame.");
+    struct Frame {JNIEnv* env;~Frame(){env->PopLocalFrame(nullptr);}} frame{env};
+    auto activity=static_cast<jobject>(SDL_AndroidGetActivity());
+    auto method=env->GetMethodID(env->GetObjectClass(activity),"chooseTranslation","()Ljava/lang/String;");
+    auto result=method ? static_cast<jstring>(env->CallObjectMethod(activity,method)) : nullptr;
+    if (env->ExceptionCheck()) {
+        env->ExceptionDescribe();env->ExceptionClear();
+        throw std::runtime_error("Cannot read the selected translation document.");
+    }
+    if (!result) return {};
+    const char* chars=env->GetStringUTFChars(result,nullptr);
+    if (!chars) {env->ExceptionClear();throw std::runtime_error("Cannot read translation staging name.");}
+    const std::string name(chars);
+    env->ReleaseStringUTFChars(result,chars);
+    if (!name.starts_with("picked-") || !name.ends_with(".zip") || name.find('/')!=name.npos)
+        throw std::runtime_error("Invalid translation staging name.");
+    return production_save_folder()/"translations"/name;
+}
 void open_folder(const std::filesystem::path&) { throw std::logic_error("Folder action is hidden on Android."); }
 }

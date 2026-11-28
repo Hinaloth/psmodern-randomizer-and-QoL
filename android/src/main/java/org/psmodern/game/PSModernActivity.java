@@ -23,6 +23,8 @@ import java.util.concurrent.CountDownLatch;
 
 public final class PSModernActivity extends SDLActivity {
     private static final int PICK_ROM = 901;
+    private static final int PICK_TRANSLATION = 902;
+    private static final int PACK_LIMIT = 64 * 1024 * 1024;
     private static final int LIMIT = 512 * 1024 + 1;
     private static final class Pick {
         final CountDownLatch ready = new CountDownLatch(1);
@@ -60,6 +62,62 @@ public final class PSModernActivity extends SDLActivity {
         return pick.suffix;
     }
 
+    private Pick translation;
+    // Only the launcher calls this. A slow provider owns its private temp
+    // file until the matching activity accepts it. Destruction wakes SDL
+    // immediately even while the provider is blocked in read().
+    public String chooseTranslation() throws IOException, InterruptedException {
+        final Pick pick = new Pick();
+        synchronized (this) {
+            if (closing) return null;
+            translation = pick;
+        }
+        runOnUiThread(() -> {
+            synchronized (this) { if (translation != pick) return; }
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+            try { startActivityForResult(intent, PICK_TRANSLATION); }
+            catch (RuntimeException e) { finishTranslation(pick, null, e.toString()); }
+        });
+        pick.ready.await();
+        if (pick.error != null) throw new IOException(pick.error);
+        return pick.suffix;
+    }
+    private synchronized boolean finishTranslation(Pick pick, File file, String error) {
+        if (translation != pick) return false;
+        translation = null;
+        pick.suffix = file == null ? null : file.getName();
+        pick.error = error;
+        pick.ready.countDown();
+        return true;
+    }
+    private void readTranslation(Pick pick, Uri uri) {
+        File temp = null;
+        try {
+            File root = getExternalFilesDir(null);
+            if (root == null) throw new IOException("App storage unavailable.");
+            File dir = new File(root, "translations");
+            temp = File.createTempFile("picked-", ".zip", dir);
+            try (InputStream in = getContentResolver().openInputStream(uri);
+                 FileOutputStream out = new FileOutputStream(temp)) {
+                if (in == null) throw new IOException("Cannot open selected ZIP.");
+                int total = 0, n;
+                byte[] buffer = new byte[32768];
+                while ((n = in.read(buffer)) != -1) {
+                    synchronized (this) { if (translation != pick) return; }
+                    if (n == 0 || n > PACK_LIMIT - total) throw new IOException("Invalid translation ZIP size.");
+                    out.write(buffer, 0, n);
+                    total += n;
+                }
+            }
+            if (finishTranslation(pick, temp, null)) temp = null;
+        } catch (Exception e) {
+            finishTranslation(pick, null, e.toString());
+        } finally {
+            if (temp != null) temp.delete();
+        }
+    }
+
     private synchronized void finishPick(Pick pick, String suffix, byte[] bytes, String error) {
         if (pending != pick) return;
         pick.suffix = suffix;
@@ -71,6 +129,15 @@ public final class PSModernActivity extends SDLActivity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == PICK_TRANSLATION) {
+            final Pick pick;
+            synchronized (this) { pick = translation; }
+            if (pick == null) return;
+            Uri uri = data == null ? null : data.getData();
+            if (result != RESULT_OK || uri == null) finishTranslation(pick, null, null);
+            else new Thread(() -> readTranslation(pick, uri), "Translation reader").start();
+            return;
+        }
         if (request != PICK_ROM) return;
         final Pick pick;
         synchronized (this) { pick = pending; }
@@ -109,6 +176,7 @@ public final class PSModernActivity extends SDLActivity {
     @Override protected void onDestroy() {
         synchronized (this) {
             closing = true;
+            if (translation != null) finishTranslation(translation, null, null);
             if (pending != null) finishPick(pending, null, null, null);
         }
         super.onDestroy();

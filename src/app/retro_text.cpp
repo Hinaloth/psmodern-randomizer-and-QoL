@@ -66,11 +66,14 @@ void RetroTextSession::begin(Machine& m,TextKey key,const WindowState& windows) 
     CartridgeText cartridge(data);
     const auto& source=source_ ? *source_ : static_cast<const TextSource&>(cartridge);
     const auto script=source.resolve(key,{data.member_name(data.byte(0xc2c2)),data.enemy_name(),
-                                          data.item_name(data.byte(0xc2c4)),data.word(0xc2c5)});
+                                          data.item_name(data.byte(0xc2c4)),data.word(0xc2c5),
+                                          data.byte(0xc2c2)&3,data.byte(0xc2c4),data.byte(0xc2e6)&127,trader_refusal_});
+    trader_refusal_=false;
     alternate_=key.event==TextEvent::alternate_layout;
     const bool battle=!alternate_ && windows.battle(data);
     const unsigned lines=battle ? 2u : 4u;
     native_pacing_=!source_;
+    translation_started_=false;
     native_closing_=false;
     native_append_=native_pacing_ && key.event==TextEvent::append;
     title_scroll_at_=native_append_ ? script.second_title_row : 0;
@@ -78,7 +81,7 @@ void RetroTextSession::begin(Machine& m,TextKey key,const WindowState& windows) 
     clears_.clear();
     native_pages_.clear();
     std::string retained;
-    if (key.event==TextEvent::append && !view_.lines.empty()) retained=view_.lines.back();
+    if (script.keep_previous && key.event==TextEvent::append && !view_.lines.empty()) retained=view_.lines.back();
     for (unsigned i=0;i<script.pages.size();++i) {
         auto part=paginate(script.pages[i],battle ? 224 : 230,lines);
         if (part.empty()) part.emplace_back();
@@ -88,10 +91,8 @@ void RetroTextSession::begin(Machine& m,TextKey key,const WindowState& windows) 
         if (keep) part.front().insert(part.front().begin(),std::move(retained));
         retained.clear();
         pages_.insert(pages_.end(),std::make_move_iterator(part.begin()),std::make_move_iterator(part.end()));
-        if (native_pacing_) {
-            native_pages_.resize(pages_.size());
-            native_pages_[first].retained=static_cast<unsigned>(keep);
-        }
+        native_pages_.resize(pages_.size());
+        native_pages_[first].retained=static_cast<unsigned>(keep);
         for (const auto& turn:script.breaks) {
             if (turn.page!=i) continue;
             if (native_pacing_) {
@@ -103,7 +104,7 @@ void RetroTextSession::begin(Machine& m,TextKey key,const WindowState& windows) 
             }
         }
     }
-    if (pages_.empty()) pages_.emplace_back();
+    if (pages_.empty()) { pages_.emplace_back();native_pages_.emplace_back(); }
     page_=0;
     printer_=true;
     caller_sp_=m.cpu().sp.uint16_value;
@@ -113,7 +114,7 @@ void RetroTextSession::begin(Machine& m,TextKey key,const WindowState& windows) 
         return;
     }
     pending_=awaiting_picture_=false;
-    if (!native_append_) show_native_page();
+    if (!native_append_) start_reveal();
 }
 void RetroTextSession::update_page() {
     automatic_=false;
@@ -123,33 +124,40 @@ void RetroTextSession::update_page() {
         break;
     }
     pending_=page_+1<pages_.size() || ending_==TextEnd::button;
-    view_={pages_[page_],!automatic_ && page_+1<pages_.size(),alternate_,++revision_};
+    start_reveal();
+    view_.more=!revealing() && !automatic_ && page_+1<pages_.size();
     awaiting_picture_=true;
 }
-void RetroTextSession::show_native_page() {
+void RetroTextSession::start_reveal() {
     const auto& layout=pages_[page_];
-    native_line_=native_pages_[page_].retained;
+    reveal_line_=native_pages_[page_].retained;
     view_={std::vector<std::string>(layout.size()),false,alternate_,++revision_};
-    if (native_line_) view_.lines.front()=layout.front();
-    native_remaining_=0;
-    for (auto line=layout.begin()+native_line_; line!=layout.end(); ++line)
-        native_remaining_+=static_cast<unsigned>(std::count_if(line->begin(),line->end(),[](char c) { return c!=' '; }));
+    if (reveal_line_) view_.lines.front()=layout.front();
+    while (revealing() && layout[reveal_line_].empty()) ++reveal_line_;
+}
+bool RetroTextSession::revealing() const {
+    return page_<pages_.size() && reveal_line_<pages_[page_].size();
+}
+void RetroTextSession::reveal_glyph() {
+    const auto& layout=pages_[page_];
+    const auto& line=layout[reveal_line_];
+    auto& shown=view_.lines[reveal_line_];
+    // Word wrapping is fixed before printing. Include the inter-word space
+    // with the next glyph and keep all bytes of its UTF-8 scalar together.
+    const auto next=line.find_first_not_of(' ',shown.size());
+    if (next!=std::string::npos)
+        shown.append(line,shown.size(),next-shown.size()+glyph_bytes(std::string_view(line).substr(next)));
+    if (next==std::string::npos || shown.size()==line.size()) {
+        ++reveal_line_;
+        while (revealing() && layout[reveal_line_].empty()) ++reveal_line_;
+    }
+    view_.revision=++revision_;
 }
 void RetroTextSession::reveal_native_glyph() {
-    if (!native_remaining_) return;
-    const auto& layout=pages_[page_];
-    for (; native_line_<layout.size(); ++native_line_) {
-        auto& shown=view_.lines[native_line_];
-        // The cartridge decoder produces one byte per character. Layout can
-        // discard or insert spaces, so a visible glyph claims the next letter.
-        const auto next=layout[native_line_].find_first_not_of(' ',shown.size());
-        if (next==std::string::npos) continue;
-        shown.assign(layout[native_line_],0,next+1);
-        view_.revision=++revision_;
-        break;
-    }
+    if (!revealing()) return;
+    reveal_glyph();
     const bool extra_page=page_+1<pages_.size() && !native_pages_[page_].next_break;
-    if (--native_remaining_==0 && extra_page)
+    if (!revealing() && extra_page)
         view_.more=pending_=awaiting_picture_=true;
 }
 std::optional<std::uint16_t> RetroTextSession::observe_native(Machine& m,unsigned pc) {
@@ -185,12 +193,12 @@ std::optional<std::uint16_t> RetroTextSession::observe_native(Machine& m,unsigne
         // entry resumes the same message at the next address.
         if (hl==native_pages_[page_].next_break) {
             ++page_;
-            show_native_page();
+            start_reveal();
         }
     } else if (!alternate_ && pc==0x31fa && cpu.sp.uint16_value==caller_sp_) {
         if (native_append_) {
             native_append_=false;
-            show_native_page(); // the append's native scroll has finished
+            start_reveal(); // the append's native scroll has finished
         }
         if (title_scroll_at_ && hl==title_scroll_at_ && native_pages_[page_].retained) {
             // The native window just scrolled again. Retire the previous
@@ -198,14 +206,14 @@ std::optional<std::uint16_t> RetroTextSession::observe_native(Machine& m,unsigne
             pages_[page_].erase(pages_[page_].begin());
             view_.lines.erase(view_.lines.begin());
             native_pages_[page_].retained=0;
-            --native_line_;
+            --reveal_line_;
             title_scroll_at_=0;
             view_.revision=++revision_;
         }
         const auto& current=native_pages_[page_];
         if (current.next_break && hl==current.next_break+1) {
             ++page_;
-            show_native_page();
+            start_reveal();
         } else if (current.button && hl==current.next_break) {
             view_.more=true;
         }
@@ -215,7 +223,7 @@ std::optional<std::uint16_t> RetroTextSession::observe_native(Machine& m,unsigne
     return {};
 }
 void RetroTextSession::presented(const TextPage& page) {
-    if (page.revision!=view_.revision) return;
+    if (page.revision!=view_.revision || (!native_pacing_ && revealing())) return;
     awaiting_picture_=false;
     if (native_pacing_ || !automatic_) return;
     for (const auto& clear:clears_) {
@@ -248,12 +256,18 @@ FrameInput RetroTextSession::input(FrameInput input,bool paused) {
         if (native_pacing_) {
             pending_=false;
             ++page_;
-            show_native_page();
+            start_reveal();
         } else {
             pressed_mask_=static_cast<std::uint8_t>((p.one ? 0x10 : 0) | (p.two ? 0x20 : 0));
             if (page_+1<pages_.size()) { ++page_;update_page(); }
             else {pending_=false;}
         }
+    }
+    // Imported scripts can outlast the native stream. Continue at the
+    // printer's one visible glyph per emulated frame even in its IRQ wait.
+    if (printer_ && translation_started_ && !paused && revealing()) {
+        reveal_glyph();
+        if (!revealing()) view_.more=!automatic_ && page_+1<pages_.size();
     }
     if (pending_ || held_) p.one=p.two=false;
     return input;
@@ -357,10 +371,12 @@ std::optional<std::uint16_t> RetroTextSession::observe(Machine& m,unsigned pc,co
         return {};
     }
     if (pc==0x31fa && !alternate_) {
+        translation_started_=true; // the native window has opened or scrolled
         const auto code=m.peek(cpu.hl.uint16_value);
         if (code==0x5f) native_clear(cpu.hl.uint16_value);
         if (code<0x62 || code>=0x80) return {};
     } else if (pc==0x338e && alternate_) {
+        translation_started_=true;
         const auto code=cpu.af.uint8_values.at_1;
         if (code==0x5f) native_clear(cpu.hl.uint16_value);
         if (code!=0x63 && code!=0x65) return {};

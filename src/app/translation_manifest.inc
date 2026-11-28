@@ -1,0 +1,16 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Inflated members of the official v2.6.1 source archive.
+    {"script.yaml", 223555, "a6cfe09c0340c63029066ed53c99ca349e0584bb50d4d9cf9f0b8b23056a6ca3"},
+    {"menus.yaml", 15272, "ef416bd2e79011305587d82b95049d5d909dbe00d9a03d396607d3b5e5173ef8"},
+    {"en/script.yaml", 74654, "ceb98f9c94c80d2988a51ddfa97599cecacccf40cef3d249f5055649bce3f825"},
+    {"en/menus.yaml", 5070, "5c33730e286507ae9f165271674d423c9cccdd3b85e661c7f1dcc33a6a4b6b43"},
+    {"en/lists.asm", 17489, "443165cacf92475887889197a8ce8b77628bc67917596ad13d9245120f8b6433"},
+    {"en/articles.asm", 482, "b19d9f266a5e0bf28291d9e26ca0416f8493947df1e390846b0a72a93603ce26"},
+    {"en/pronouns.asm", 229, "fa8414e0940fcb2d5f0f932bcb2b4b6484ef7fbb4c65ce249a72c16188ade865"},
+    {"en/plurals.asm", 219, "4d7a8b7cd7be50dc2edee28e3fdf80d656e5d0396c7751da84b45e2859e3ff80"},
+    {"literal/script.yaml", 68, "37bad4a3eb0ea08fc20b22ee404f0200554a69a8bcf3f19a3c9460fbf787ab77"},
+    {"literal/menus.yaml", 65, "577af0c153535a4e87514ddfef52908abf79732d1738c597bb91cda73099d6bf"},
+    {"literal/lists.asm", 10005, "da3d50d217a63606b2562ce397d24e6640d4722c7f279e77d4c368808434a180"},
+    {"literal/articles.asm", 482, "3f8eb8a27b0ca4cdb74510d80bbbbe9447aedefe7ff31dfdb75e2dfe11a9e08e"},
+    {"literal/pronouns.asm", 229, "fa8414e0940fcb2d5f0f932bcb2b4b6484ef7fbb4c65ce249a72c16188ade865"},
+    {"literal/plurals.asm", 219, "4d7a8b7cd7be50dc2edee28e3fdf80d656e5d0396c7751da84b45e2859e3ff80"},

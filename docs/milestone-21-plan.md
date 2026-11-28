@@ -1,6 +1,6 @@
 # Milestone 21 plan - SMS Power! v2.6.1 English retranslations
 
-**Tier A. Status: approved plan (2026-11-28); implementation not started.**
+**Tier A. Status: approved plan (2026-11-28); implementation authorized 2026-11-28.**
 Twenty-first milestone of the [roadmap](roadmap.md); builds on
 [milestone 20](milestone-20-plan.md)'s `RetroTextSession`, `TextSource` and
 256x192 VWF interface.
@@ -60,6 +60,10 @@ to play PSModern with **either** English variant inside that single archive:
      member manifest and merge/precedence rules:
      - Scripts: base `psrp/script.yaml`, merged with `psrp/en/script.yaml` by
        `offsets` for `en` (applying upstream's nonempty-`offsets` active rule).
+     - Continue exceptions (maintainer decision, 2026-11-28): use the five
+       inactive ZIP translations for the original load/delete conversation
+       (#07e3, #07ee, #07fe, #082f, #083a). Both cartridge routes were
+       observed on US and BR. Count these separately from the 459 active records.
      - Menus: base `psrp/menus.yaml`, merged with `psrp/en/menus.yaml` by
        `name` for `en`, applying upstream precedence **selected language first,
        then `all`**; decode tile-layout characters before glyph coverage checks.
@@ -139,7 +143,8 @@ to play PSModern with **either** English variant inside that single archive:
 - **Automated suite:** complete Windows suite (0 skips); public CI (Windows +
   macOS, no ROM, synthetic ZIP/text fixtures only) passes; local tests verify
   the real v2.6.1 ZIP (`en` and `literal`), every variant's spell fit + 5-spell
-  height, physical press counts on US/BR (`<wait more>`, `<wait>`, `<end>`),
+  height, displayed first glyph, partial line and completed line in the opening
+  and NPC dialogue for both translations on US/BR, physical press counts (`<wait more>`, `<wait>`, `<end>`),
   cold-start BR-only (launcher + CLI), missing-pack notice, post-rename flush
   retry, recording passivity, `01:4668`->`01:4676` credits transition, save
   round-trips and clean packages (both git-archive and `-UseWorkingTree` APK).

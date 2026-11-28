@@ -175,7 +175,7 @@ try {
 		New-Item -ItemType Directory -Path $src | Out-Null
 		New-Item -ItemType Directory -Path (Join-Path $src 'third_party') | Out-Null
 		# Copy only the source items needed for the Android build.
-		foreach ($item in @('CMakeLists.txt', 'LICENSE', 'cmake', 'src', 'android', 'third_party\nuked-opll')) {
+		foreach ($item in @('CMakeLists.txt', 'LICENSE', 'cmake', 'src', 'android', 'third_party\nuked-opll', 'third_party\miniz')) {
 			$from = Join-Path $repository $item
 			$to = Join-Path $src $item
 			if (Test-Path -LiteralPath $from -PathType Container) {
@@ -253,6 +253,7 @@ try {
 	# 4. Inspect APK contents: required files, notices, and zero forbidden files.
 	$requiredEntries = @(
 		'assets/PSModern-LICENSE.txt',
+		'assets/miniz-LICENSE.txt',
 		'assets/Nuked-OPLL-LICENSE.txt',
 		'assets/SDL2-LICENSE.txt',
 		'assets/LIBCXX-LICENSE.txt',
@@ -271,7 +272,7 @@ try {
 		$entryMap = @{}
 		foreach ($e in $zip.Entries) {
 			$entryMap[$e.FullName] = $e
-			if ($e.FullName -match '\.(sms|gg|sav|srm|options|lock|psrec|pdb)$') {
+			if ($e.FullName -match '\.(sms|gg|sav|srm|options|lock|psrec|pdb|zip|pack|stage|yaml|asm|tbl)$') {
 				throw "Forbidden file in APK: $($e.FullName)"
 			}
 		}
@@ -283,6 +284,9 @@ try {
 		if ($thirdParty -notmatch [regex]::Escape("PSModern $version (Android)") -or
 			$thirdParty -notmatch [regex]::Escape("commit $head")) {
 			throw 'assets/THIRD-PARTY.txt does not match expected version and commit'
+		}
+		if ($thirdParty -notmatch [regex]::Escape('assets/miniz-LICENSE.txt')) {
+			throw 'assets/THIRD-PARTY.txt is missing the miniz notice'
 		}
 		if ($thirdParty -notmatch [regex]::Escape('assets/Nuked-OPLL-LICENSE.txt')) {
 			throw 'assets/THIRD-PARTY.txt is missing the Nuked-OPLL notice'

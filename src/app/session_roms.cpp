@@ -7,7 +7,7 @@
 namespace psmodern::app {
 SessionRoms load_session_roms(const std::filesystem::path& primary,const RomList& remembered,
                              LanguagePreference preference,bool restricted,
-                             const std::optional<std::filesystem::path>& sound_path) {
+                             const std::optional<std::filesystem::path>& sound_path,InstalledTranslation translation) {
     auto loaded=load_rom(primary);
     SessionRoms result;
     result.source_version=loaded.version;result.preference=preference;result.restricted=restricted;
@@ -24,9 +24,14 @@ SessionRoms load_session_roms(const std::filesystem::path& primary,const RomList
             result.warnings.push_back(std::string("Companion ROM unavailable: ")+e.what());
         }
     }
-    const auto wanted=resolve_language(preference,result.source_version);
-    if(result.available(wanted))result.active=wanted;
-    else result.language_unavailable=true;
+    result.pack=std::move(translation.pack);
+    if (translation.warning) result.warnings.push_back(*translation.warning);
+    if (sms_language(preference)) result.language_unavailable=!result.pack;
+    else {
+        const auto wanted=resolve_language(preference,result.source_version);
+        if(result.available(wanted))result.active=wanted;
+        else result.language_unavailable=true;
+    }
     if (sound_path) {
         try {
             auto rom=read_rom_image(*sound_path);

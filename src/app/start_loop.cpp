@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/start_loop.h"
 #include "app/controls_screen.h"
+#include "app/retro_font.h"
 #include "app/language_screen.h"
 #include "app/localization.h"
 #include "app/frame_driver.h"
@@ -70,6 +71,63 @@ public:
         return identify_cartridge(path);
     }
 };
+// The information and actions live in the ordinary launcher event loop.
+struct TranslationScreen {
+    bool visible=false,armed=false,failed=false;
+    unsigned selected=0;
+    void update(MenuInput input,SdlLauncherPlatform& platform,InstalledTranslation& installed) {
+        if (!input.focused) {armed=false;return;}
+        if (!input.any()) {armed=true;return;}
+        if (!armed) return;
+        armed=false;
+        if (input.cancel || input.toggle) {visible=false;return;}
+        if (input.up!=input.down) {selected=(selected+(input.down ? 1 : 2))%3;return;}
+        if (!input.accept) return;
+        failed=false;
+        try {
+            if (selected==2) {visible=false;return;}
+            if (selected==0) {
+                sdl_check(SDL_OpenURL("https://github.com/maxim-zhao/psrp/releases/tag/v2.6.1")==0,"Opening official release");
+                return;
+            }
+            TranslationImport importer(production_save_folder());
+            const auto path=pick_translation_file(platform.window,platform.language);
+            if (!path) return;
+#ifdef __ANDROID__
+            struct Cleanup { std::filesystem::path path; ~Cleanup(){std::error_code ec;std::filesystem::remove(path,ec);} } cleanup{*path};
+#endif
+            installed=importer.publish(*path);
+            if (installed.warning) std::cerr<<*installed.warning<<'\n';
+        } catch(const std::exception& e) {std::cerr<<e.what()<<'\n';failed=true;}
+    }
+    void render(std::span<std::uint32_t> pixels,Language language,const InstalledTranslation& installed) const {
+        const bool br=language==Language::portuguese;
+        std::fill(pixels.begin(),pixels.end(),retro::black);
+        retro::box(pixels,4,3,248,186);
+        retro::text(pixels,128,10,"SMS Power! v2.6.1",retro::gold,retro::Align::center);
+        const std::array roles{
+            br ? "Maxim - coordenação e programação" : "Maxim - project lead and programming",
+            br ? "Z80 Gaiden - programação" : "Z80 Gaiden - programming",
+            br ? "Paul Jensen - tradução e edição" : "Paul Jensen - translation and editing",
+            br ? "Satsu - tradução adicional" : "Satsu - additional translation",
+            br ? "Popfan - revisão do texto literal" : "Popfan - literal script revisions",
+            br ? "Frank Cifaldi - edição localizada" : "Frank Cifaldi - localized script editing"};
+        for (unsigned i=0;i<roles.size();++i) retro::text(pixels,14,27+12*i,roles[i]);
+        retro::divider(pixels,14,102,228);
+        const std::array actions{br ? "Abrir página oficial" : "Open official release",
+                                 br ? "Importar Source code (zip)" : "Import Source code (zip)",
+                                 br ? "Voltar" : "Back"};
+        for (unsigned i=0;i<actions.size();++i) {
+            if (i==selected) retro::text(pixels,14,109+15*i,"▸",retro::gold);
+            retro::text(pixels,25,109+15*i,actions[i],i==selected ? retro::gold : retro::white);
+        }
+        const auto status=failed ? (br ? "Falha. Verifique o ZIP ou a conexão." : "Failed. Check the ZIP or connection.") :
+            installed.warning ? (br ? "Verifique ou reimporte o pacote." : "Check or reimport the pack.") :
+            installed.pack ? (br ? "Duas variantes disponíveis em Idioma." : "Both variants available in Language.") :
+            (br ? "Baixe Source code (zip) da versão 2.6.1." : "Download Source code (zip) for v2.6.1.");
+        retro::text(pixels,14,166,status,retro::cyan);
+    }
+};
 }
 std::optional<SessionRoms> run_launcher(std::optional<Display>& display,Language* current_language) {
     SdlLauncherPlatform platform;
@@ -77,10 +135,13 @@ std::optional<SessionRoms> run_launcher(std::optional<Display>& display,Language
     platform.sound_rom=remembered_sound.path;
     if (remembered_sound.warning) std::cerr<<*remembered_sound.warning<<'\n';
     const auto loaded_language=load_language(production_save_folder());
+    LanguageFile language_file(production_save_folder());
     auto preference=loaded_language.preference;
+    auto installed=load_translation(production_save_folder());
+    if (installed.warning) std::cerr<<*installed.warning<<'\n';
     const auto remembered_language=load_rom_list(production_save_folder()).list;
     const auto initial_profile=!remembered_language.us && remembered_language.br ? RomVersion::brazilian : RomVersion::us_rev_a;
-    platform.language=resolve_language(preference,initial_profile);
+    platform.language=sms_language(preference) && !installed.pack ? native_language(initial_profile) : resolve_language(preference,initial_profile);
     if(current_language)*current_language=platform.language;
     RomList unreadable;
     auto list=prepare_launcher(platform,&unreadable);
@@ -88,7 +149,8 @@ std::optional<SessionRoms> run_launcher(std::optional<Display>& display,Language
     auto refresh_language=[&]() {
         const auto profile=list->us ? RomVersion::us_rev_a : RomVersion::brazilian;
         const auto wanted=resolve_language(preference,profile);
-        platform.language=list->get(language_rom(wanted)) ? wanted : native_language(profile);
+        platform.language=sms_language(preference) ? (installed.pack ? Language::english : native_language(profile)) :
+            list->get(language_rom(wanted)) ? wanted : native_language(profile);
         if(platform.window)SDL_SetWindowTitle(platform.window,launcher_title(platform.language).c_str());
         if(current_language)*current_language=platform.language;
     };
@@ -105,7 +167,8 @@ std::optional<SessionRoms> run_launcher(std::optional<Display>& display,Language
     controller.set_bindings(loaded.bindings);
     ControlsScreen controls;
     LanguageScreen languages;
-    auto start_screen=[&](StartAction selected=StartAction::none) { return StartScreen(*list,selected,platform.show_folder); };
+    TranslationScreen translation;
+    auto start_screen=[&](StartAction selected=StartAction::none) { return StartScreen(*list,selected,platform.show_folder,true); };
     auto screen=start_screen();
 #ifdef __ANDROID__
     AndroidControls mobile(*display,font,controller.connected());
@@ -138,14 +201,18 @@ std::optional<SessionRoms> run_launcher(std::optional<Display>& display,Language
         auto start_input_now=[&]() {
             auto input=sample_start_input(window,controller,enter);
 #ifdef __ANDROID__
-            input=mobile.menu(input,!languages.visible(),true);
+            input=mobile.menu(input,!languages.visible() && !translation.visible,true);
 #endif
             return input;
         };
-        if(languages.visible()) {
+        if (translation.visible) {
+            translation.update(start_input_now(),platform,installed);
+            if (!translation.visible) {refresh_language();screen=start_screen(StartAction::translation);}
+        } else if(languages.visible()) {
             if(languages.update(start_input_now(),now())==LanguageAction::save) {
                 try {
-                    save_language(production_save_folder(),languages.draft());
+                    const auto warning=language_file.save(languages.draft());
+                    if (warning) platform.show_notice(UiText::language_durability,*warning);
                     preference=languages.draft();refresh_language();languages.saved();
                 } catch(const std::exception& e) {std::cerr<<e.what()<<'\n';languages.failed();}
             }
@@ -165,7 +232,8 @@ std::optional<SessionRoms> run_launcher(std::optional<Display>& display,Language
             // Back on the start screen it waits for a neutral input again, with the cursor on CONTROLS.
             if (!controls.visible()) screen=start_screen(StartAction::controls);
         } else switch (screen.update(start_input_now(),now())) {
-        case StartAction::play: return load_session_roms(primary_rom(*list),*list,preference,false,platform.sound_rom);
+        case StartAction::play: return load_session_roms(primary_rom(*list),*list,preference,false,platform.sound_rom,
+                                                        load_translation(production_save_folder()));
         case StartAction::quit: return {};
         case StartAction::choose: {
             // The new screen waits for a neutral input again, with the cursor
@@ -175,10 +243,13 @@ std::optional<SessionRoms> run_launcher(std::optional<Display>& display,Language
             screen=start_screen(added ? StartAction::play : StartAction::choose);
             break;
         }
+        case StartAction::translation: translation={};translation.visible=true;break;
         case StartAction::controls: controls.open(controller.bindings()); break;
         case StartAction::language: {
             const auto available=load_session_roms(primary_rom(*list),*list,preference);
-            languages.open(preference,available.available(Language::english),available.available(Language::portuguese),platform.language);
+            const auto draft=sms_language(preference) && !installed.pack ? LanguagePreference::native : preference;
+            languages.open(draft,available.available(Language::english),available.available(Language::portuguese),
+                           platform.language,bool(installed.pack));
             break;
         }
         case StartAction::open_saves:
@@ -188,7 +259,8 @@ std::optional<SessionRoms> run_launcher(std::optional<Display>& display,Language
         case StartAction::none: break;
         }
         if (!(SDL_GetWindowFlags(window)&SDL_WINDOW_MINIMIZED)) {
-            if(languages.visible())languages.render(pixels,font,platform.language);
+            if (translation.visible) translation.render(pixels,platform.language,installed);
+            else if(languages.visible())languages.render(pixels,font,platform.language);
             else if (controls.visible()) controls.render(pixels,font,platform.language);
             else screen.render(pixels,font,platform.language,preference);
             // The start screen is always the narrow canvas: the texture's first 256 columns.

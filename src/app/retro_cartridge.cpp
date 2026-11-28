@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/retro_cartridge.h"
 #include <algorithm>
+#include "app/translation_pack.h"
 
 namespace psmodern::app::retro {
 char cartridge_character(unsigned code) {
@@ -26,9 +27,18 @@ std::string Cartridge::name(unsigned address, unsigned width, unsigned bank) con
     while (!s.empty() && s.back()==' ') s.pop_back();
     return s;
 }
-std::string Cartridge::member_name(unsigned member) const { return name(0x31bb+4*(member&3),4); }
-std::string Cartridge::item_name(unsigned item) const { return name(word(0x3284)+8*item,8); }
-std::string Cartridge::enemy_name() const { return name(0xc2c8,8); }
+std::string Cartridge::member_name(unsigned member) const {
+    return translation_ ? translation_->players.at(member&3).name : name(0x31bb+4*(member&3),4);
+}
+std::string Cartridge::item_name(unsigned item) const {
+    if (translation_ && item<translation_->items.size()) return translation_->items[item].name;
+    return name(word(0x3284)+8*item,8);
+}
+std::string Cartridge::enemy_name() const {
+    const auto id=byte(0xc2e6)&127;
+    if (translation_ && id<translation_->monsters.size()) return translation_->monsters[id].name;
+    return name(0xc2c8,8);
+}
 std::string Cartridge::tile_row(unsigned address, unsigned columns, unsigned bank) const {
     std::string s;
     for (unsigned col=0;col<columns;++col) {
@@ -46,6 +56,12 @@ unsigned Cartridge::spell_id(unsigned group, unsigned index) const {
     return byte(word(group<3 ? 0x1a2c : 0x1da3)+5*(group%3)+index)&31;
 }
 std::string Cartridge::spell_name(unsigned group,unsigned index) const {
+    if (translation_) {
+        constexpr std::array keys{"BattleSpellsAlisa","BattleSpellsMyau","BattleSpellsLutz",
+                                  "OverworldSpellsAlisa","OverworldSpellsMyau","OverworldSpellsLutz"};
+        const auto& rows=translation_->menus.at(keys.at(group));
+        return index+1<rows.size() ? rows[index+1] : std::string{};
+    }
     // 00:3478 selects one of six 12-row, six-tile layouts. The lower row
     // of each two-row letter contains the visible glyph.
     return tile_row(word(0x3496)+144*group+12*(2+2*index)+2,4);

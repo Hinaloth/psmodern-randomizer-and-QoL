@@ -16,6 +16,8 @@ enum class Align { left, right, center };
 // UTF-8. The anchor y is the cap line; accents occupy the two pixels above.
 // Alignment uses the exact width without a trailing inter-letter gap.
 bool has_glyph(char32_t character);
+// Byte length of the first rendered glyph in a nonempty UTF-8 string.
+unsigned glyph_bytes(std::string_view input);
 int text_width(std::string_view line);
 void text(std::span<std::uint32_t> pixels, int x, int y, std::string_view line,
           std::uint32_t color = white, Align align = Align::left);

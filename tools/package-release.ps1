@@ -139,6 +139,7 @@ try {
 
 	$share = Join-Path $ucrtRoot 'share\licenses'
 	$licenseSources = [ordered]@{
+		'miniz.txt'                 = Join-Path $src 'third_party\miniz\LICENSE'
 		'Nuked-OPLL.txt'            = Join-Path $src 'third_party\nuked-opll\LICENSE'
 		'SDL2.txt'                  = Join-Path $share 'SDL2\LICENSE.txt'
 		'winpthreads.txt'           = Join-Path $share 'winpthreads\COPYING'
@@ -211,6 +212,8 @@ Built into psmodern.exe:
   https://github.com/nukeykt/Nuked-OPLL
   Source is included under third_party/nuked-opll in the PSModern source.
 
+  miniz 3.0.2, ZIP reader, MIT (licenses\miniz.txt).
+
 Bundled runtime libraries, MSYS2 UCRT64 builds (license texts in licenses\):
   SDL2.dll             Simple DirectMedia Layer, zlib license (licenses\SDL2.txt)
   libwinpthread-1.dll  mingw-w64 winpthreads, MIT-style license (licenses\winpthreads.txt)
@@ -244,7 +247,7 @@ No Phantasy Star data is included; bring your own cartridge dump.
 
 	# Safety: no game data, saves, recordings, debug files or stray folders.
 	$bad = @(Get-ChildItem -LiteralPath $stage -Recurse -File | Where-Object { $_.Name -like '*.sms' -or $_.Name -like '*.gg' -or $_.Name -like '*.sav' -or
-		$_.Name -like '*.srm' -or $_.Name -like '*.options' -or $_.Name -like '*.lock' -or $_.Name -like '*.psrec' -or $_.Name -like '*.pdb' })
+		$_.Name -like '*.srm' -or $_.Name -like '*.options' -or $_.Name -like '*.lock' -or $_.Name -like '*.psrec' -or $_.Extension -in @('.pdb','.zip','.pack','.stage','.yaml','.asm','.tbl') })
 	if ($bad.Count) { throw "Forbidden files in the package: $($bad.FullName -join ', ')" }
 	$dirs = @(Get-ChildItem -LiteralPath $stage -Recurse -Directory | Where-Object { $_.Name -ne 'licenses' -or $_.Parent.FullName -ne $stage })
 	if ($dirs.Count) { throw "Unexpected folders in the package: $($dirs.FullName -join ', ')" }

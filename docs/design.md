@@ -305,6 +305,11 @@ From the milestone 10 study and the maintainer's decisions of
 
 ### 5.5 Languages
 
+Players may also supply the SMS Power! v2.6.1 source ZIP for its two English
+scripts. Either script can accompany either playable cartridge. Selecting one
+uses the Enhanced interface for that session and keeps the player's saved
+interface setting and shared cartridge saves.
+
 The Brazilian ROM is **an original-mode target** (maintainer decision):
 original mode in Portuguese behaves exactly like Tec Toy's cartridge.
 
@@ -382,6 +387,9 @@ explanation in the system's document behind it.
   commit messages and play-tests. The agent rules are in `AGENTS.md`.
 - **Folder:** the repository is `D:\Projetos\Phantasy Star\psmodern`. ROMs
   and research material stay outside it, in `D:\Projetos\Phantasy Star\`.
+- **External translation material.** The player imports the official v2.6.1
+  source archive locally. Scripts, translation tables, caches and translated
+  screenshots stay outside Git and release packages.
 - **Public repository** (maintainer decision):
   [carbiecarbie/psmodern](https://github.com/carbiecarbie/psmodern). No ROM
   data enters Git: not the ROM, not raw data banks, not extracted text,

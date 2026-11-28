@@ -83,7 +83,8 @@ struct Run {
                 }
                 ++frames;previous=frame;
                 machine.take_psg_writes();machine.take_samples();
-                check(frames<limit,"the printer did not return to its actual caller, PC "+std::to_string(machine.cpu().pc.uint16_value));
+                check(frames<limit,"the printer did not return to its actual caller, PC "+std::to_string(machine.cpu().pc.uint16_value)+
+                      ", first line: "+(session.view().lines.empty() ? std::string{} : session.view().lines.front()));
             }
             machine.step(routines,hook);
         }
@@ -117,7 +118,7 @@ void run(const probe::Rom& rom) {
     for (const auto pc:game::retro_window_entries) observed(0,pc);
     for (const auto pc:{0x31d4,0x31fa,0x3218,0x332b,0x3330,0x337d,0x338e,0x33b9,0x33c8,0x33cf,0x33d4,
                         0x340f,0x3416,0x2d2a,0x2d47}) observed(0,pc);
-    observed(1,0x45dd);observed(1,0x4676);
+    for (unsigned pc:{0x436c,0x4380,0x45dd,0x4668,0x4676,0x525f}) observed(1,pc);
     // Initialize video interrupts, sound and RAM with the cartridge's boot.
     for (unsigned i=0;i<128;++i) { boot.run_frame({},registry);boot.take_samples();boot.take_psg_writes(); }
     for (unsigned selector_operand:{0x0685,0x06d1}) {
@@ -197,7 +198,7 @@ void run(const probe::Rom& rom) {
         Run direct(boot,registry);
         direct.source.script={{"One.","Two.","Three."},TextEnd::button,{}};
         direct.start(0x31cf,{'X',0x65});
-        direct.play(speed,{3,4,5,8,9,10,17,18,19},360,true);
+        direct.play(speed,{30,31,45,46,65,66},360,true);
         check(direct.physical_edges==3 && direct.nmis>=1 && direct.ticks>0,"three physical presses, Pause and the sound IRQ");
         check(direct.source.keys==std::vector<TextKey>{{TextEvent::fresh,12,stream}},"direct stream dispatched once after mapping");
         check(direct.source.last.number==17 && direct.machine.peek(0xffff)==12 && direct.machine.peek(0xc2d3)!=0,
@@ -211,7 +212,7 @@ void run(const probe::Rom& rom) {
         closing.machine.memory().write(stack+2,caller&255);
         closing.machine.memory().write(stack+3,caller>>8);
         closing.source.script={{"First","Last"},TextEnd::immediate,{}};
-        closing.play(speed,{15,16},200,false,stack+4);
+        closing.play(speed,{32,33},200,false,stack+4);
         check(std::find(closing.presented_lines.begin(),closing.presented_lines.end(),"Last")!=closing.presented_lines.end() &&
               closing.physical_edges==1 && closing.session.events(TextEvent::close)==1,
               "last page presented exactly before its actual close, with one advance");
@@ -219,7 +220,7 @@ void run(const probe::Rom& rom) {
         Run clearing(boot,registry);
         clearing.start(0x31cf,{'A',0x5f,'B',0x62});
         clearing.source.script={{"First\nSecond\nThird\nFourth\nLast","After clear"},TextEnd::immediate,{{0,stream+1,false}}};
-        clearing.play(speed,{20,21},200);
+        clearing.play(speed,{44,45},260);
         const auto last=std::find(clearing.presented_lines.begin(),clearing.presented_lines.end(),"Last");
         check(last!=clearing.presented_lines.end() &&
               std::find(last,clearing.presented_lines.end(),"After clear")!=clearing.presented_lines.end() &&
@@ -247,8 +248,13 @@ void run(const probe::Rom& rom) {
     Run paused(boot,registry);
     paused.start(0x31cf,{'A',0x65});
     paused.machine.memory().write(0xc202,9); // an exploration mode that accepts console Pause
-    paused.source.script={{"One","Two"},TextEnd::button,{}};
-    paused.play(1,{8,16,22},120,true);
+    paused.source.script={{"First \xc3\xa9lan","Second page"},TextEnd::button,{}};
+    paused.play(1,{23,50,90},120,true,stack+2,{20,30});
+    const auto& prefixes=paused.presented_lines;
+    for (const auto& line:prefixes)
+        check(line.empty() || line.back()!=char(0xc3),"Multibyte glyph was split across frames");
+    for (const std::string text:{"First \xc3\xa9","First \xc3\xa9lan","S","Second page"})
+        check(std::find(prefixes.begin(),prefixes.end(),text)!=prefixes.end(),"Missing translated prefix "+text);
     check(paused.paused_frames>0 && !paused.changed_page_during_pause && paused.nmis==2 &&
           paused.physical_edges==3,"a press while paused leaves the open page intact");
     for (const bool native:{false,true}) {

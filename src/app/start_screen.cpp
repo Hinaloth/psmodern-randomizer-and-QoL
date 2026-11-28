@@ -20,9 +20,10 @@ void remember(LauncherPlatform& platform,const RomList& list,const RomList& unre
     catch (const std::exception& e) { platform.show_notice(UiText::cannot_remember_roms,std::string("PSModern cannot remember the chosen ROMs: ")+e.what()); }
 }
 }
-StartScreen::StartScreen(const RomList& list,StartAction selected,bool show_open_saves) {
+StartScreen::StartScreen(const RomList& list,StartAction selected,bool show_open_saves,bool show_translation) {
     if (!list.empty()) entries_.push_back(StartAction::play);
     entries_.insert(entries_.end(),{StartAction::choose,StartAction::controls,StartAction::language});
+    if (show_translation) entries_.push_back(StartAction::translation);
     if (show_open_saves) entries_.push_back(StartAction::open_saves);
     entries_.push_back(StartAction::quit);
     const auto found=std::find(entries_.begin(),entries_.end(),selected);
@@ -70,6 +71,7 @@ const char* StartScreen::label(StartAction action,Language language) {
     case StartAction::play: return ui_text(UiText::play,language).data();
     case StartAction::choose: return ui_text(UiText::choose_rom,language).data();
     case StartAction::controls: return ui_text(UiText::controls,language).data();
+    case StartAction::translation: return language==Language::english ? "SMS POWER! TRANSLATION" : "TRADUCAO SMS POWER!";
     case StartAction::language: return ui_text(UiText::language,language).data();
     case StartAction::open_saves: return ui_text(UiText::open_saves,language).data();
     case StartAction::quit: return ui_text(UiText::quit,language).data();

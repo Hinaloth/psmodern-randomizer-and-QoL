@@ -53,6 +53,15 @@ controller `Y` while exploring):
 - **Live language switching:** switch between English and Portuguese during
   exploration without restarting (when both ROMs are added), sharing one save
   file across both languages.
+- **SMS Power! English scripts (development build):** open **SMS POWER!
+  TRANSLATION** on the start screen. Open the official release, download
+  **Source code (zip)** and import that ZIP. **Language** then offers
+  **SMS POWER!** and **SMS LITERAL**. Both use the Enhanced interface and
+  work with either playable cartridge and the same saves.
+  The SMS Power! team credits Maxim (project lead and programming), Z80 Gaiden
+  (programming), Paul Jensen (translation and editing), Satsu (additional
+  translation), Popfan (literal script revisions) and Frank Cifaldi (localized
+  script editor). [Official v2.6.1 release](https://github.com/maxim-zhao/psrp/releases/tag/v2.6.1)
 - **Japanese FM soundtrack:** if you also own the Japanese cartridge, hear its
   FM music and sound effects while you play, switching between `PSG` and `FM`
   on the **SOUND** row at any time.

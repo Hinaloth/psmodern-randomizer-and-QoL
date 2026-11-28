@@ -6,13 +6,15 @@
 #include <span>
 #include <string>
 
+namespace psmodern::app { struct TranslationVariant; }
 namespace psmodern::app::retro {
 // A read-only view of the selected cartridge and one captured work-RAM image.
 // Slot 2 reads name the desired bank explicitly and never touch the live mapper.
 class Cartridge {
 public:
-    Cartridge(std::span<const std::uint8_t> rom, std::span<const std::uint8_t,8192> ram)
-        : rom_(rom), ram_(ram) {}
+    Cartridge(std::span<const std::uint8_t> rom, std::span<const std::uint8_t,8192> ram,
+              const TranslationVariant* translation=nullptr) : translation_(translation),rom_(rom),ram_(ram) {}
+    const TranslationVariant* translation() const {return translation_;}
     unsigned byte(unsigned address, unsigned bank=0) const;
     unsigned word(unsigned address, unsigned bank=0) const;
     std::string name(unsigned address, unsigned width, unsigned bank=0) const;
@@ -34,6 +36,7 @@ public:
     Comparison compare(unsigned member, unsigned item) const;
     std::optional<unsigned> next_experience(unsigned member) const;
 private:
+    const TranslationVariant* translation_;
     unsigned level_row(unsigned member, unsigned level) const;
     unsigned shop_table() const;
     std::span<const std::uint8_t> rom_;

@@ -100,7 +100,11 @@ constexpr Translation catalog[]{
     {"ENHANCED USES SMALLER TYPE\nAND SHOWS ITEM AND SPELL\nDETAILS IN GAME WINDOWS.",
      "NOVA USA LETRAS MENORES E\nMOSTRA DETALHES DE ITENS E\nMAGIAS NAS JANELAS DO JOGO."},
     {"Settings applied. They may be lost if power is interrupted before the next save.",
-     "Opcoes aplicadas. Elas podem ser perdidas se faltar energia antes da proxima gravacao."}
+     "Opcoes aplicadas. Elas podem ser perdidas se faltar energia antes da proxima gravacao."},
+    {"SMS Power! pack unavailable. Using cartridge language. Import the ZIP again.",
+     "Pacote SMS Power! indisponivel. Usando o idioma do cartucho. Importe o ZIP novamente."},
+    {"Language applied. Its file still needs to be synced to disk.",
+     "Idioma aplicado. O arquivo ainda precisa ser sincronizado com o disco."}
 };
 static_assert(std::size(catalog)==std::size_t(UiText::count));
 }

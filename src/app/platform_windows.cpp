@@ -73,7 +73,7 @@ void attach_parent_console() {
     if (!out && std::freopen("CONOUT$","w",stdout)) std::cout.clear();
     if (!error && std::freopen("CONOUT$","w",stderr)) std::cerr.clear();
 }
-std::optional<std::filesystem::path> pick_rom_file(SDL_Window* owner,Language language) {
+static std::optional<std::filesystem::path> pick_file(SDL_Window* owner,Language language,bool translation) {
     HWND parent=nullptr;
     if (owner) {
         SDL_SysWMinfo info; SDL_VERSION(&info.version);
@@ -84,11 +84,11 @@ std::optional<std::filesystem::path> pick_rom_file(SDL_Window* owner,Language la
     std::vector<wchar_t> name(32768,L'\0');
     OPENFILENAMEW dialog{};
     dialog.lStructSize=sizeof dialog; dialog.hwndOwner=parent;
-    dialog.lpstrFilter=language==Language::portuguese ?
+    dialog.lpstrFilter=translation ? L"SMS Power! v2.6.1 (*.zip)\0*.zip\0" : language==Language::portuguese ?
         L"ROM de Master System (*.sms)\0*.sms\0Todos os arquivos (*.*)\0*.*\0" :
         L"Master System ROM (*.sms)\0*.sms\0All files (*.*)\0*.*\0";
     dialog.nFilterIndex=1; dialog.lpstrFile=name.data(); dialog.nMaxFile=static_cast<DWORD>(name.size());
-    const auto title=ui_text(UiText::rom_dialog_title,language);
+    const auto title=translation ? std::string_view("SMS Power! v2.6.1 - Source code (zip)") : ui_text(UiText::rom_dialog_title,language);
     const std::wstring wide_title(title.begin(),title.end());
     dialog.lpstrTitle=wide_title.c_str();
     dialog.Flags=OFN_FILEMUSTEXIST|OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR|OFN_EXPLORER;
@@ -99,6 +99,12 @@ std::optional<std::filesystem::path> pick_rom_file(SDL_Window* owner,Language la
     if (failure) throw std::runtime_error("Cannot show the file dialog (error "+std::to_string(failure)+").");
     if (!chosen) return {};
     return std::filesystem::path(name.data());
+}
+std::optional<std::filesystem::path> pick_translation_file(SDL_Window* owner,Language language) {
+    return pick_file(owner,language,true);
+}
+std::optional<std::filesystem::path> pick_rom_file(SDL_Window* owner,Language language) {
+    return pick_file(owner,language,false);
 }
 void open_folder(const std::filesystem::path& folder) {
     std::filesystem::create_directories(folder);
@@ -111,6 +117,9 @@ std::vector<std::string> utf8_arguments(int argc,char** argv) { return {argv,arg
 void attach_parent_console() {}
 std::optional<std::filesystem::path> pick_rom_file(SDL_Window*,Language) {
     throw std::runtime_error("Choosing a ROM needs Windows; run psmodern <rom-path> instead.");
+}
+std::optional<std::filesystem::path> pick_translation_file(SDL_Window*,Language) {
+    throw std::runtime_error("Translation file picker unavailable.");
 }
 void open_folder(const std::filesystem::path&) { throw std::runtime_error("Opening a folder needs Windows."); }
 #endif

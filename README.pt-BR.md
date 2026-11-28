@@ -58,6 +58,15 @@ jogo (`Escape` ou botão `Y` no controle durante a exploração):
 - **Troca de idioma ao vivo:** alterne entre inglês e português durante a
   exploração sem reiniciar o jogo (quando tiver as duas ROMs adicionadas),
   usando um único arquivo de save compartilhado.
+- **Traduções inglesas do SMS Power! (versão de desenvolvimento):** abra
+  **TRADUCAO SMS POWER!** na tela inicial. Na página oficial, baixe
+  **Source code (zip)** e importe esse ZIP. Em **Idioma**, escolha
+  **SMS POWER!** ou **SMS LITERAL**. As duas usam a interface Enhanced
+  com qualquer um dos cartuchos jogáveis e os mesmos saves.
+  A equipe SMS Power! credita Maxim pela coordenação e programação, Z80 Gaiden
+  pela programação, Paul Jensen pela tradução e edição, Satsu pela tradução
+  adicional, Popfan pela revisão do texto literal e Frank Cifaldi pela edição
+  da variante localizada. [Versão oficial 2.6.1](https://github.com/maxim-zhao/psrp/releases/tag/v2.6.1)
 - **Trilha sonora FM japonesa:** se você também tiver o cartucho japonês, ouça
   a música e os efeitos sonoros em FM enquanto joga, alternando entre `PSG` e
   `FM` na linha **SOM** a qualquer momento.

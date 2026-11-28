@@ -3,6 +3,7 @@ plugins {
 }
 
 def sdl = file(providers.environmentVariable("PSMODERN_SDL2").get())
+def minizLicense = file("../third_party/miniz/LICENSE")
 def nukedOpllLicense = file("../third_party/nuked-opll/LICENSE")
 def cmakeFile = file("../CMakeLists.txt")
 def cmakeVersionMatch = (cmakeFile.getText("UTF-8") =~ /project\(PSModern VERSION (\d+)\.(\d+)\.(\d+)/)
@@ -60,6 +61,7 @@ def sourceLocation = (sourceCommit ==~ /^[0-9a-f]{40}$/)
 def noticesDir = layout.buildDirectory.dir("generated/notices")
 def notices = tasks.register("prepareNotices") {
     inputs.file(file("../LICENSE"))
+    inputs.file(minizLicense)
     inputs.file(nukedOpllLicense)
     inputs.file(new File(sdl, "LICENSE.txt"))
     inputs.file(ndkLlvmNotice)
@@ -75,6 +77,7 @@ def notices = tasks.register("prepareNotices") {
         outDir.mkdirs()
         copy {
             from(file("../LICENSE")) { rename { "PSModern-LICENSE.txt" } }
+            from(minizLicense) { rename { "miniz-LICENSE.txt" } }
             from(nukedOpllLicense) { rename { "Nuked-OPLL-LICENSE.txt" } }
             from(new File(sdl, "LICENSE.txt")) { rename { "SDL2-LICENSE.txt" } }
             from(ndkLlvmNotice) { rename { "LIBCXX-LICENSE.txt" } }
@@ -94,6 +97,7 @@ Credit (not shipped):
   by instruction. This APK contains none of its code.
 
 Built into libmain.so:
+  miniz 3.0.2, ZIP reader, MIT (assets/miniz-LICENSE.txt).
   Nuked-OPLL, Yamaha YM2413 emulation, copyright (C) 2019-2023 Nuke.YKT.
   GPL version 2 or later (assets/Nuked-OPLL-LICENSE.txt).
   https://github.com/nukeykt/Nuked-OPLL

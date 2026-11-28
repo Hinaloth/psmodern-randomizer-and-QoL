@@ -111,7 +111,7 @@ the windows and the music keeps playing.
 | Widescreen | Off, On, Fill (`NAO`, `SIM`, `TOTAL`) | Off gives the original picture. On uses whole steps. Fill fits the wide picture into the available space with light smoothing. |
 | Interface | Original, Enhanced (`ORIGINAL`, `NOVA` in Portuguese) | Changes the game windows when you return to exploration. Original is the default. |
 | Controls | - | Button 1 opens the Controls screen to remap keys and buttons. |
-| Language | Auto, English, Portugues | Language of the game text and PSModern's own screens. Saves and switches UI immediately; game text updates when Options closes. Each language needs its ROM; Auto follows the ROM you play. |
+| Language | Auto, English, Portugues, SMS EN, SMS LIT | Language of the game text and PSModern's own screens. Saves and switches UI immediately; game text updates when Options closes. The SMS choices need the imported v2.6.1 pack. Auto follows the ROM you play. |
 | Sound (`SOM`) | PSG, FM | PSG is the sound of the US and Brazilian cartridges and the original; FM is the Japanese cartridge's FM sound. Saves and switches immediately, the music at the same point. FM needs the Japanese ROM ([Sound](#sound)). |
 
 `100%` is the original game. Setting **Encounters 25%** and **EXP / Meseta
@@ -151,12 +151,18 @@ already seen.
 
 ## Language
 
+From the start screen, open **SMS POWER! TRANSLATION**. The official release
+button opens v2.6.1. Download **Source code (zip)**, choose **Import ZIP**,
+then select **SMS POWER!** or **SMS LITERAL** in Language and save. Both
+use English for PSModern's menus and enable Enhanced while selected. If
+the imported pack becomes unavailable, play starts in the cartridge's own
+language. Import the ZIP again to recover the saved choice.
+
 The start screen and Options also offer Language. It changes the game and
 PSModern's own screens between English and Portuguese when the corresponding
 ROM is available. On the start screen, LANGUAGE opens a Language screen with
 its own Save/Cancel, like Controls. In Options, LANGUAGE is the sixth row:
-left and right step through AUTO, ENGLISH and PORTUGUES (each language named
-in its own words, a language without its ROM skipped and shown dark grey),
+left and right step through AUTO and the available cartridge and SMS choices,
 and each step is saved at once and switches PSModern's screens at once.
 During play, finish the current dialogue or battle first; the game's own text
 changes language after Options closes, without restarting. If the choice

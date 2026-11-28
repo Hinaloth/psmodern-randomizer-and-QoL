@@ -21,6 +21,7 @@ void attach_parent_console();
 // The Windows "Open" dialog for a .sms file; empty when cancelled. A desktop
 // fullscreen owner leaves fullscreen while the dialog is shown.
 std::optional<std::filesystem::path> pick_rom_file(SDL_Window* owner,Language language=Language::english);
+std::optional<std::filesystem::path> pick_translation_file(SDL_Window* owner,Language language);
 // Creates the folder and shows it in the file manager; throws on failure.
 void open_folder(const std::filesystem::path& folder);
 }

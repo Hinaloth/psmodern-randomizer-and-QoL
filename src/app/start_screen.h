@@ -12,7 +12,7 @@
 #include <vector>
 
 namespace psmodern::app {
-enum class StartAction { none,play,choose,controls,language,open_saves,quit };
+enum class StartAction { none,play,choose,controls,language,open_saves,quit,translation };
 // The version line's window, under the list (which ends by tile row 18 with six entries).
 inline constexpr menu_style::TileWindow version_window{2,20,28,3};
 // The start screen shown when psmodern.exe runs without arguments: one entry
@@ -23,7 +23,7 @@ inline constexpr menu_style::TileWindow version_window{2,20,28,3};
 class StartScreen {
 public:
     // The cursor starts on selected when it is an entry, else on the first.
-    explicit StartScreen(const RomList& list,StartAction selected=StartAction::none,bool show_open_saves=true);
+    explicit StartScreen(const RomList& list,StartAction selected=StartAction::none,bool show_open_saves=true,bool show_translation=false);
     const std::vector<StartAction>& entries() const { return entries_; }
     unsigned selected() const { return selected_; }
     // accept chooses the selected entry; cancel (Esc) quits.

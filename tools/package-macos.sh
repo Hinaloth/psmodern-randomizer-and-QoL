@@ -109,6 +109,7 @@ otool -L -arch all "$exe" | awk '/^\t/ && $1 !~ /^\/(System\/Library|usr\/lib)\/
 cp "$repo/LICENSE" "$stage/LICENSE.txt"
 cp "$out/SDL2-$sdl_version/LICENSE.txt" "$stage/licenses/SDL2.txt" 2>/dev/null \
     || tar -xzOf "$out/SDL2-$sdl_version.tar.gz" "SDL2-$sdl_version/LICENSE.txt" >"$stage/licenses/SDL2.txt"
+cp "$repo/third_party/miniz/LICENSE" "$stage/licenses/miniz.txt"
 cp "$repo/third_party/nuked-opll/LICENSE" "$stage/licenses/Nuked-OPLL.txt"
 cp "$repo/tools/release/README-macOS.txt" "$stage/README.txt"
 cat >"$stage/THIRD-PARTY.txt" <<EOF
@@ -129,6 +130,8 @@ Built into PSModern.app:
   Nuked-OPLL, Yamaha YM2413 emulation, copyright (C) 2019-2023 Nuke.YKT.
   GPL version 2 or later (licenses/Nuked-OPLL.txt).
   https://github.com/nukeykt/Nuked-OPLL
+  miniz 3.0.2, ZIP reader, MIT (licenses/miniz.txt).
+
   SDL $sdl_version, Simple DirectMedia Layer, zlib license (licenses/SDL2.txt),
   linked statically from https://www.libsdl.org/release/SDL2-$sdl_version.tar.gz
   (SHA-256 $sdl_sha256).
@@ -138,6 +141,10 @@ The C++ runtime (libc++) and every other library come with macOS.
 No Phantasy Star data is included; bring your own cartridge dump.
 EOF
 
+if find "$stage" -type f \( -iname '*.zip' -o -iname '*.pack' -o -iname '*.stage' -o -iname '*.yaml' -o -iname '*.asm' -o -iname '*.tbl' \) | grep -q .; then
+    echo "Unexpected translation source or cache in staged package" >&2
+    exit 1
+fi
 (cd "$work" && ditto -c -k --norsrc --noextattr --noacl --keepParent "$name" "$zip.partial")
 mv "$zip.partial" "$zip"
 echo "Package: $zip"

@@ -62,13 +62,13 @@ void attach_parent_console() {
     std::cerr.clear();
     if (discarded(STDOUT_FILENO)) { dup2(STDERR_FILENO,STDOUT_FILENO); std::cout.clear(); }
 }
-std::optional<std::filesystem::path> pick_rom_file(SDL_Window* owner,Language language) {
+static std::optional<std::filesystem::path> pick_file(SDL_Window* owner,Language language,bool translation) {
     const bool fullscreen=owner && (SDL_GetWindowFlags(owner)&SDL_WINDOW_FULLSCREEN_DESKTOP)==SDL_WINDOW_FULLSCREEN_DESKTOP;
     if (fullscreen) SDL_SetWindowFullscreen(owner,0);
     std::optional<std::filesystem::path> chosen;
     @autoreleasepool {
         NSOpenPanel* panel=[NSOpenPanel openPanel];
-        const auto title=ui_text(UiText::rom_dialog_title,language);
+        const auto title=translation ? std::string_view("SMS Power! v2.6.1 - Source code (zip)") : ui_text(UiText::rom_dialog_title,language);
         NSString* text=[NSString stringWithUTF8String:std::string(title).c_str()];
         panel.title=text ? text : @"";
         panel.message=panel.title;
@@ -77,7 +77,7 @@ std::optional<std::filesystem::path> pick_rom_file(SDL_Window* owner,Language la
         panel.allowsMultipleSelection=NO;
         panel.resolvesAliases=YES;
         // .sms has no system type; an unregistered extension still filters.
-        if (UTType* sms=[UTType typeWithFilenameExtension:@"sms"]) panel.allowedContentTypes=@[sms];
+        if (UTType* sms=[UTType typeWithFilenameExtension:(translation ? @"zip" : @"sms")]) panel.allowedContentTypes=@[sms];
         if ([panel runModal]==NSModalResponseOK && panel.URL.fileSystemRepresentation)
             chosen=std::filesystem::path(panel.URL.fileSystemRepresentation);
     }
@@ -85,6 +85,12 @@ std::optional<std::filesystem::path> pick_rom_file(SDL_Window* owner,Language la
     if (fullscreen && SDL_SetWindowFullscreen(owner,SDL_WINDOW_FULLSCREEN_DESKTOP)!=0)
         std::cerr<<"Cannot restore fullscreen: "<<SDL_GetError()<<'\n';
     return chosen;
+}
+std::optional<std::filesystem::path> pick_translation_file(SDL_Window* owner,Language language) {
+    return pick_file(owner,language,true);
+}
+std::optional<std::filesystem::path> pick_rom_file(SDL_Window* owner,Language language) {
+    return pick_file(owner,language,false);
 }
 void open_folder(const std::filesystem::path& folder) {
     std::filesystem::create_directories(folder);

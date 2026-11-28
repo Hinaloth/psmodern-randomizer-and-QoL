@@ -17,6 +17,8 @@ struct TextKey {
 struct TextArguments {
     std::string member, enemy, item;
     unsigned number{};
+    unsigned player_id{},item_id{},monster_id{};
+    bool trader_refusal=false;
 };
 enum class TextEnd { immediate, button, interruptible, delay };
 struct Script {
@@ -29,6 +31,7 @@ struct Script {
     std::vector<Break> breaks;
     // Stream address reached after the load/delete menu scrolls to its second row.
     unsigned second_title_row=0;
+    bool keep_previous=true;
 };
 class TextSource {
 public:
@@ -58,12 +61,15 @@ public:
     void presented(const TextPage& page);
     const TextPage& view() const {return view_;}
     void reset();
+    void trader_refusal() { trader_refusal_=true; }
     unsigned events(TextEvent event) const {return events_[unsigned(event)];}
 private:
     void begin(Machine& machine,TextKey key,const WindowState& windows);
     void update_page();
     void native_clear(unsigned address);
-    void show_native_page();
+    void start_reveal();
+    bool revealing() const;
+    void reveal_glyph();
     void reveal_native_glyph();
     std::optional<std::uint16_t> observe_native(Machine& machine,unsigned pc);
     std::uint16_t finish_terminal(Machine& machine);
@@ -82,11 +88,13 @@ private:
     std::vector<AutomaticPage> clears_;
     struct NativePage { unsigned retained=0, next_break=0; bool button=false; };
     std::vector<NativePage> native_pages_;
-    unsigned native_line_=0, native_remaining_=0, title_scroll_at_=0;
+    unsigned reveal_line_=0, title_scroll_at_=0;
+    bool translation_started_=false;
     bool native_pacing_=false, native_append_=false, native_closing_=false;
     unsigned page_=0;
     bool automatic_=false, awaiting_picture_=false;
     std::uint64_t revision_=0;
+    bool trader_refusal_=false;
     bool printer_=false, alternate_=false, reentry_=false, pending_=false;
     bool last_button_=false, held_=false;
     TextEnd ending_=TextEnd::immediate;

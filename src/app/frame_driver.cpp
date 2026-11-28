@@ -2,6 +2,7 @@
 #include "app/frame_driver.h"
 #include "app/host.h"
 #include "app/retro_screen.h"
+#include "app/retro_font.h"
 #include "app/retro_field_motion.h"
 #include "game/routines.h"
 #include "game/retro_events.h"
@@ -147,7 +148,28 @@ void FrameDriver::configure_languages(const SessionRoms& session) {
         prepared[i]=Machine::prepare_rom_replacement(session.images[i]);
     }
     replacements_=std::move(prepared);language_roms_=session.images;
-    source_version_=session.source_version;language_=session.active;languages_configured_=true;
+    source_version_=session.source_version;
+    translation_pack_=options_restricted() ? nullptr : session.pack;
+    if (translation_pack_) for (unsigned i=0;i<2;++i) if (session.images[i]) {
+        translation_sources_[i][0]=std::make_unique<TranslationText>(translation_pack_->edited,*session.images[i]);
+        translation_sources_[i][1]=std::make_unique<TranslationText>(translation_pack_->literal,*session.images[i]);
+    }
+    auto script=ScriptVariant::cartridge;
+    if (translation_pack_ && sms_language(session.preference))
+        script=session.preference==LanguagePreference::sms_literal ? ScriptVariant::sms_literal : ScriptVariant::sms_english;
+    install_script({session.active,script});
+    languages_configured_=true;
+}
+void FrameDriver::install_script(LanguageTarget target) {
+    cartridge_language_=target.cartridge;
+    script_=target.script;
+    language_=script_==ScriptVariant::cartridge ? target.cartridge : Language::english;
+    const auto i=target.cartridge==Language::english ? 0u : 1u;
+    retro_text_=retro::RetroTextSession(script_==ScriptVariant::cartridge ? nullptr :
+        translation_sources_[i][script_==ScriptVariant::sms_literal].get());
+    reset_retro();
+    effective_interface_=resolve_interface(store_.interface_preference(),script_,original_only_);
+    set_clean_background(effective_interface_==InterfaceMode::enhanced);
 }
 void FrameDriver::reset_fm() {
     fm_audio_.reset();fm_error_.reset();
@@ -160,17 +182,23 @@ void FrameDriver::prepare_language(LanguagePreference preference) {
     if(!languages_configured_ || options_restricted() || !menu_active_ || menu_closing_ || menu_purpose_!=HostMenu::options)
         throw std::logic_error("Language can change only inside an ordinary Options hold");
     (void)format_language(preference); // refuse unknown enum values
+    if (sms_language(preference)) {
+        if (!translation_pack_) throw std::runtime_error("No translation pack installed.");
+        prepared_language_=LanguageTarget{cartridge_language_,preference==LanguagePreference::sms_literal ?
+                                                ScriptVariant::sms_literal : ScriptVariant::sms_english};
+        return;
+    }
     const auto target=resolve_language(preference,source_version_);
     const auto index=target==Language::english ? 0u : 1u;
     if(!replacements_[index])throw std::runtime_error("The selected language ROM is unavailable");
     RoutineRegistry candidate;game::register_routines(candidate,sha1(*language_roms_[index]),effective_);
     guard_observed_instructions(candidate);
     if(!same_catalogue(routines_,candidate))throw std::logic_error("Language routine catalogues differ");
-    prepared_language_=target;
+    prepared_language_=LanguageTarget{target,ScriptVariant::cartridge};
 }
 void FrameDriver::commit_language() noexcept {
     if(prepared_language_) {
-        pending_language_=*prepared_language_==language_ ? std::nullopt : prepared_language_;
+        pending_language_=*prepared_language_==LanguageTarget{cartridge_language_,script_} ? std::nullopt : prepared_language_;
         prepared_language_.reset();
     }
 }
@@ -273,6 +301,10 @@ void FrameDriver::set_widescreen(bool on) {
     if(on && !options_restricted()) { if(!wide_) { wide_=std::make_unique<WideView>(rom_);wide_rom_=rom_.get(); } }
     else wide_.reset();
 }
+const TranslationVariant* FrameDriver::current_translation() const {
+    if (!translation_pack_ || script_==ScriptVariant::cartridge) return nullptr;
+    return script_==ScriptVariant::sms_literal ? &translation_pack_->literal : &translation_pack_->edited;
+}
 bool FrameDriver::native_retro_scene() const {
     const auto mode=machine_->peek(0xc202)&31;
     return (mode<=3 && !opening_) || mode==16 || mode==17 || credits_;
@@ -280,6 +312,23 @@ bool FrameDriver::native_retro_scene() const {
 bool FrameDriver::render_retro(std::span<std::uint32_t> pixels,const WidePicture* wide) {
     const auto* frame=clean_frame();
     if (!frame) return false;
+    if (retro_shown_.translator_card && retro_shown_.translation) {
+        std::fill(pixels.begin(),pixels.end(),retro::black);
+        retro::box(pixels,8,15,240,162);
+        int y=29;
+        const auto row=[&](std::string_view label,bool heading=false) {
+            retro::text(pixels,128,y,label,heading ? retro::gold : retro::white,retro::Align::center);
+            y+=17;
+        };
+        row("SMS Power! Retranslation",true);
+        row("Maxim  -  Project lead and programming");
+        row("Z80 Gaiden  -  Programming");
+        row("Paul Jensen  -  Translation and editing");
+        row("Satsu  -  Additional translation");
+        row("Popfan  -  Literal script revisions");
+        if (retro_shown_.translation==&translation_pack_->edited) row("Frank Cifaldi  -  Localized script editor");
+        return true;
+    }
     if (retro_shown_.native) {
         centre_pixels(pixels,frame->native,nullptr);
         return true;
@@ -287,9 +336,22 @@ bool FrameDriver::render_retro(std::span<std::uint32_t> pixels,const WidePicture
     centre_pixels(pixels,frame->background,nullptr);
     // The scrolling VDP masks its leftmost tile column. WideView reconstructs
     // it alongside the outside bands. Keep those eight pixels on a wide map.
+    if (retro_shown_.opening_caption && retro_shown_.translation) {
+        const auto& caption=retro_shown_.translation->menus.at("OpeningCinema");
+        retro::box(pixels,24,16,160,44);
+        retro::text(pixels,32,22,caption.at(1),retro::gold);
+        std::string location;
+        for (unsigned row=2;row+1<caption.size();++row) {
+            if (caption[row].find_first_not_of('-')==std::string::npos) continue;
+            if (!location.empty()) location+=' ';
+            location+=caption[row];
+        }
+        const auto lines=retro::wrap(location,146);
+        for (unsigned i=0;i<lines.size();++i) retro::text(pixels,32,35+11*i,lines[i]);
+    }
     if (wide) for (int y=0;y<192;++y) for (int x=0;x<8;++x)
         pixels[y*256+x]=rgb((*wide)[y*wide_width+wide_centre_x+x]);
-    const retro::Cartridge data(*frame->state.rom,frame->state.ram);
+    const retro::Cartridge data(*frame->state.rom,frame->state.ram,retro_shown_.translation);
     const retro::FieldMotion field(data,frame->window_table,retro_shown_.windows.battle(data));
     if (!field.visible() && !retro_shown_.windows.paced_dialogue() && !retro_shown_.windows.open.any() &&
         !retro_shown_.windows.field_rows && !retro_shown_.windows.question_rows.visible() &&
@@ -319,7 +381,7 @@ bool FrameDriver::render_retro(std::span<std::uint32_t> pixels,const WidePicture
     return true;
 }
 void FrameDriver::reset_retro() {
-    opening_=credits_=false;
+    opening_=opening_caption_=credits_=credits_ending_=false;credit_frames_=0;
     retro_text_.reset();
     retro_windows_={};
     retro_next_={};
@@ -349,8 +411,15 @@ FrameOutput FrameDriver::run(const FrameInput& input,bool last_in_batch) {
     Machine::Hook hook=[&](std::uint16_t pc,Memory::Mapping mapping)->std::optional<std::uint16_t> {
         if (effective_interface()==InterfaceMode::enhanced && !machine_->depth() &&
             mapping==Memory::Mapping{Memory::Kind::rom,1}) {
+            if (pc==0x525f && !(machine_->cpu().af.uint8_values.at_0&0x40)) retro_text_.trader_refusal();
+            if (pc==0x436c) opening_caption_=true;
+            if (pc==0x4380) opening_caption_=false;
             if (pc==0x45dd) credits_=true;
-            if (pc==0x4676) credits_=false;
+            if (pc==0x4668) credits_ending_=credits_;
+            if (pc==0x4676) {
+                if (credits_ending_ && current_translation()) credit_frames_=8*60;
+                credits_=credits_ending_=false;
+            }
         }
         if (effective_interface()==InterfaceMode::enhanced && !machine_->depth() &&
             mapping==Memory::Mapping{Memory::Kind::rom,0}) {
@@ -444,9 +513,10 @@ FrameOutput FrameDriver::run(const FrameInput& input,bool last_in_batch) {
                 set_clean_background(effective_interface_==InterfaceMode::enhanced);
             }
             if(pending_language_) {
-                const auto index=*pending_language_==Language::english ? 0u : 1u;
-                machine_->replace_rom(*replacements_[index]);
-                rom_=language_roms_[index];language_=*pending_language_;
+                const auto index=pending_language_->cartridge==Language::english ? 0u : 1u;
+                if (rom_!=language_roms_[index]) machine_->replace_rom(*replacements_[index]);
+                rom_=language_roms_[index];
+                install_script(*pending_language_);
                 pending_language_.reset();++language_changes_;
                 // The shared registration path is version independent and
                 // reads through Machine. Keep its effective rates, counters
@@ -492,6 +562,7 @@ FrameOutput FrameDriver::run(const FrameInput& input,bool last_in_batch) {
         return {};
     };
     auto supplied=effective_interface()==InterfaceMode::enhanced ? retro_text_.input(input,machine_->peek(0xc212)!=0) : input;
+    if (credit_frames_) supplied={};
     if(menu_active_ || menu_request_) { supplied={}; if(menu_closing_ && !menu_cancel_seen_)supplied.pads[0].one=true; }
     Machine::WriteObserver sound_writes=[&](std::uint16_t address,std::uint8_t value) {
         if((address&0x1fff)!=4 || machine_->memory().mapping(address).kind!=Memory::Kind::ram)return;
@@ -536,7 +607,8 @@ FrameOutput FrameDriver::run(const FrameInput& input,bool last_in_batch) {
             }
             retro_shown_.windows.include_early_menu_rows(retro_windows_,machine_->cycles());
             if (last_in_batch) retro_text_.presented(retro_shown_.text);
-            retro_next_={retro_windows_,retro_text_.view(),language_,native_retro_scene()};
+            retro_next_={retro_windows_,retro_text_.view(),language_,native_retro_scene(),current_translation(),credit_frames_!=0,opening_caption_};
+            if (credit_frames_) --credit_frames_;
         }
         writes=machine_->take_psg_writes();
         samples=machine_->take_samples();

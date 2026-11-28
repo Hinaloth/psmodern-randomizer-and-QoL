@@ -51,9 +51,10 @@ std::optional<RomVersion> choose_legacy_save(const LegacySaves& saves,Language l
 int play(const SessionRoms& session,Display* launcher_display,const std::optional<std::filesystem::path>& record_path,
          const game::OptionOverrides& overrides) {
     const auto version=session.source_version; const auto& rom=session.image(session.active);
-    auto language=session.active;
+    auto language=session.host_language();
     failure_language=language;
-    auto preference=session.preference;
+    LanguageFile language_file(production_save_folder());
+    auto preference=sms_language(session.preference) && !session.pack ? LanguagePreference::native : session.preference;
     std::optional<SaveStore> store;
     try {
         store=open_shared_save(production_save_folder(),[&](const LegacySaves& saves) {
@@ -106,7 +107,7 @@ int play(const SessionRoms& session,Display* launcher_display,const std::optiona
     report_save(driver.store().settings_warning(),UiText::preferences_warning);
     if(driver.store().automap_warning())report_save(driver.store().automap_warning(),UiText::automap_warning);
     for(const auto& warning:session.warnings)std::cerr<<warning<<'\n';
-    if(session.language_unavailable)message(std::string(ui_text(UiText::language_fallback,language)));
+    if(session.language_unavailable)message(std::string(ui_text(sms_language(session.preference) ? UiText::translation_missing : UiText::language_fallback,language)));
     // The player's controls; a damaged file is noted and never stops play.
     // Nothing is written here: only the Controls screen saves.
     auto loaded_bindings=load_bindings(production_save_folder());
@@ -234,6 +235,7 @@ int play(const SessionRoms& session,Display* launcher_display,const std::optiona
                 if (event.type==SDL_APP_WILLENTERBACKGROUND) {
                     mobile.clear(); release.consume(); speed_shortcut.focus_lost();
                     chosen_speed=1; speed_indicator.hide(); sync_speed(); audio.pause(true);
+                    if (const auto error=language_file.retry()) std::cerr<<*error<<'\n';
                     if (const auto error=driver.flush()) std::cerr<<*error<<'\n';
                 }
                 if (event.type==SDL_APP_DIDENTERFOREGROUND) {
@@ -275,6 +277,7 @@ int play(const SessionRoms& session,Display* launcher_display,const std::optiona
                 if ((key_is(Action::power)==true || pad_is(Action::power)==true) && !recorder && !driver.menu_active() &&
                     !controls_screen.visible()) {
                     report_save(driver.power_cycle());
+                    report_save(language_file.retry(),UiText::language_durability);
                     chosen_speed=1; speed_indicator.hide();
                     std::cerr<<"audio_event=power_cycle frame="<<frames<<" host=game\n";
                     audio.reset(); power_cycled=true;
@@ -371,11 +374,12 @@ int play(const SessionRoms& session,Display* launcher_display,const std::optiona
                     // when Options closes.
                     try {
                         driver.prepare_language(menu.language_draft());
-                        save_language(production_save_folder(),menu.language_draft());
+                        const auto warning=language_file.save(menu.language_draft());
                         driver.commit_language();
                         preference=menu.language_draft();language=resolve_language(preference,version);
                         failure_language=language;
                         menu.language_saved();
+                        if (warning) report_save(warning,UiText::language_durability);
                     } catch(const std::exception& e) {std::cerr<<e.what()<<'\n';menu.language_failed(preference);}
                 } else if(action==MenuAction::sound) {
                     // The Sound row (milestone 17) switches what is heard at
@@ -423,7 +427,7 @@ int play(const SessionRoms& session,Display* launcher_display,const std::optiona
                         options_open_frame=frames;
                         menu.open(driver.chosen_options(),driver.options_pending(),driver.automap_option(),driver.widescreen_option(),driver.interface_preference());
                         menu.set_language(preference,{session.available(LanguagePreference::native),
-                            session.available(LanguagePreference::english),session.available(LanguagePreference::portuguese)});
+                            session.available(LanguagePreference::english),session.available(LanguagePreference::portuguese)},bool(session.pack));
                         menu.set_sound(sound_preference,sound_availability());
                     }
                     release.consume();
@@ -556,8 +560,9 @@ int main(int argc,char** argv) {
             const auto remembered=load_rom_list(production_save_folder());
             const auto sound_path=args.record_path ? SoundRomPathLoad{} : load_sound_rom_path(production_save_folder());
             if(sound_path.warning)std::cerr<<*sound_path.warning<<'\n';
-            const auto session=load_session_roms(args.rom,remembered.list,preferences.preference,args.record_path.has_value(),sound_path.path);
-            failure_language=session.active;
+            const auto session=load_session_roms(args.rom,remembered.list,preferences.preference,args.record_path.has_value(),sound_path.path,
+                args.record_path ? InstalledTranslation{} : load_translation(production_save_folder()));
+            failure_language=session.host_language();
             if(preferences.warning) {std::cerr<<*preferences.warning<<'\n';message(std::string(ui_text(UiText::language_file_warning,session.active)));}
             if(remembered.warning)std::cerr<<*remembered.warning<<'\n';
             result=play(session,nullptr,args.record_path,args.overrides);

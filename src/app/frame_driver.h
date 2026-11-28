@@ -13,6 +13,7 @@
 #include "app/wide_view.h"
 #include "app/clean_background.h"
 #include "app/retro_text.h"
+#include "app/translation_text.h"
 #include "app/retro_windows.h"
 #include <array>
 #include <vector>
@@ -172,9 +173,13 @@ private:
         retro::TextPage text;
         Language language=Language::english;
         bool native=false;
+        const TranslationVariant* translation=nullptr;
+        bool translator_card=false,opening_caption=false;
     };
     std::vector<std::uint32_t> retro_layer_;
-    bool opening_=false,credits_=false;
+    bool opening_=false,opening_caption_=false,credits_=false,credits_ending_=false;
+    unsigned credit_frames_=0;
+    const TranslationVariant* current_translation() const;
     retro::RetroTextSession retro_text_;
     retro::WindowState retro_windows_;
     RetroUiState retro_next_,retro_shown_;
@@ -190,7 +195,16 @@ private:
     Language language_=Language::english;
     ScriptVariant script_=ScriptVariant::cartridge;
     InterfaceMode effective_interface_=InterfaceMode::original;
-    std::optional<Language> prepared_language_,pending_language_;
+    struct LanguageTarget {
+        Language cartridge;
+        ScriptVariant script;
+        bool operator==(const LanguageTarget&) const=default;
+    };
+    Language cartridge_language_=Language::english;
+    std::shared_ptr<const TranslationPack> translation_pack_;
+    std::array<std::array<std::unique_ptr<TranslationText>,2>,2> translation_sources_;
+    void install_script(LanguageTarget target);
+    std::optional<LanguageTarget> prepared_language_,pending_language_;
     std::uint64_t language_changes_=0;
     bool languages_configured_=false;
     SaveStore store_;

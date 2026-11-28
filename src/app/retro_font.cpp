@@ -122,6 +122,7 @@ void wrap_paragraph(std::string_view paragraph, int budget, Lines& output) {
 }
 } // namespace
 
+unsigned glyph_bytes(std::string_view input) { return next_letter(input).bytes; }
 bool has_glyph(char32_t character) { return find_glyph(character) != nullptr; }
 
 int text_width(std::string_view line) {

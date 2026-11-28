@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/language.h"
+#include "app/save_store.h"
 #include "app/language_screen.h"
 #include "app/localization.h"
 #include "app/bindings.h"
@@ -36,7 +37,7 @@ void write(const std::filesystem::path& path,std::string_view value) {
 }
 void storage() {
     using P=LanguagePreference;
-    for(const auto preference:{P::native,P::english,P::portuguese}) {
+    for(const auto preference:{P::native,P::english,P::portuguese,P::sms_english,P::sms_literal}) {
         const auto text=format_language(preference);
         check(parse_language(text)==preference,"language format round trip");
         for(std::size_t length=0;length<text.size();++length)refuses([&] {parse_language(text.substr(0,length));});
@@ -50,6 +51,15 @@ void storage() {
     Temporary folder;
     check(load_language(folder.path).preference==P::native && !load_language(folder.path).warning,"missing preference native");
     check(std::filesystem::is_empty(folder.path),"reading default writes nothing");
+    int syncs=0;
+    LanguageFile uncertain(folder.path,[](const auto& dir,P preference){
+        save_language(dir,preference);
+        throw PublishedWithoutSync("Injected post-rename flush failure");
+    },[&](const auto&) {if (++syncs==1) throw std::runtime_error("Injected retry failure");});
+    check(uncertain.save(P::sms_literal).has_value() && load_language(folder.path).preference==P::sms_literal,
+          "Post-rename failure must retain the visible SMS choice");
+    check(uncertain.retry().has_value() && !uncertain.retry() && !uncertain.retry() && syncs==2,
+          "Retry directory sync until successful");
     save_language(folder.path,P::portuguese);
     check(load_language(folder.path).preference==P::portuguese && !load_language(folder.path).warning,"global Portuguese persists");
     save_language(folder.path,P::english);

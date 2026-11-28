@@ -3,14 +3,17 @@
 #include "rom/rom.h"
 #include <filesystem>
 #include <optional>
+#include <functional>
 #include <string>
 #include <string_view>
 
 namespace psmodern::app {
 enum class Language { english, portuguese };
 enum class LanguagePreference { native, english, portuguese, sms_english, sms_literal };
-// The cartridge-only selectors have three entries. A single imported pack
-// will make both additional choices available together.
+constexpr bool sms_language(LanguagePreference p) {
+    return p==LanguagePreference::sms_english || p==LanguagePreference::sms_literal;
+}
+// A single imported pack adds both SMS choices to the three cartridge rows.
 inline constexpr unsigned cartridge_language_count=3,pack_language_count=5;
 constexpr Language native_language(RomVersion version) {
     return version==RomVersion::brazilian ? Language::portuguese : Language::english;
@@ -25,7 +28,7 @@ constexpr RomVersion language_rom(Language language) {
 inline constexpr const char* language_file_name="language.txt";
 inline constexpr std::size_t language_file_limit=128;
 // A global host preference, independent of the unchanged save companions.
-// Format: "psmodern-language 1\n", then "native\n", "en\n" or "pt-br\n".
+// Cartridge choices use v1. Only sms-en and sms-literal use v2.
 LanguagePreference parse_language(std::string_view text);
 std::string format_language(LanguagePreference preference);
 struct LanguageLoad {
@@ -36,4 +39,20 @@ struct LanguageLoad {
 LanguageLoad load_language(const std::filesystem::path& folder);
 // Atomic replacement; throws on failure. Only an explicit host Save calls it.
 void save_language(const std::filesystem::path& folder,LanguagePreference preference);
+// A rename can succeed before the parent directory is durable. Keep that
+// visible choice and retry the directory sync without rewriting the file.
+class LanguageFile {
+public:
+    using Writer=std::function<void(const std::filesystem::path&,LanguagePreference)>;
+    using Sync=std::function<void(const std::filesystem::path&)>;
+    explicit LanguageFile(std::filesystem::path folder,Writer writer=save_language,Sync sync={});
+    ~LanguageFile();
+    std::optional<std::string> save(LanguagePreference preference);
+    std::optional<std::string> retry();
+private:
+    std::filesystem::path folder_;
+    Writer writer_;
+    Sync sync_;
+    bool pending_=false;
+};
 }
