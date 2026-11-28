@@ -1,10 +1,10 @@
 # PSModern - Project Status
 
-**Milestone 20 was completed and accepted on 2026-11-28.** The Options menu now
-offers an Enhanced interface for the US and Brazilian cartridges. Dialogue
-appears as the cartridge prints each letter, and menus open and close in
-their original order. Original is the default.
-[Milestone 20 results](milestone-20-plan.md)
+**Milestone 21 was completed and accepted on 2026-11-28.** Players can import
+the official SMS Power! v2.6.1 source ZIP and choose its localized or literal
+English script on either supported cartridge. Both use the Enhanced interface
+and show dialogue one letter at a time. The same save works with all languages.
+[Milestone 21 results](milestone-21-plan.md)
 
 The latest published release, **1.4.0** (2026-11-27),
 ships the Windows x64 zip and the signed Android APK

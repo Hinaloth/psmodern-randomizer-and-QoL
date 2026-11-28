@@ -5,7 +5,7 @@ with the maintainer on 2026-11-13; milestones 10 to 14 renumbered on
 2026-11-14.** It orders the stages of
 [design](design.md) section 8 and names what each needs; it starts nothing.
 The maintainer starts each milestone explicitly, and each gets its own plan.
-It is revised at each milestone closure, most recently that of milestone 20
+It is revised at each milestone closure, most recently that of milestone 21
 (2026-11-28).
 
 ## Done so far
@@ -32,6 +32,7 @@ It is revised at each milestone closure, most recently that of milestone 20
 | [17](milestone-17-plan.md) | The Japanese cartridge's FM music and effects as an option, on Windows and Android, from the player's Japanese ROM |
 | [19](milestone-19-plan.md) | A recorded playthrough to the ending on each cartridge, checked against the original and the reference; no stop found, nothing playable changed, no release needed. Milestone 18 was withdrawn |
 | [20](milestone-20-plan.md) | Optional cartridge-paced Enhanced interface with proportional text, progressive windows, shop and equipment comparisons, and spell costs |
+| [21](milestone-21-plan.md) | Import of the SMS Power! v2.6.1 localized and literal English scripts for either playable cartridge |
 
 Releases: 0.1.0 (start screen, 2026-11-11), 0.2.0 (adds the automap,
 2026-11-12), 0.3.0 (adds the changeable controls, 2026-11-13), 0.4.0
@@ -51,9 +52,8 @@ Windows and Android packages.
 
 ## Next milestones
 
-Milestones 1 through 17, 19 and 20 are complete. Milestone 18 was withdrawn.
-[Milestone 21](milestone-21-plan.md) covers the SMS Power! retranslation.
-The maintainer starts it explicitly.
+Milestones 1 through 17 and 19 through 21 are complete. Milestone 18 was withdrawn.
+The maintainer has yet to select the next milestone.
 
 Candidates left by milestone 19, none decided and none needing a release:
 

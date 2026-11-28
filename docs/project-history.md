@@ -408,3 +408,13 @@ two instruction rows and shows which save the cursor selects. The corrected
 build passed 450 regression tests and 378 playthrough cases on Windows with
 both cartridges, plus hosted Windows and macOS CI. Implementation commit
 `151d7b8`. [Milestone 20 results](milestone-20-plan.md)
+
+## Milestone 21 - SMS Power! v2.6.1 English retranslations (2026-11-28)
+
+Players can import the upstream source ZIP and choose either English script
+on a US or Brazilian cartridge. The Enhanced interface reveals translated
+dialogue one letter at a time and credits the translators after the ending.
+The maintainer approved the Windows and Galaxy S24 play-test, including the
+Windows 4x retest. The final build passed 459 regression tests, 378 playthrough
+cases and hosted Windows and macOS CI. Implementation commit `54b5e77`.
+[Milestone 21 results](milestone-21-plan.md)
