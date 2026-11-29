@@ -4,8 +4,15 @@ Last updated: 2026-11-29
 
 ## Current state
 
-The maintainer approved the test-suite optimizations and Tier A follow-up
-fixes for `main` after independent review.
+`README.md` and `README.pt-BR.md` were revised to document the optional Enhanced
+interface (`NOVA` in Portuguese) as experimental and untested, remove the
+`(development build)` notice on the SMS Power! scripts, deduplicate platform
+and install sections, group save locations with save format notes, and move
+SMS Power! team credits to the credits/license section. The prior agent-doc
+adjustments were committed and pushed to `origin/main` as `bd6ec2d`.
+
+Earlier on 2026-11-29, the maintainer approved the test-suite optimizations and
+Tier A follow-up fixes for `main` after independent review.
 
 Strict lockstep rejects a rendered step that crosses an unreported native
 instruction boundary. Regression tests also cover live CPU and chip references,

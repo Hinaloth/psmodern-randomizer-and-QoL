@@ -12,9 +12,10 @@ English | [Português (Brasil)](README.pt-BR.md)
 > or the Brazilian Tec Toy release).
 
 **PSModern** is an open-source C++ reimplementation of **Phantasy Star** (Sega
-Master System, 1987/88). **The entire game is playable from start to finish** in
-English or Portuguese, with the same picture, sound, rules, and timing as the
-original cartridge — plus optional quality-of-life features that all start off.
+Master System, 1987/88) for **Windows, macOS, and Android** with cross-platform
+saves. **The entire game is playable from start to finish** in English or
+Portuguese, with the same picture, sound, rules, and timing as the original
+cartridge — plus optional quality-of-life features that all start off.
 
 | Start screen | Options | Widescreen |
 | --- | --- | --- |
@@ -24,9 +25,9 @@ original cartridge — plus optional quality-of-life features that all start off
 
 PSModern started by running the original cartridge on a virtual Z80 and
 rewriting its routines in C++ one by one, checking every change against the
-original. That work is complete: **`psmodern.exe` runs pure C++ and contains no
-Z80 interpreter.** Your ROM is used only as a data source for graphics, maps,
-text, and music.
+original. That work is complete: **PSModern runs pure C++ and contains no Z80
+interpreter.** Your ROM is used only as a data source for graphics, maps, text,
+and music.
 
 The Z80 still lives in the test suite as a referee, running beside the C++ code
 to verify state and cycle timing instruction by instruction. Along the way, we
@@ -46,31 +47,28 @@ controller `Y` while exploring):
   the parts of the current floor you have explored, saved alongside each slot.
 - **Widescreen:** widens the world map, towns, and spaceship flights to
   `344x192` using the cartridge's own map data and tiles. Battles, menus, and
-  dungeons stay centered in their original `256x192` frame. Choose ON for
-  whole-number scaling or FILL to use more of the screen with light smoothing.
+  dungeons stay centered in their original `256x192` frame. Choose `ON` for
+  sharp integer scaling or `FILL` to use more of the screen with light
+  smoothing.
 - **Fast-forward (`1x` / `2x` / `4x`):** press `Tab` (or `RB`) to speed up
   gameplay while keeping music and sound effects at normal tempo and pitch.
+- **Enhanced interface (experimental, untested):** optional UI mode
+  (`INTERFACE: ENHANCED` in Options) with a proportional font, spell costs and
+  effects, shop equipment comparisons, bag count, and EXP to the next level,
+  using the same saves. This feature is experimental and has not been tested
+  yet — switch back to `ORIGINAL` at any time.
 - **Live language switching:** switch between English and Portuguese during
   exploration without restarting (when both ROMs are added), sharing one save
-  file across both languages.
-- **SMS Power! English scripts (development build):** open **SMS POWER!
-  TRANSLATION** on the start screen. Open the official release, download
-  **Source code (zip)** and import that ZIP. **Language** then offers
-  **SMS POWER!** and **SMS LITERAL**. Both use the Enhanced interface and
-  work with either playable cartridge and the same saves.
-  The SMS Power! team credits Maxim (project lead and programming), Z80 Gaiden
-  (programming), Paul Jensen (translation and editing), Satsu (additional
-  translation), Popfan (literal script revisions) and Frank Cifaldi (localized
-  script editor). [Official v2.6.1 release](https://github.com/maxim-zhao/psrp/releases/tag/v2.6.1)
-- **Japanese FM soundtrack:** if you also own the Japanese cartridge, hear its
-  FM music and sound effects while you play, switching between `PSG` and `FM`
-  on the **SOUND** row at any time.
+  file across all languages.
+- **SMS Power! English scripts:** import the official
+  [v2.6.1 source release][sms-power-release] to unlock **SMS POWER!**
+  (localized) and **SMS LITERAL** on either playable cartridge, sharing the same
+  saves. Both scripts use the experimental **Enhanced** interface.
+- **Japanese FM soundtrack:** if you also own the Japanese cartridge, switch
+  between `PSG` and `FM` on the **SOUND** row at any time to hear its FM music
+  and sound effects.
 - **Full control remapping:** keyboard and gamepad work together, and every key
   and button can be remapped from the in-game **Controls** screen.
-- **Android support:** official ARM APK for Android 7.0+ with touch controls,
-  gamepad support, and saves compatible with Windows.
-- **macOS support:** one universal app for Apple silicon and Intel Macs
-  (macOS 11+), with saves compatible with Windows and Android.
 
 ## How to install and play
 
@@ -84,21 +82,21 @@ the file and refuses unsupported dumps with an explanation.
 | US Rev-A | `07fcf297be4f4c9d92cd3f119a7ac48467e06838` |
 | Brazilian (Tec Toy) | `fd8dad6acb6fa75dc8e9bbaea2a7e9fd486fc2dd` |
 
-**Japanese FM sound (optional, from 1.3.0).** Use **ADD ROM** with your own
-Japanese cartridge (SHA-1 `c9a40ddd217c58dddcd6b5c0fe66c3a50d3e68e4`).
-It supplies music and sound effects for either playable cartridge. PSG is
-the default; choose FM on the SOUND row of Options. [Sound sources and preferences](docs/player-controls.md#sound).
+Optional add-ons:
 
-### Windows (ready to play)
+- **Japanese FM sound:** register your Japanese cartridge (SHA-1
+  `c9a40ddd217c58dddcd6b5c0fe66c3a50d3e68e4`) via **ADD ROM** on the start
+  screen. See [Sound sources and preferences](docs/player-controls.md#sound).
+- **SMS Power! English scripts:** open **SMS POWER! TRANSLATION** on the start
+  screen, download **Source code (zip)** from the
+  [official v2.6.1 release][sms-power-release], import that ZIP, and choose
+  **SMS POWER!** or **SMS LITERAL** in **Language**.
+
+### Windows
 
 1. Download `PSModern-<version>-windows-x64.zip` from the
-   [Releases page][releases].
-2. Extract the zip into its own folder.
-3. Double-click `psmodern.exe`. On first launch, select your `.sms` file in the
-   Open dialog — PSModern remembers it from then on.
-4. Pick **PLAY** on the start screen. Use **ADD ROM** if you also have the other
-   language's cartridge, and **LANGUAGE** or **CONTROLS** to customize your
-   setup.
+   [Releases page][releases] and extract it into its own folder.
+2. Double-click `psmodern.exe`.
 
 > [!NOTE]
 > Because `psmodern.exe` is not digitally signed, Windows SmartScreen may show
@@ -107,10 +105,8 @@ the default; choose FM on the SOUND row of Options. [Sound sources and preferenc
 ### macOS (Apple silicon and Intel, macOS 11+)
 
 1. Download `PSModern-<version>-macos-universal.zip` from the
-   [Releases page][releases] and open it.
-2. Drag `PSModern.app` to your Applications folder.
-3. Start it as on Windows: select your `.sms` file in the Open dialog on first
-   launch, then pick **PLAY** on the start screen.
+   [Releases page][releases], open it, and drag `PSModern.app` to Applications.
+2. Launch `PSModern.app`.
 
 > [!NOTE]
 > The app is not notarized by Apple, so macOS blocks the first launch.
@@ -123,15 +119,23 @@ the default; choose FM on the SOUND row of Options. [Sound sources and preferenc
 1. Download `PSModern-<version>-android-arm.apk` from the
    [Releases page][releases] on your phone and install it (you may need to allow
    **Install unknown apps** for your browser or file manager).
-2. Open **PSModern** and select your uncompressed `.sms` file in the Android
-   file picker — the app keeps an internal copy.
-3. Tap **1** on **PLAY** to start. Use **ADD ROM** to import the other
-   language's cartridge. Both portrait and landscape layouts are supported.
+2. Open **PSModern**. Both portrait and landscape touch layouts and physical
+   gamepads are supported.
 
-*(Want to build the APK yourself? Follow the
-[Android build guide](docs/dependencies.md#android-family-build).)*
+### First launch
 
-To move saves between Windows, macOS and Android, close PSModern on both
+On first launch, select your uncompressed `.sms` file in the file picker —
+PSModern remembers it from then on (Android keeps an internal copy). Pick
+**PLAY** (tap **1** on Android) on the start screen, or use **ADD ROM**,
+**LANGUAGE**, and **CONTROLS** to customize your setup.
+
+### Saves
+
+Saves use the original cartridge `.sav` format (compatible with Master System
+emulators) alongside a `.bak` backup and small companion files for options and
+dungeon maps. All languages and platforms share the same save format.
+
+To move saves between Windows, macOS, and Android, close PSModern on both
 devices, back up the destination folder, and copy the files inside `shared/`:
 
 - **Windows:** `%APPDATA%\PSModern\shared`
@@ -154,22 +158,19 @@ can be customized on the **Controls** screen (from the start screen or Options).
 | Dungeon map (when Automap is on) | `M` | `X` |
 | Fullscreen | `Alt+Enter` | - |
 
-On a Mac keyboard, `Enter`, `Backspace` and `Alt` are `Return`, `Delete` and
+On a Mac keyboard, `Enter`, `Backspace`, and `Alt` are `Return`, `Delete`, and
 `Option`.
 
-Saves use the original cartridge format in `shared/` inside the folders above
-(with a `.bak` backup and small companion files for options and dungeon maps), so your
-raw `.sav` remains compatible with Master System emulators. You can also launch
-directly from the command line:
+You can also launch from the command line (on macOS, use
+`PSModern.app/Contents/MacOS/PSModern`):
 
 ```sh
 psmodern.exe "path/to/your-game.sms" --encounter-rate 25 --experience-rate 400
 ```
 
-On macOS, run `PSModern.app/Contents/MacOS/PSModern` with the same arguments.
-
 See the [Player guide & controls][controls] for full details on remapping,
-options, automap rules, widescreen, saves, and command-line flags.
+options, the enhanced interface, automap rules, widescreen, saves, and
+command-line flags.
 
 ## Building from source
 
@@ -183,10 +184,13 @@ ctest --test-dir build-rel --output-on-failure
 ./build-rel/psmodern.exe "path/to/your-game.sms"
 ```
 
-On macOS, with the Xcode Command Line Tools, CMake and Ninja,
-`tools/package-macos.sh <output-folder>` builds SDL2 and the universal
-`PSModern.app` and packages it; the [macOS build](docs/dependencies.md#macos-build)
-section covers development builds and tests.
+- **macOS:** with Xcode Command Line Tools, CMake, and Ninja,
+  `tools/package-macos.sh <output-folder>` builds SDL2 and the universal
+  `PSModern.app`; see [macOS build](docs/dependencies.md#macos-build) for
+  development builds and tests.
+- **Android:** follow the
+  [Android build guide](docs/dependencies.md#android-family-build) to build the
+  APK yourself.
 
 Tests that need a ROM skip automatically if none is configured. See
 [Development][development] for ROM test paths, recordings, and lockstep
@@ -197,8 +201,8 @@ verification.
 - [How the game works inside][how-it-works] — plain-language chapters covering
   the Master System hardware, controls, random numbers, party, sound, dungeons,
   text, world map, menus, battles, interactions, scenes, and interrupts.
-- [Player guide & controls][controls] — controls, options, automap, widescreen,
-  saves, and CLI flags.
+- [Player guide & controls][controls] — controls, options, enhanced interface,
+  automap, widescreen, saves, and CLI flags.
 - [Project status][status] & [Roadmap][roadmap] — current architecture,
   verification summary, and future ideas.
 - [Project history][history] — milestone-by-milestone log.
@@ -206,7 +210,12 @@ verification.
   differences between the US and Brazilian versions.
 - [Design][design] — goals and architectural decisions.
 
-## Disclaimer and license
+## Credits, disclaimer, and license
+
+**SMS Power! translation credits:** Maxim (project lead and programming), Z80
+Gaiden (programming), Paul Jensen (translation and editing), Satsu (additional
+translation), Popfan (literal script revisions), and Frank Cifaldi (localized
+script editor).
 
 PSModern is unofficial and is not affiliated with or endorsed by SEGA or Tec
 Toy. Phantasy Star is a trademark of SEGA.
@@ -216,6 +225,7 @@ Licensed under the GNU General Public License v3.0 or later
 listed in the release zip's `THIRD-PARTY.txt`.
 
 [releases]: https://github.com/carbiecarbie/psmodern/releases
+[sms-power-release]: https://github.com/maxim-zhao/psrp/releases/tag/v2.6.1
 [how-it-works]: docs/how-it-works/README.md
 [controls]: docs/player-controls.md
 [status]: docs/project-status.md

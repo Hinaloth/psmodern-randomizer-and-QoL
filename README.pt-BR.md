@@ -12,7 +12,8 @@
 > para Master System (versão americana US Rev-A ou brasileira da Tec Toy).
 
 O **PSModern** é uma reimplementação de código aberto em C++ de **Phantasy
-Star** (Sega Master System, 1987/88). **O jogo inteiro já é jogável do começo ao
+Star** (Sega Master System, 1987/88) para **Windows, macOS e Android**, com
+saves compatíveis entre plataformas. **O jogo inteiro já é jogável do começo ao
 fim** em inglês ou português, preservando a imagem, o som, as regras e o ritmo
 do cartucho original — com recursos modernos opcionais que começam todos
 desligados.
@@ -25,7 +26,7 @@ desligados.
 
 O projeto começou rodando o cartucho original em um Z80 virtual e reescrevendo
 cada rotina em C++, uma por uma, comparando tudo com o original. Essa etapa
-terminou: **o `psmodern.exe` hoje roda só C++ e não contém nenhum interpretador
+terminou: **o PSModern hoje roda só em C++ e não contém nenhum interpretador
 Z80.** A sua ROM serve apenas como fonte de dados (gráficos, mapas, textos e
 músicas).
 
@@ -46,37 +47,33 @@ jogo (`Escape` ou botão `Y` no controle durante a exploração):
   modo fácil do relançamento SEGA AGES no Nintendo Switch. Lutas fixas e da
   história não mudam.
 - **Automapa de masmorras:** aperte `M` (ou `X` no controle) dentro de uma
-  masmorra para ver os trechos já explorados do andar atual (`ANDAR 1`, `ANDAR
-  B1`, etc.), salvo junto com cada partida.
-- **Tela larga (Widescreen):** amplia o mapa-múndi, as cidades e o voo da
-  nave para `344x192` usando os próprios mapas e tiles do cartucho. Batalhas,
-  menus e masmorras continuam centralizados nos `256x192` originais. Escolha
-  SIM para ampliar em múltiplos inteiros ou TOTAL para aproveitar mais da
-  tela com uma leve suavização.
+  masmorra para ver os trechos já explorados do andar atual, salvo junto com
+  cada partida.
+- **Tela larga (Widescreen):** amplia o mapa-múndi, as cidades e o voo da nave
+  para `344x192` usando os próprios mapas e tiles do cartucho. Batalhas, menus e
+  masmorras continuam centralizados nos `256x192` originais. Escolha `SIM` para
+  escala inteira (pixels nítidos) ou `TOTAL` para aproveitar mais da tela com
+  uma leve suavização.
 - **Aceleração (`1x` / `2x` / `4x`):** aperte `Tab` (ou `RB`) para acelerar o
   jogo mantendo a música e os efeitos sonoros no andamento e tom normais.
+- **Nova interface (experimental, ainda não testada):** modo opcional
+  (`INTERFACE: NOVA` em Opções) com fonte proporcional, custo e efeito das
+  magias, comparação de equipamentos nas lojas, contagem da bolsa e EXP para o
+  próximo nível, usando os mesmos saves. Este recurso é experimental e ainda não
+  foi testado — você pode voltar para `ORIGINAL` a qualquer momento.
 - **Troca de idioma ao vivo:** alterne entre inglês e português durante a
   exploração sem reiniciar o jogo (quando tiver as duas ROMs adicionadas),
-  usando um único arquivo de save compartilhado.
-- **Traduções inglesas do SMS Power! (versão de desenvolvimento):** abra
-  **TRADUCAO SMS POWER!** na tela inicial. Na página oficial, baixe
-  **Source code (zip)** e importe esse ZIP. Em **Idioma**, escolha
-  **SMS POWER!** ou **SMS LITERAL**. As duas usam a interface Enhanced
-  com qualquer um dos cartuchos jogáveis e os mesmos saves.
-  A equipe SMS Power! credita Maxim pela coordenação e programação, Z80 Gaiden
-  pela programação, Paul Jensen pela tradução e edição, Satsu pela tradução
-  adicional, Popfan pela revisão do texto literal e Frank Cifaldi pela edição
-  da variante localizada. [Versão oficial 2.6.1](https://github.com/maxim-zhao/psrp/releases/tag/v2.6.1)
-- **Trilha sonora FM japonesa:** se você também tiver o cartucho japonês, ouça
-  a música e os efeitos sonoros em FM enquanto joga, alternando entre `PSG` e
-  `FM` na linha **SOM** a qualquer momento.
+  usando um único arquivo de save compartilhado entre todos os idiomas.
+- **Traduções inglesas do SMS Power!:** importe a
+  [versão oficial 2.6.1][sms-power-release] para habilitar **SMS POWER!**
+  (localizada) e **SMS LITERAL** com qualquer um dos cartuchos jogáveis e os
+  mesmos saves. As duas usam a nova interface (`NOVA`), que ainda é
+  experimental.
+- **Trilha sonora FM japonesa:** se você também tiver o cartucho japonês,
+  alterne entre `PSG` e `FM` na linha **SOM** a qualquer momento para ouvir a
+  música e os efeitos sonoros em FM.
 - **Controles configuráveis:** teclado e controle funcionam juntos, e todas as
   teclas e botões podem ser alterados na tela **CONTROLES** dentro do jogo.
-- **Versão para Android:** APK oficial para aparelhos ARM com Android 7.0+,
-  controles na tela, suporte a controle físico e saves compatíveis com o
-  Windows.
-- **Versão para macOS:** um único app universal para Macs com Apple silicon e
-  Intel (macOS 11+), com saves compatíveis com Windows e Android.
 
 ## Como instalar e jogar
 
@@ -90,21 +87,22 @@ PSModern valida o arquivo e avisa se a ROM não for uma das versões aceitas.
 | Americana (US Rev-A) | `07fcf297be4f4c9d92cd3f119a7ac48467e06838` |
 | Brasileira (Tec Toy) | `fd8dad6acb6fa75dc8e9bbaea2a7e9fd486fc2dd` |
 
-**Som FM japonês (opcional, a partir da 1.3.0).** Use **ADICIONAR ROM**
-com a cópia do seu cartucho japonês (SHA-1 `c9a40ddd217c58dddcd6b5c0fe66c3a50d3e68e4`).
-Ele fornece a música e os efeitos sonoros para jogar com o cartucho americano
-ou brasileiro. O PSG é o padrão; escolha FM na linha SOM das Opções. [Fontes e preferências de som](docs/player-controls.md#sound).
+Extras opcionais:
 
-### Windows (pronto para jogar)
+- **Som FM japonês:** registre a cópia do seu cartucho japonês (SHA-1
+  `c9a40ddd217c58dddcd6b5c0fe66c3a50d3e68e4`) em **ADICIONAR ROM** na tela
+  inicial. Veja [Fontes e preferências de som](docs/player-controls.md#sound)
+  (em inglês).
+- **Traduções inglesas do SMS Power!:** abra **TRADUCAO SMS POWER!** na tela
+  inicial, baixe **Source code (zip)** na
+  [versão oficial 2.6.1][sms-power-release], importe esse ZIP e escolha
+  **SMS POWER!** ou **SMS LITERAL** em **Idioma**.
 
-1. Baixe `PSModern-<versão>-windows-x64.zip` na [página de Releases][releases].
-2. Extraia o conteúdo do `.zip` em uma pasta própria.
-3. Dê dois cliques em `psmodern.exe`. Na primeira vez, selecione o seu arquivo
-   `.sms` na janela que abrir — o PSModern passa a lembrar dele
-   automaticamente.
-4. Na tela inicial, escolha **JOGAR** (ou **PLAY**, se estiver em inglês). Use
-   **ADICIONAR ROM** para incluir a outra versão do cartucho e **IDIOMA** ou
-   **CONTROLES** para ajustar do seu jeito.
+### Windows
+
+1. Baixe `PSModern-<versão>-windows-x64.zip` na [página de Releases][releases] e
+   extraia o conteúdo em uma pasta própria.
+2. Dê dois cliques em `psmodern.exe`.
 
 > [!NOTE]
 > Como o `psmodern.exe` não tem assinatura digital, o Windows SmartScreen pode
@@ -114,10 +112,9 @@ ou brasileiro. O PSG é o padrão; escolha FM na linha SOM das Opções. [Fontes
 ### macOS (Apple silicon e Intel, macOS 11+)
 
 1. Baixe `PSModern-<versão>-macos-universal.zip` na
-   [página de Releases][releases] e abra o arquivo.
-2. Arraste o `PSModern.app` para a pasta Aplicativos.
-3. Use como no Windows: na primeira vez, selecione o seu arquivo `.sms` na
-   janela que abrir e escolha **JOGAR** na tela inicial.
+   [página de Releases][releases], abra o arquivo e arraste o `PSModern.app`
+   para a pasta Aplicativos.
+2. Abra o `PSModern.app`.
 
 > [!NOTE]
 > O app não é notarizado pela Apple, então o macOS bloqueia a primeira
@@ -131,14 +128,22 @@ ou brasileiro. O PSG é o padrão; escolha FM na linha SOM das Opções. [Fontes
 1. Baixe `PSModern-<versão>-android-arm.apk` na [página de Releases][releases]
    pelo celular e instale (pode ser necessário permitir **Instalar apps
    desconhecidos** para o navegador ou gerenciador de arquivos).
-2. Abra o **PSModern** e selecione seu arquivo `.sms` descompactado no seletor
-   do Android — o app guarda uma cópia interna.
-3. Toque em **1** sobre **JOGAR** para começar. Use **ADICIONAR ROM** para
-   importar o cartucho do outro idioma. Funciona tanto em pé quanto deitado.
+2. Abra o **PSModern**. Funciona em pé ou deitado, com controles na tela ou
+   controle físico.
 
-*(Quer compilar o APK por conta própria? Siga o
-[guia de compilação Android](docs/dependencies.md#android-family-build), em
-inglês.)*
+### Primeira execução
+
+Na primeira vez, selecione o seu arquivo `.sms` descompactado no seletor — o
+PSModern passa a lembrar dele automaticamente (no Android, o app guarda uma
+cópia interna). Escolha **JOGAR** (no Android, toque em **1**) na tela inicial,
+ou use **ADICIONAR ROM**, **IDIOMA** e **CONTROLES** para ajustar do seu jeito.
+
+### Saves
+
+Os saves usam o formato `.sav` original do cartucho (compatível com emuladores
+de Master System), acompanhados de uma cópia `.bak` e pequenos arquivos
+auxiliares para opções e automapa. Todos os idiomas e plataformas usam o mesmo
+formato.
 
 Para transferir saves entre Windows, macOS e Android, feche o PSModern nos dois
 aparelhos, faça backup da pasta de destino e copie os arquivos de dentro de
@@ -167,20 +172,16 @@ remapeado na tela **CONTROLES** (pela tela inicial ou pelo menu Opções).
 No teclado do Mac, `Enter`, `Backspace` e `Alt` são `Return`, `Delete` e
 `Option`.
 
-Os saves ficam em `shared/` dentro das pastas acima, no formato original do cartucho
-(com cópia `.bak` e pequenos arquivos auxiliares para opções e automapa), então
-o seu `.sav` continua compatível com emuladores de Master System. Também dá para
-abrir direto pela linha de comando:
+Também dá para abrir direto pela linha de comando (no macOS, use
+`PSModern.app/Contents/MacOS/PSModern`):
 
 ```sh
 psmodern.exe "caminho/para/o-seu-jogo.sms" --encounter-rate 25 --experience-rate 400
 ```
 
-No macOS, rode `PSModern.app/Contents/MacOS/PSModern` com os mesmos parâmetros.
-
 Veja o [Guia do jogador e controles][controls] (em inglês) para os detalhes
-completos de remapeamento, opções, regras do automapa, tela larga, saves e
-parâmetros de linha de comando.
+completos de remapeamento, opções, nova interface, regras do automapa, tela
+larga, saves e parâmetros de linha de comando.
 
 ## Compilando a partir do código-fonte
 
@@ -194,10 +195,13 @@ ctest --test-dir build-rel --output-on-failure
 ./build-rel/psmodern.exe "caminho/para/o-seu-jogo.sms"
 ```
 
-No macOS, com as Xcode Command Line Tools, CMake e Ninja,
-`tools/package-macos.sh <pasta-de-saída>` compila o SDL2 e o `PSModern.app`
-universal e gera o pacote; a seção [macOS build](docs/dependencies.md#macos-build)
-(em inglês) cobre builds de desenvolvimento e testes.
+- **macOS:** com as Xcode Command Line Tools, CMake e Ninja,
+  `tools/package-macos.sh <pasta-de-saída>` compila o SDL2 e o `PSModern.app`
+  universal; veja [macOS build](docs/dependencies.md#macos-build) (em inglês)
+  para builds de desenvolvimento e testes.
+- **Android:** siga o
+  [guia de compilação Android](docs/dependencies.md#android-family-build) (em
+  inglês) para compilar o APK por conta própria.
 
 Os testes que precisam de ROM são pulados automaticamente quando ela não está
 configurada. Veja [Desenvolvimento][development] para caminhos de ROMs de teste,
@@ -211,8 +215,8 @@ Toda a documentação técnica abaixo está em inglês:
   simples sobre o hardware do Master System, controles, números aleatórios,
   grupo, som, masmorras, texto, mapa-múndi, menus, batalhas, interações, cenas e
   interrupções.
-- [Guia do jogador e controles][controls] — controles, opções, automapa, tela
-  larga, saves e linha de comando.
+- [Guia do jogador e controles][controls] — controles, opções, nova interface,
+  automapa, tela larga, saves e linha de comando.
 - [Situação do projeto][status] e [Roteiro][roadmap] — arquitetura atual,
   verificação e planos futuros.
 - [Histórico][history] — resumo de cada marco concluído.
@@ -220,7 +224,12 @@ Toda a documentação técnica abaixo está em inglês:
   mantidos de propósito e diferenças entre as versões americana e brasileira.
 - [Design][design] — objetivos e decisões de arquitetura.
 
-## Aviso legal e licença
+## Créditos, aviso legal e licença
+
+**Créditos da tradução SMS Power!:** Maxim (coordenação e programação), Z80
+Gaiden (programação), Paul Jensen (tradução e edição), Satsu (tradução
+adicional), Popfan (revisão do texto literal) e Frank Cifaldi (edição da
+variante localizada).
 
 O PSModern não é oficial e não tem ligação nem aprovação da SEGA ou da Tec Toy.
 Phantasy Star é marca registrada da SEGA.
@@ -230,6 +239,7 @@ Distribuído sob a GNU General Public License versão 3 ou posterior
 release e suas licenças estão listadas em `THIRD-PARTY.txt`.
 
 [releases]: https://github.com/carbiecarbie/psmodern/releases
+[sms-power-release]: https://github.com/maxim-zhao/psrp/releases/tag/v2.6.1
 [how-it-works]: docs/how-it-works/README.md
 [controls]: docs/player-controls.md
 [status]: docs/project-status.md
