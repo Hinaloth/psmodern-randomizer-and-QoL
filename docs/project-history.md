@@ -418,3 +418,14 @@ The maintainer approved the Windows and Galaxy S24 play-test, including the
 Windows 4x retest. The final build passed 459 regression tests, 378 playthrough
 cases and hosted Windows and macOS CI. Implementation commit `54b5e77`.
 [Milestone 21 results](milestone-21-plan.md)
+
+## Release 1.5.0 - Enhanced interface, English retranslations and macOS (2026-11-29)
+
+The release packages the experimental Enhanced interface and both importable
+SMS Power! v2.6.1 scripts. It ships Windows x64, a signed Android APK, and the
+first universal macOS download. The strict regression run passed 458 of 459
+tests with zero skips. The known intermittent MesenCE `reference_driver`
+failure passed in isolation on the same build. All three download checksums
+matched, and the macOS executable reported 1.5.0 on both architectures. The
+release was built from `2aeab55`.
+[GitHub release](https://github.com/carbiecarbie/psmodern/releases/tag/v1.5.0)

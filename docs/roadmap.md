@@ -46,9 +46,9 @@ refresh, 2026-11-21), 1.3.0 (the Japanese FM soundtrack, milestone 17,
 2026-11-22), 1.3.1 (the fix of the stop at the petrified companion,
 2026-11-23), 1.3.2 (Android's bars and touch controls, even fast-forward,
 2026-11-26) and 1.4.0 (the FILL widescreen choice and a speed indicator that
-hides itself, 2026-11-27). The latest published release covers milestone 17
-and ships both
-Windows and Android packages.
+hides itself, 2026-11-27), and 1.5.0 (experimental Enhanced interface,
+SMS Power! v2.6.1 imports, and a universal macOS download alongside Windows
+and Android, 2026-11-29).
 
 ## Next milestones
 
@@ -60,8 +60,8 @@ Candidates left by milestone 19, none decided and none needing a release:
 - **Narrowing the reasons.** 102 of the 426 reasons for segments no recording
   reaches, or only US recordings reach, say the trigger is unknown; a later
   study could settle some by a run or a reading of the code.
-- **The reference capture's intermittent failure.** It failed twice inside
-  `tools/reference.lua` under heavy load and passed when repeated.
+- **The reference capture's intermittent failure.** It has failed inside
+  `tools/reference.lua` and passed when repeated in isolation.
 - **Trimming [project status](project-status.md)** back to its size target;
   the maintainer chose on 2026-11-25 to update it now and trim it later.
 

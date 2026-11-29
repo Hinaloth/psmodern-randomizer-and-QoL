@@ -6,14 +6,11 @@ English script on either supported cartridge. Both use the Enhanced interface
 and show dialogue one letter at a time. The same save works with all languages.
 [Milestone 21 results](milestone-21-plan.md)
 
-The latest published release, **1.4.0** (2026-11-27),
-ships the Windows x64 zip and the signed Android APK
-(`PSModern-1.4.0-android-arm.apk`, ARM64 and ARMv7, `versionCode 10400`),
-covering through milestone 17 plus the fix of the stop at the petrified
-companion (1.3.1), Android's hidden bars, the touch controls kept hidden with
-a controller and even fast-forward at 2x and 4x (1.3.2), and the FILL
-widescreen choice with a speed indicator that hides itself (1.4.0). See the
-[project history](project-history.md).
+The latest published release, **1.5.0** (2026-11-29), includes the experimental
+Enhanced interface and both importable SMS Power! English scripts. It ships a
+Windows x64 ZIP, a signed Android APK (ARM64 and ARMv7, `versionCode 10500`),
+and a universal macOS ZIP (Apple silicon and Intel, macOS 11 or later).
+[GitHub release](https://github.com/carbiecarbie/psmodern/releases/tag/v1.5.0)
 
 Phantasy Star runs from the player's US Rev-A or Brazilian cartridge image.
 The whole game runs in C++ (milestone 14, see its [plan](milestone-14-plan.md)).
@@ -315,9 +312,9 @@ the [per-recording census](coverage.md).
   game refreshes them). A boss link shows one winning sequence, not a win
   rate. Between closures a maintenance fix runs only the complete suite.
 - **Playthrough tooling.** The group takes about 32 minutes against the plan's
-  mark of 45. The reference capture failed twice inside `tools/reference.lua`
-  and passed when repeated (heavy load suspected, not established); it fails
-  loudly and writes no manifest. MesenCE also lacks the rule that an interrupt
+  mark of 45. The reference capture intermittently fails inside
+  `tools/reference.lua` and passes when repeated in isolation. It aborts the
+  capture without writing a manifest. MesenCE also lacks the rule that an interrupt
   right after `LD A,I` or `LD A,R` resets P/V; no recording has shown it, and
   it stays unpatched (Maintainer decision, 2026-11-24).
 - **An unusable map file is kept only briefly.** `.automap` that cannot be
