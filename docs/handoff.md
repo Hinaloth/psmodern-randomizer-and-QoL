@@ -45,6 +45,10 @@ tests with registration on and off, plus 378 disjoint closure tests when on.
 The maintainer's build remains configured with registration off. The test
 executions above predate this documentation change.
 
+For resumption, use this handoff and the current Git state. The external
+working log provides coordination history. When bringing changes between
+worktrees, select only task-owned changes and preserve existing staging.
+
 ## Pending
 
 The remaining platform check is to validate the build on macOS and exercise

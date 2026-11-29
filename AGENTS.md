@@ -195,21 +195,22 @@ change, even outside milestone scope.
 
 ## Efficiency
 
-Priorities: correctness, then credit use, then speed. Nearly all cost is the
-conversation re-read on every model call.
-- Fewer, larger tool calls: batch related reads and commands; never poll.
-- Keep large output out of the conversation: send anything over ~100 lines
-  (build, tests, disassembly, traces, dumps, diffs) to a file under the
-  build directory and read targeted ranges. Do not re-read unchanged files.
-- Keep context small: start each milestone part in a fresh session from the
-  plan and the last report. Never stop a task because of context; compact and
-  continue.
+Prioritize correctness, then credit use, then speed.
+- Batch related reads. Prefer completion notifications for long commands. When
+  notifications are unavailable, space status checks according to the expected
+  runtime. Complete-suite execution follows `tools/AGENTS.md`.
+- Inspect large outputs selectively. Retain required evidence in the project's
+  designated locations and report the result with enough detail to verify it.
+- Compact or hand off at a meaningful scope boundary when context pressure
+  warrants it. Carry forward the plan, evidence and open work so the task
+  continues to completion.
+
 - Delegate mechanical, read-heavy work (disassembly sweeps, trace
   comparisons, inventories) to one lightweight subagent without conversation
   context that returns a short summary. The complete suite follows the executor and evidence
   requirements in `tools/AGENTS.md`. The main agent keeps design decisions and code edits.
 - Do not re-derive what the docs already settle; reference the plan instead
-  of restating it; reports ~100 lines, detail in side files.
+  of restating it; report the decisions, evidence and open questions relevant to the maintainer.
 
 ## Project language
 

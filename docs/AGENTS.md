@@ -41,6 +41,8 @@ gives the stages they belong to.
 | --- | --- | --- |
 | Plan | Short plan (~100-150 lines): goal, design decisions, risks, acceptance | Checklist: goal, tasks, acceptance criteria (~30-60 lines) |
 
+Plan lengths are editorial targets. Keep the offsets, evidence, ownership
+decisions and acceptance criteria needed to implement or verify the work.
 Tier scope, reviews and acceptance are defined in the root `AGENTS.md`.
 
 - Open each plan with a title line `# Milestone N plan - <name>` and a bold
