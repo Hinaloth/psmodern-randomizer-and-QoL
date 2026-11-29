@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "machine/console.h"
+#include <memory>
+#include <vector>
 
 namespace psmodern::app {
 // Captured at the first instruction boundary of the picture, alongside the
@@ -36,16 +38,32 @@ public:
     void video_access(const Console& machine,PortAccess access,const RoutineEntry* writer,
                       std::uint16_t entry_sp) override;
     void capture(const Console& machine);
-    const CleanFrame* shown() const { return has_shown_ ? &shown_ : nullptr; }
+    const CleanFrame* shown() const;
 private:
+    struct PaletteRun {
+        unsigned begin=0, end=0;
+        std::uint16_t value=0;
+    };
     Vdp scene_;
     Vdp::PaletteScan palette_;
+    std::uint64_t last_palette_dot_=0;
+    std::vector<PaletteRun> drawing_runs_, completed_runs_;
     RetroFrameSnapshot next_;
-    CleanFrame shown_;
+    mutable CleanFrame shown_;
+    std::shared_ptr<const Vdp::Picture> shown_native_, shown_bg_;
+    std::vector<PaletteRun> shown_palette_runs_;
+    Vdp::WindowPalette shown_palette_scan_{};
+    bool shown_palette_from_scan_=false;
+    mutable bool shown_materialized_=false;
     std::array<std::uint8_t,64*24> next_window_table_{};
     std::uint64_t window_frame_start_=0;
     unsigned next_window_row_=0;
     bool has_next_=false,has_shown_=false;
+    bool diverged_=false, had_window_write_=false, had_active_cram_write_=false;
     void sample_window_rows(const Console& machine);
+    void advance_palette(const Vdp& vdp, std::uint64_t target_cycle);
+    void diverge(const Console& machine, std::uint64_t cycle);
+    static void materialize_runs(const std::vector<PaletteRun>& runs, Vdp::WindowPalette& out);
+    static void compress_runs(const Vdp::WindowPalette& src, std::vector<PaletteRun>& out);
 };
 }

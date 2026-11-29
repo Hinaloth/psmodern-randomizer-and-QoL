@@ -387,29 +387,39 @@ ChainCount chain(Rig& rig, const Machine& base, std::uint16_t entry, const Rig::
     setup.iff1=setup.iff2=true;
     auto machine=map_probe::prepare_at(base,at(entry),setup);
     if (prepare) prepare(machine);
-    Machine native=machine;
+    oracle::NativeMachine native(machine);
     auto totals=[&] { std::uint64_t c=0, f=0; for (const auto& [e,r]:rig.harness.registry().entries()) { c+=r.counters.cpp_calls; f+=r.counters.fallback_calls; } return std::pair{c,f}; };
     const auto [c0,f0]=totals();
     // Every PSG write of each side, drained as it runs (review R3 M4).
     std::vector<PsgWrite> native_writes, engine_writes;
-    auto run=[&](Machine& m, RoutineRegistry* registry, const char* side) {
-        auto& writes=registry ? engine_writes : native_writes;
-        auto drain=[&] { for (const auto& w:m.take_psg_writes()) writes.push_back(w); (void)m.take_samples(); };
-        for (unsigned long steps=0;m.cpu().pc.uint16_value!=stop;++steps) {
-            check(steps<40'000'000,std::string("a ")+side+" chain did not reach its stop: "+what+" (PC "+hex(m.cpu().pc.uint16_value)+")");
-            if (steps%256==0) drain();
-            try { if (registry) m.step(*registry); else m.step(); }
+    {
+        auto drain=[&] { for (const auto& w:native.take_psg_writes()) native_writes.push_back(w); (void)native.take_samples(); };
+        native.begin_session();
+        for (unsigned long steps=0;native.session_pc()!=stop;++steps) {
+            check(steps<40'000'000,"a native chain did not reach its stop: "+what+" (PC "+hex(native.session_pc())+")");
+            if ((steps&255u)==0) drain();
+            try { native.step_in_session(); }
+            catch (const std::exception& error) { native.end_session(); throw std::runtime_error(std::string(error.what())+" ["+what+"]"); }
+        }
+        native.end_session();
+        drain();
+    }
+    {
+        auto drain=[&] { for (const auto& w:machine.take_psg_writes()) engine_writes.push_back(w); (void)machine.take_samples(); };
+        for (unsigned long steps=0;machine.cpu().pc.uint16_value!=stop;++steps) {
+            check(steps<40'000'000,"a routines-on chain did not reach its stop: "+what+" (PC "+hex(machine.cpu().pc.uint16_value)+")");
+            if ((steps&255u)==0) drain();
+            try { machine.step(rig.harness.registry()); }
             catch (const std::exception& error) { throw std::runtime_error(std::string(error.what())+" ["+what+"]"); }
         }
         drain();
-    };
-    run(native,nullptr,"native");
-    run(machine,&rig.harness.registry(),"routines-on");
+    }
     std::string fields;
     if (native_writes!=engine_writes) fields+=" PSG writes differ";
     // The documented equality (milestone 14; it also leaves out the sample
     // queues): the core's per-step scratch is not machine state.
-    for (const auto& difference:oracle::differences(machine,native,oracle::Scope::whole)) fields+=" "+difference;
+    if (!oracle::equal(machine,native,oracle::Scope::whole))
+        for (const auto& difference:oracle::differences(machine,native,oracle::Scope::whole)) fields+=" "+difference;
     for (const auto& difference:oracle::queue_differences(machine,native)) fields+=" "+difference;
     check(fields.empty(),"the chain differs from the native call ("+what+"):"+fields);
     const auto [c1,f1]=totals();

@@ -45,6 +45,7 @@ struct FrameSample {
     PsgSamples samples;
 };
 class Lockstep {
+    class Session;
 public:
     // The oracle starts as a transfer of the engine's state; the engine must
     // be at a top-level boundary.
@@ -58,7 +59,7 @@ public:
     using FrameCallback = std::function<void(const Machine& engine, FrameSample& sample)>;
     std::uint64_t run_frame(Machine& engine, const FrameInput& input, RoutineRegistry* routines,
                             const FrameCallback& at_frame = {}, const Machine::Hook& hook = {},
-                            const Machine::WriteObserver& writes = {});
+                            const Machine::WriteObserver& writes = {}, bool need_samples = true);
     // Steps the oracle to the engine's cycle (the engine at a top-level
     // boundary, for example where run_frame returned or a hook stopped it)
     // and compares the whole machines; then both may be changed alike.
@@ -66,6 +67,21 @@ public:
     // One engine top-level step under lockstep, then a whole-machine
     // comparison at the boundary where it ended.
     std::uint64_t step(Machine& engine, RoutineRegistry* routines, const Machine::Hook& hook = {});
+    // Reusable multi-step lockstep loop: keeps one Session open across many
+    // engine.step() calls while performing a whole-machine + queue comparison
+    // after each top-level step.
+    class Loop {
+    public:
+        Loop(Lockstep& lockstep, Machine& engine);
+        ~Loop();
+        Loop(const Loop&)=delete;
+        Loop& operator=(const Loop&)=delete;
+        std::uint64_t step(RoutineRegistry* routines, const Machine::Hook& hook = {});
+        void synchronize();
+    private:
+        std::unique_ptr<Session> session_;
+    };
+    void reset(const Machine& engine, std::string label, Mode mode);
     NativeMachine& oracle() { return oracle_; }
     const NativeMachine& oracle() const { return oracle_; }
     std::uint64_t comparisons() const { return comparisons_; }
@@ -74,7 +90,6 @@ public:
     Mode mode() const { return mode_; }
     void set_label(std::string label) { label_=std::move(label); }
 private:
-    class Session;
     void compare(Machine& engine, const Machine::Boundary& boundary, Scope scope, Session& session);
     [[noreturn]] void fail(const Machine& engine, const Machine::Boundary& boundary, const std::string& what) const;
     NativeMachine oracle_;
@@ -85,5 +100,17 @@ private:
     // engine is in when a divergence shows inside it.
     std::uint16_t segment_pc_=0;
     unsigned segment_bank_=0;
+    // Reusable trace buffers and verified-opcode cache across frames/steps (never part of hardware state).
+    std::vector<PortAccess> engine_ports_buf_, oracle_ports_buf_;
+    std::vector<MemoryWrite> engine_writes_buf_, oracle_writes_buf_;
+    struct ImageCache {
+        std::weak_ptr<const Memory::Rom> last_owner{};
+        const void* last_image=nullptr;
+        const std::uint8_t* last_rom_data=nullptr;
+        const std::uint8_t* other_data=nullptr;
+        std::size_t other_size=0;
+    } image_cache_{};
+    std::array<std::uint64_t,2048> opcode_cache_{};
+    ProvenBuffers proven_{};
 };
 }

@@ -3,6 +3,7 @@
 
 namespace psmodern {
 std::vector<FieldDifference> Console::differences(const Console& o) const {
+    settle(); o.settle();
     DifferenceList out;
     register_differences(cpu_,o.cpu_,out);
     out.add("machine.cycle",cycle_,o.cycle_,false);
@@ -38,12 +39,12 @@ std::vector<FieldDifference> Console::differences(const Console& o) const {
     }
     out.add("memory.rom",memory_.rom_==o.memory_.rom_,true,true);
     out.add("memory.ram",memory_.ram_,o.memory_.ram_,true);
-    out.add("memory.cartridge_ram",memory_.cartridge_ram_,o.memory_.cartridge_ram_,true);
+    out.add("memory.cartridge_ram",memory_.cartridge_ram_.read(),o.memory_.cartridge_ram_.read(),true);
     out.add("memory.banks",memory_.banks_,o.memory_.banks_,true);
     out.add("memory.mapper_control",memory_.mapper_control_,o.memory_.mapper_control_,true);
     out.add("memory.memory_control",memory_.memory_control_,o.memory_.memory_control_,true);
     out.add("memory.cartridge_ram_dirty",memory_.cartridge_ram_dirty_,o.memory_.cartridge_ram_dirty_,false);
-    out.add("vdp.vram",vdp_.vram_,o.vdp_.vram_,true);
+    out.add("vdp.vram",vdp_.vram_.read(),o.vdp_.vram_.read(),true);
     out.add("vdp.cram",vdp_.cram_,o.vdp_.cram_,true);
     out.add("vdp.regs",vdp_.regs_,o.vdp_.regs_,true);
     out.add("vdp.cycle",vdp_.cycle_,o.vdp_.cycle_,false);
@@ -58,8 +59,8 @@ std::vector<FieldDifference> Console::differences(const Console& o) const {
     out.add("vdp.frame_visible",vdp_.frame_visible_,o.vdp_.frame_visible_,false);
     out.add("vdp.overflow",vdp_.overflow_,o.vdp_.overflow_,false);
     out.add("vdp.collision",vdp_.collision_,o.vdp_.collision_,false);
-    out.add("vdp.drawing_picture",vdp_.drawing_picture_,o.vdp_.drawing_picture_,true);
-    out.add("vdp.completed_picture",vdp_.completed_picture_,o.vdp_.completed_picture_,true);
+    out.add("vdp.drawing_picture",vdp_.drawing_picture_.read(),o.vdp_.drawing_picture_.read(),true);
+    out.add("vdp.completed_picture",vdp_.completed_picture_.read(),o.vdp_.completed_picture_.read(),true);
     out.add("vdp.horizontal_scroll",vdp_.horizontal_scroll_,o.vdp_.horizontal_scroll_,true);
     out.add("vdp.vertical_scroll",vdp_.vertical_scroll_,o.vdp_.vertical_scroll_,true);
     out.add("vdp.collisions",vdp_.collisions_,o.vdp_.collisions_,false);

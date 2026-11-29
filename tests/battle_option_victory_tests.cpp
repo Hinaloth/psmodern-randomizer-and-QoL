@@ -20,7 +20,7 @@ void put_word(Machine& m,std::uint16_t a,unsigned value) {m.memory().write(a,val
 void step_reference(oracle::NativeMachine& reference,Machine& engine,RoutineRegistry& only) {
     const auto pc=reference.cpu().pc.uint16_value;const auto mapping=reference.memory().mapping(pc);
     if (!reference.cpu().resume && mapping.kind==Memory::Kind::rom && only.find({mapping.bank,pc})) {
-        reference.settle();
+        reference.settle_events();
         if (reference.pending_acceptance()==Console::Acceptance::none) {
             static_cast<Console&>(engine)=static_cast<const Console&>(reference);
             engine.step(only);
@@ -32,15 +32,18 @@ void step_reference(oracle::NativeMachine& reference,Machine& engine,RoutineRegi
 }
 void step_pair(Machine& fast,oracle::NativeMachine& native,RoutineRegistry& all,RoutineRegistry& only,const char* label,unsigned* base_money,bool verify) {
     std::optional<oracle::Lockstep> lockstep;
-    if (verify) lockstep.emplace(fast,label);
+    std::optional<oracle::Lockstep::Loop> loop;
+    if (verify) { lockstep.emplace(fast,label); loop.emplace(*lockstep,fast); }
     Machine engine=fast;
     for (unsigned steps=0;fast.cpu().pc.uint16_value!=0x0180;++steps) {
         probe::check(steps<30000000,std::string(label)+" did not return");
         auto pad=battle_effect_probe::press_both(fast);pad.one=false;
         fast.set_pad(0,pad);native.set_pad(0,pad);
         if (base_money && fast.cpu().pc.uint16_value==0x60bc && fast.memory().mapping(0x60bc).bank==1) *base_money=fast.cpu().hl.uint16_value;
-        if (lockstep) { lockstep->oracle().set_pad(0,pad); lockstep->step(fast,&all); }
-        else fast.step(all);
+        if (loop) {
+            lockstep->oracle().set_pad(0,pad);
+            loop->step(&all);
+        } else fast.step(all);
         while (native.cycles()<fast.cycles() || native.cpu().resume) step_reference(native,engine,only);
         probe::check(native.cycles()==fast.cycles(),std::string(label)+" cycle boundary");
         if ((steps&255)==0) {
@@ -49,6 +52,7 @@ void step_pair(Machine& fast,oracle::NativeMachine& native,RoutineRegistry& all,
             if (lockstep) { lockstep->oracle().take_psg_writes(); lockstep->oracle().take_samples(); }
         }
     }
+    if (loop) loop->synchronize();
     probe::check(native.take_psg_writes()==fast.take_psg_writes(),std::string(label)+" final PSG");
     native.take_samples();fast.take_samples();
     std::string diff;for(const auto& d:oracle::differences(fast,native,oracle::Scope::whole))diff+=" "+d;

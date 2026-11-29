@@ -7,6 +7,7 @@
 #include "replay/census.h"
 #include "replay/verification.h"
 #include "oracle/lockstep.h"
+#include <charconv>
 #include <cstdlib>
 #include <optional>
 #include <string_view>
@@ -61,20 +62,42 @@ int compare(const char* rom_path, const char* recording_path, const char* manife
         if (have_recording && sha1(cart)!=recording.cart_ram_sha1)
             throw std::runtime_error("Incorrect ROM or initial cartridge RAM digest.");
     }
-    std::ifstream manifest(manifest_path);
-    std::string line;
-    std::vector<std::array<std::string,7>> reference;
+    std::string manifest_text;
+    std::vector<std::array<std::string_view,7>> reference;
     if (have_manifest) {
-        if (!std::getline(manifest,line) || line!="frame picture ram vram cram cart-ram cpu psg")
+        std::ifstream manifest(manifest_path,std::ios::binary);
+        if (!manifest) throw std::runtime_error("Unreadable manifest data.");
+        manifest.seekg(0,std::ios::end);
+        const auto msize=manifest.tellg();
+        if (msize<0) throw std::runtime_error("Unreadable manifest data.");
+        manifest_text.resize(static_cast<std::size_t>(msize));
+        manifest.seekg(0,std::ios::beg);
+        if (msize>0 && !manifest.read(manifest_text.data(),msize))
+            throw std::runtime_error("Unreadable manifest data.");
+        std::size_t pos=0;
+        auto next_line=[&](std::string_view& out) -> bool {
+            if (pos>=manifest_text.size()) return false;
+            const auto nl=manifest_text.find('\n',pos);
+            if (nl==std::string::npos) { out=std::string_view(manifest_text).substr(pos); pos=manifest_text.size(); }
+            else {
+                auto end=nl;
+                if (end>pos && manifest_text[end-1]=='\r') --end;
+                out=std::string_view(manifest_text).substr(pos,end-pos);
+                pos=nl+1;
+            }
+            return true;
+        };
+        std::string_view line;
+        if (!next_line(line) || line!="frame picture ram vram cram cart-ram cpu psg")
             throw std::runtime_error("Invalid manifest header.");
-        if (!std::getline(manifest,line) || line!="reference mesence 1")
+        if (!next_line(line) || line!="reference mesence 1")
             throw std::runtime_error("Missing or invalid reference provenance (runner manifests are not references).");
-        auto field=[&](const std::string& key) {
-            if (!std::getline(manifest,line) || !line.starts_with(key+" "))
-                throw std::runtime_error("Missing reference provenance: "+key);
+        auto field=[&](std::string_view key) {
+            if (!next_line(line) || line.size()<=key.size() || !line.starts_with(key) || line[key.size()]!=' ')
+                throw std::runtime_error("Missing reference provenance: "+std::string(key));
             return line.substr(key.size()+1);
         };
-        auto digest=[](const std::string& value) {
+        auto digest=[](std::string_view value) {
             if (value.size()!=64 || value.find_first_not_of("0123456789abcdef")!=value.npos)
                 throw std::runtime_error("Invalid reference provenance digest.");
         };
@@ -83,7 +106,7 @@ int compare(const char* rom_path, const char* recording_path, const char* manife
             throw std::runtime_error("Reference build SHA-256 mismatch.");
         const auto encoded_label=field("build-label");
         std::string label,extra;
-        std::istringstream label_stream(encoded_label);
+        std::istringstream label_stream{std::string(encoded_label)};
         if (encoded_label.empty() || encoded_label.front()!='"' || encoded_label.back()!='"' ||
             !(label_stream>>std::quoted(label)) || (label_stream>>extra) ||
             label.empty() || label.find_first_not_of(" \t\r")==label.npos)
@@ -91,19 +114,33 @@ int compare(const char* rom_path, const char* recording_path, const char* manife
         const auto recorded=field("recording-sha256"); digest(recorded);
         if (have_recording && recorded!=sha256(read_bytes(recording_path)))
             throw std::runtime_error("Reference recording digest mismatch.");
-        while (std::getline(manifest,line)) {
-            std::istringstream row(line);
-            std::string number;
-            row>>number;
-            if (number!=std::to_string(reference.size()+1)) throw std::runtime_error("Invalid frame number.");
-            std::array<std::string,7> expected;
-            for (auto& hash:expected)
-                if (!(row>>hash) || hash.size()!=40 || hash.find_first_not_of("0123456789abcdef")!=hash.npos)
-                    throw std::runtime_error("Invalid reference hash.");
-            if (row>>number) throw std::runtime_error("Extra manifest column.");
-            reference.push_back(std::move(expected));
+        if (have_recording) reference.reserve(static_cast<std::size_t>(recording.frames));
+        auto is_hex=[](char c) { return (c>='0' && c<='9') || (c>='a' && c<='f'); };
+        auto skip_ws=[](std::string_view s, std::size_t& i) {
+            while (i<s.size() && (s[i]==' ' || s[i]=='\t')) ++i;
+        };
+        auto next_tok=[&](std::string_view s, std::size_t& i) -> std::string_view {
+            skip_ws(s,i);
+            const auto start=i;
+            while (i<s.size() && s[i]!=' ' && s[i]!='\t') ++i;
+            return s.substr(start,i-start);
+        };
+        while (next_line(line)) {
+            std::size_t i=0;
+            const auto num_tok=next_tok(line,i);
+            char fbuf[24];
+            const auto [fptr,fec]=std::to_chars(fbuf,fbuf+sizeof(fbuf),static_cast<std::uint64_t>(reference.size()+1));
+            if (fec!=std::errc{} || num_tok!=std::string_view(fbuf,static_cast<std::size_t>(fptr-fbuf)))
+                throw std::runtime_error("Invalid frame number.");
+            std::array<std::string_view,7> expected;
+            for (auto& hash:expected) {
+                hash=next_tok(line,i);
+                if (hash.size()!=40) throw std::runtime_error("Invalid reference hash.");
+                for (char c:hash) if (!is_hex(c)) throw std::runtime_error("Invalid reference hash.");
+            }
+            if (!next_tok(line,i).empty()) throw std::runtime_error("Extra manifest column.");
+            reference.push_back(expected);
         }
-        if (!manifest.eof()) throw std::runtime_error("Unreadable manifest data.");
         if (reference.empty() || (have_recording && reference.size()!=recording.frames))
             throw std::runtime_error("Missing or extra reference frame.");
     }
@@ -153,6 +190,7 @@ int compare(const char* rom_path, const char* recording_path, const char* manife
     const bool check_defeat=std::filesystem::path(recording_path).stem()=="party-defeat";
     bool defeated=false,returned_to_title=false;
     replay::FrameWrites frame_writes;
+    replay::ManifestCache manifest_cache;
     std::uint64_t max_overshoot=0;
     for (std::uint64_t frame = 1; frame <= recording.frames; ++frame) {
         if (change < recording.changes.size() && recording.changes[change].frame == frame - 1)
@@ -161,7 +199,7 @@ int compare(const char* rom_path, const char* recording_path, const char* manife
         // instruction boundary at or after the frame end, at any depth.
         std::optional<replay::Manifest> actual;
         const auto overshoot=lockstep.run_frame(machine,input,&routines,[&](const Machine& m,oracle::FrameSample& sample) {
-            actual=replay::manifest(m,frame_writes.take(frame,sample.writes));
+            actual=manifest_cache.compute(m,frame_writes.take(frame,sample.writes));
             if (check_defeat) {
                 const auto mode=m.peek(game::dungeon::game_mode);
                 if (mode==game::dungeon::dungeon_mode && m.peek(0xC2E6)==0x49 && m.peek(0xC29D) &&
@@ -169,7 +207,7 @@ int compare(const char* rom_path, const char* recording_path, const char* manife
                 if (defeated && mode==3) returned_to_title=true;
                 if (mode==18 || mode==19) throw std::runtime_error("Party-defeat recording entered the credits.");
             }
-        });
+        },{},{},false);
         if (!actual) throw std::logic_error("The frame observer did not run.");
         // Overshoot invariant (review R6): every top-level step, nested
         // handlers included, ends before the next frame target.

@@ -27,7 +27,7 @@ std::unique_ptr<Machine> sound_engine(const Machine& source) {
 }
 }
 TempoAudio::TempoAudio(const Machine& source)
-    :engine_(sound_engine(source)),psg_(source.psg()),
+    :engine_(sound_engine(source)),psg_(source.settled_psg()),
      cycle_(source.cycles()),source_cycle_(cycle_),quarter_cycle_(cycle_*4),first_sample_(0) {
     game::register_sound(routines_);
     fresh_=engine_->cpu();

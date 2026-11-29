@@ -8,11 +8,13 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 #include <source_location>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <vector>
 
 namespace psmodern {
@@ -175,137 +177,10 @@ struct RegisteredRoutine;
 // it; only the top-level Machine::step catches it.
 struct RoutineAbandoned {};
 
-// A capability for one call of a segment's body. Bus operations must follow the
-// original path's order. Port offsets are absolute offsets from this call's
-// entry cycle, in the body's own time (see elapsed()).
-class RoutineContext {
-public:
-    // A body keeping registers outside the register file registers one of
-    // these for the time it runs. At an instruction boundary inside the body
-    // the machine stores them into the register file (for an observer or an
-    // interrupt handler) and loads them back after a nested delivery.
-    class RegisterSync {
-    public:
-        virtual void store(Z80& cpu) const = 0;
-        virtual void load(const Z80& cpu) = 0;
-        // The body's copy of Q, if it keeps one: the context clears it at
-        // every opcode fetch (an instruction that writes the flags sets it to
-        // F afterwards). Without one, the register file's Q is cleared.
-        virtual std::uint8_t* q_register() { return nullptr; }
-    protected:
-        ~RegisterSync()=default;
-    };
-    // Registration for one scope; unregistered on every exit, the
-    // abandonment of RoutineAbandoned included.
-    class SyncScope {
-    public:
-        SyncScope(RoutineContext& context, RegisterSync& sync);
-        ~SyncScope();
-        SyncScope(const SyncScope&)=delete;
-        SyncScope& operator=(const SyncScope&)=delete;
-    private:
-        RoutineContext& context_;
-        RegisterSync* previous_;
-    };
-    RoutineContext(const RoutineContext&)=delete;
-    RoutineContext& operator=(const RoutineContext&)=delete;
-    Z80& cpu();
-    // Cycles of the body's own instructions since entry: the time of an
-    // interrupt handler delivered inside the body is not included, so this is
-    // the same count the estimating dry run of the bound makes.
-    std::uint64_t elapsed() const;
-    void advance(std::uint64_t cycles);
-    std::uint8_t read(std::uint16_t address);
-    void write(std::uint16_t address, std::uint8_t value);
-    // An opcode fetch. The first fetch after time advanced begins a new
-    // instruction at `address`: an instruction boundary (3.3 of the
-    // milestone 14 plan), where an exact body takes interrupts and observers.
-    std::uint8_t fetch_opcode(std::uint16_t address);
-    // The previous instruction's Q as the current instruction's first opcode
-    // fetch found it, after the boundary before it (where a delivered handler
-    // leaves its own last Q), before the fetch cleared it: what CCF and SCF
-    // read (review R1 M-1).
-    std::uint8_t previous_q() const { return previous_q_; }
-    void account_fetches(std::uint64_t count);
-    std::uint8_t read_port(std::uint16_t port, std::uint64_t offset);
-    std::uint8_t input_increment(std::uint16_t port, std::uint16_t destination);
-    void write_port(std::uint16_t port, std::uint8_t value, std::uint64_t offset);
-    // The end of the call: the body rendered its final instruction (the
-    // declared exit `exit`, identified by kind and address) and the machine
-    // continues at `next_pc`. The registers must already be stored in the
-    // register file.
-    void finish(const SegmentExit& exit, std::uint16_t next_pc);
-    // The test-side opcode check of a renderer (see OpcodePattern); a no-op
-    // unless a check is installed.
-    // Inline and free in the program, which installs no check.
-    void expect_opcode(std::uint16_t address, OpcodePattern pattern) { if (checking_opcodes_) check_opcode(address,pattern); }
-    // Interrupt state changed by a rendered instruction, as the pinned core
-    // does it: EI and DI (IFF1 = IFF2 = enable; the request word follows the
-    // sampled INT line), and RETN (IFF1 = IFF2, the IFF1 before it kept for
-    // the arbitration of the next boundary).
-    void set_interrupts(bool enable);
-    void return_from_nmi();
-    // An explicit in-body guard that does not hold: throws GuardFailure.
-    [[noreturn]] void guard_failed(std::string_view what) const;
-    // The slice bound is fixed before the body changes BC, memory or time.
-    unsigned copy_count() const { return static_cast<unsigned>((bound_+20)/21); }
-    const std::optional<SegmentExit>& last_exit() const { return exit_; }
-    // Whether this call takes interrupts and frame ends inside its body.
-    bool exact() const { return exact_; }
-private:
-    friend class Machine;
-    RoutineContext(Machine& machine, RegisteredRoutine& routine, std::uint64_t bound, bool exact);
-    void active() const;
-    void bus() const;
-    void at_offset(std::uint64_t offset);
-    void check_bound() const;
-    // The longest a body may run (its own time) once a delivery released it
-    // from its estimated bound: the bound plus two frames.
-    std::uint64_t runaway_cap() const { return bound_+2*228*262; }
-    Machine& machine_;
-    RegisteredRoutine& routine_;
-    const SegmentSpec& spec_;
-    const std::uint64_t entry_, bound_;
-    const bool exact_;
-    bool finished_=false, irq_mapper_written_=false, delivered_=false;
-    std::uint64_t instruction_start_, nested_cycles_=0;
-    unsigned instruction_fetches_=0;
-    // The address of the instruction being rendered, and the check that a
-    // write to a mapper register or the memory control port did not remap
-    // the memory holding it: the original fetches its next instructions from
-    // the new mapping, which a rendered body cannot follow (the run stops).
-    // Finding 3 of milestone 14: the mapping before the body's first write of
-    // a mapper register or the memory control port, for the five regions of
-    // the address space (00-03FF, 0400-3FFF, the three slots above). A later
-    // instruction of the same body fetched where the mapping changed would
-    // come, on the original, from the new mapping: the run stops instead.
-    std::optional<std::array<Memory::Mapping,5>> before_remap_;
-    void note_remap();
-    void code_stays_mapped(std::uint16_t address) const;
-    RegisterSync* sync_=nullptr;
-    std::uint8_t* q_=nullptr;
-    std::uint8_t previous_q_=0;
-    const std::uint16_t entry_pc_,entry_sp_;
-    const unsigned entry_bank_;
-    std::optional<SegmentExit> exit_;
-    // Whether a test-side opcode check was installed when the call began.
-    const bool checking_opcodes_;
-    void check_opcode(std::uint16_t address, OpcodePattern pattern);
-};
-
-// The register sync of a body keeping `R` registers, stored and loaded with
-// the body's own `Store(Z80&,const R&)` and `R Load(const Z80&)`.
-template<class R, auto Store, auto Load> class RegisterSyncOf final : public RoutineContext::RegisterSync {
-public:
-    explicit RegisterSyncOf(R& registers) : registers_(registers) {}
-    void store(Z80& cpu) const override { Store(cpu,registers_); }
-    void load(const Z80& cpu) override { registers_=Load(cpu); }
-    std::uint8_t* q_register() override {
-        if constexpr (requires { registers_.q; }) return &registers_.q; else return nullptr;
-    }
-private:
-    R& registers_;
-};
+// A capability for one call of a segment's body (defined in machine/machine.h
+// where Machine is complete so hot bus operations inline without
+// cross-header undefined-inline declarations).
+class RoutineContext;
 
 // An explicit entry guard (milestone 14 review R2): the machine states the
 // body renders exactly. A state outside them stops the run (UnhandledState,
@@ -339,6 +214,17 @@ struct RegisteredRoutine {
     // The source file that registered the segment (tooling: conversion
     // sheets, ownership, the per-file census). Not part of the behaviour.
     std::string_view origin{};
+    // Direct function pointer when body is stateless (avoids std::function).
+    void (*fast_body)(RoutineContext&)=nullptr;
+    bool can_dispatch_leaf() const {
+        return exact && !guard && unchanged_direct_body() &&
+            (spec.exits.empty() || (!spec.exits.front().sprite_outputs &&
+                spec.exits.front().kind!=RoutineExit::copy_repeat));
+    }
+    bool unchanged_direct_body() const {
+        const auto fn=body.target<void(*)(RoutineContext&)>();
+        return fn && *fn==fast_body;
+    }
 };
 
 // Machine-wide census of one registry's runs (milestone 14): how the engine
@@ -363,22 +249,63 @@ public:
     RoutineRegistry()=default;
     RoutineRegistry(const RoutineRegistry& other);
     RoutineRegistry& operator=(const RoutineRegistry& other);
-    RoutineRegistry(RoutineRegistry&& other) noexcept;
+    RoutineRegistry(RoutineRegistry&& other);
     // A rebuild while a body is suspended (pinned) keeps the old entries alive
     // until the outermost dispatch ends.
-    RoutineRegistry& operator=(RoutineRegistry&& other) noexcept;
+    RoutineRegistry& operator=(RoutineRegistry&& other);
     // `where` records the registering source file (RegisteredRoutine::origin).
     void add(RoutineEntry entry, SegmentSpec spec, RegisteredRoutine::Bound bound, RegisteredRoutine::Body body,
              std::source_location where=std::source_location::current());
     // A body that registers a RoutineContext::RegisterSync (the kits' run()).
-    void add_exact(RoutineEntry entry, SegmentSpec spec, RegisteredRoutine::Bound bound, RegisteredRoutine::Body body,
-                   std::source_location where=std::source_location::current());
+    template<class F>
+    void add_exact(RoutineEntry entry, SegmentSpec spec, RegisteredRoutine::Bound bound, F&& body,
+                   std::source_location where=std::source_location::current()) {
+        void (*fn)(RoutineContext&)=nullptr;
+        if constexpr (std::is_convertible_v<std::decay_t<F>, void(*)(RoutineContext&)>)
+            fn=static_cast<void(*)(RoutineContext&)>(body);
+        add_exact_impl(entry,std::move(spec),std::move(bound),fn ? RegisteredRoutine::Body(fn) : RegisteredRoutine::Body(std::forward<F>(body)),where,0,fn);
+    }
+    // The same with a fixed cycle bound (e.g. single-instruction joining segments).
+    template<class F>
+    void add_exact(RoutineEntry entry, SegmentSpec spec, std::uint64_t fixed_bound, F&& body,
+                   std::source_location where=std::source_location::current()) {
+        void (*fn)(RoutineContext&)=nullptr;
+        if constexpr (std::is_convertible_v<std::decay_t<F>, void(*)(RoutineContext&)>)
+            fn=static_cast<void(*)(RoutineContext&)>(body);
+        add_exact_fixed_impl(entry,std::move(spec),fixed_bound,fn ? RegisteredRoutine::Body(fn) : RegisteredRoutine::Body(std::forward<F>(body)),where,fn);
+    }
     // The same with an explicit entry guard (see EntryGuard).
+    template<class F>
     void add_exact(RoutineEntry entry, SegmentSpec spec, EntryGuard guard, RegisteredRoutine::Bound bound,
-                   RegisteredRoutine::Body body, std::source_location where=std::source_location::current());
+                   F&& body, std::source_location where=std::source_location::current()) {
+        void (*fn)(RoutineContext&)=nullptr;
+        if constexpr (std::is_convertible_v<std::decay_t<F>, void(*)(RoutineContext&)>)
+            fn=static_cast<void(*)(RoutineContext&)>(body);
+        add_exact_guarded_impl(entry,std::move(spec),std::move(guard),std::move(bound),fn ? RegisteredRoutine::Body(fn) : RegisteredRoutine::Body(std::forward<F>(body)),where,fn);
+    }
     bool empty() const { return routines_.empty(); }
-    RegisteredRoutine* find(RoutineEntry entry);
-    const RegisteredRoutine* find(RoutineEntry entry) const;
+    RegisteredRoutine* find(RoutineEntry entry) {
+        if (entry.bank>=32u || entry.address>=0xc000u) return nullptr;
+        if (entry.bank==0 && entry.address<0x4000u)
+            return bank0_ ? (*bank0_)[entry.address] : nullptr;
+        return find_hashed(entry);
+    }
+    const RegisteredRoutine* find(RoutineEntry entry) const {
+        if (entry.bank>=32u || entry.address>=0xc000u) return nullptr;
+        if (entry.bank==0 && entry.address<0x4000u)
+            return bank0_ ? (*bank0_)[entry.address] : nullptr;
+        return find_hashed(entry);
+    }
+    struct IdlePollLoop {
+        RoutineEntry first{}, last{};
+        std::vector<RoutineEntry> entries{};
+        // Game-provided predicate: returns true only when repeating the loop
+        // performs identical side-effect-free iterations until the next
+        // hardware event, supplying the cycle and opcode-fetch count per loop.
+        bool (*can_skip)(const Machine&, std::uint64_t& iter_cycles, std::uint64_t& iter_fetches)=nullptr;
+    };
+    void set_idle_poll_loop(IdlePollLoop loop);
+    const std::optional<IdlePollLoop>& idle_poll_loop() const { return idle_poll_loop_; }
     const auto& entries() const { return routines_; }
     bool may_observe(std::uint16_t pc) const { return observed_pcs_[pc]; }
     TransitionCensus& census() { return census_; }
@@ -387,16 +314,51 @@ public:
     std::uint64_t generation() const { return generation_; }
 private:
     friend class Machine;
+    RegisteredRoutine* find_bank0(std::uint16_t address) const {
+        return (bank0_ && address<0x4000u) ? (*bank0_)[address] : nullptr;
+    }
+    struct HashSlot {
+        std::uint32_t key=0xffffffffu;
+        RegisteredRoutine* value=nullptr;
+    };
+    RegisteredRoutine* find_hashed(RoutineEntry entry) const {
+        if (hash_.empty()) return nullptr;
+        const std::uint32_t key=(static_cast<std::uint32_t>(entry.bank)<<16)|entry.address;
+        const std::size_t mask=hash_.size()-1;
+        std::size_t idx=((key*2654435761u)>>16)&mask;
+        for (;;) {
+            const auto k=hash_[idx].key;
+            if (k==key) return hash_[idx].value;
+            if (k==0xffffffffu) return nullptr;
+            idx=(idx+1)&mask;
+        }
+    }
+    void index_routine(RoutineEntry entry, RegisteredRoutine* routine);
+    void rebuild_index();
+    void add_exact_impl(RoutineEntry entry, SegmentSpec spec, RegisteredRoutine::Bound bound, RegisteredRoutine::Body body,
+                        std::source_location where, std::uint64_t fixed_bound, void (*fast_body)(RoutineContext&));
+    void add_exact_fixed_impl(RoutineEntry entry, SegmentSpec spec, std::uint64_t fixed_bound, RegisteredRoutine::Body body,
+                              std::source_location where, void (*fast_body)(RoutineContext&));
+    void add_exact_guarded_impl(RoutineEntry entry, SegmentSpec spec, EntryGuard guard, RegisteredRoutine::Bound bound,
+                                RegisteredRoutine::Body body, std::source_location where, void (*fast_body)(RoutineContext&));
     void insert(RoutineEntry entry, SegmentSpec spec, RegisteredRoutine::Bound bound, RegisteredRoutine::Body body, bool exact,
-                std::optional<EntryGuard> guard, std::source_location where);
+                std::optional<EntryGuard> guard, std::source_location where, std::uint64_t fixed_bound=0,
+                void (*fast_body)(RoutineContext&)=nullptr);
     void validate(RoutineEntry entry, const SegmentSpec& spec) const;
     void pin() { ++pinned_; }
-    void unpin() { if (!--pinned_) retired_.clear(); }
+    void unpin() { if (!--pinned_ && !retired_.empty()) [[unlikely]] retired_.clear(); }
     std::map<RoutineEntry,RegisteredRoutine> routines_;
+    std::unique_ptr<std::array<RegisteredRoutine*,0x4000>> bank0_;
+    std::vector<HashSlot> hash_;
+    std::size_t hash_count_=0;
     std::bitset<65536> observed_pcs_;
+    std::optional<IdlePollLoop> idle_poll_loop_;
     TransitionCensus census_;
     std::uint64_t generation_=0;
     unsigned pinned_=0;
     std::vector<std::map<RoutineEntry,RegisteredRoutine>> retired_;
 };
 }
+
+// Keep RoutineContext usable by clients that include the registry header alone.
+#include "machine/machine.h"

@@ -191,16 +191,49 @@ private:
 // exact (the caller uses its maximum).
 class Estimate {
 public:
-    explicit Estimate(const Machine& machine) : machine_(machine) {}
+    explicit Estimate(const Machine& machine)
+        : machine_(machine), memory_(machine.memory()),
+          banks_(memory_.banks()), mapper_control_(memory_.mapper_control()),
+          memory_control_(memory_.memory_control()) {}
     void fetch(std::uint16_t) {}
     std::uint8_t read(std::uint16_t address) {
-        const Memory& memory=copy_ ? *copy_ : machine_.memory();
-        if (memory.mapping(address).kind==Memory::Kind::unmapped) { uncertain=true; return machine_.peek(address); }
-        return memory.read(address);
+        if (copy_) [[unlikely]] {
+            if (copy_->mapping(address).kind==Memory::Kind::unmapped) { uncertain=true; return machine_.peek(address); }
+            return copy_->read(address);
+        }
+        if (address>=0xc000) {
+            if (memory_control_&0x10) { uncertain=true; return machine_.peek(address); }
+            const std::uint16_t key=static_cast<std::uint16_t>(0xc000u|(address&0x1fffu));
+            for (unsigned i=write_count_;i>0;--i)
+                if (writes_[i-1].key==key) return writes_[i-1].value;
+            return memory_.ram()[address&0x1fffu];
+        }
+        if (memory_control_&0x40) { uncertain=true; return machine_.peek(address); }
+        if (address>=0x8000 && (mapper_control_&0x08)) {
+            const std::uint16_t key=static_cast<std::uint16_t>(0x8000u|(address&0x1fffu));
+            for (unsigned i=write_count_;i>0;--i)
+                if (writes_[i-1].key==key) return writes_[i-1].value;
+            return memory_.cartridge_ram()[address&0x1fffu];
+        }
+        const unsigned bank=address<0x0400 ? 0u : banks_[address>>14];
+        const auto* rom=memory_.rom_data();
+        if (!rom) { uncertain=true; return machine_.peek(address); }
+        return rom[bank*0x4000u+(address&0x3fffu)];
     }
     void write(std::uint16_t address, std::uint8_t value) {
-        if (!copy_) copy_.emplace(machine_.memory());
-        copy_->write(address,value);
+        if (copy_) [[unlikely]] { copy_->write(address,value); return; }
+        if (address>=0xc000) {
+            if (!(memory_control_&0x40) && address>=0xfffc) {
+                spill();
+                copy_->write(address,value);
+                return;
+            }
+            if (!(memory_control_&0x10)) {
+                record_write(address,static_cast<std::uint16_t>(0xc000u|(address&0x1fffu)),value);
+            }
+        } else if (address>=0x8000 && !(memory_control_&0x40) && (mapper_control_&0x08)) {
+            record_write(address,static_cast<std::uint16_t>(0x8000u|(address&0x1fffu)),value);
+        }
     }
     void advance(std::uint64_t cycles) { cycles_+=cycles; }
     std::uint64_t elapsed() const { return cycles_; }
@@ -216,8 +249,30 @@ public:
     void interrupt_mode(std::uint8_t) {}
     bool uncertain=false;
 private:
+    struct Entry { std::uint16_t addr; std::uint16_t key; std::uint8_t value; };
+    void spill() {
+        copy_=std::make_unique<Memory>(memory_);
+        for (unsigned i=0;i<write_count_;++i) copy_->write(writes_[i].addr,writes_[i].value);
+    }
+    void record_write(std::uint16_t addr, std::uint16_t key, std::uint8_t value) {
+        for (unsigned i=0;i<write_count_;++i) {
+            if (writes_[i].key==key) { writes_[i].value=value; return; }
+        }
+        if (write_count_<writes_.size()) {
+            writes_[write_count_++]={addr,key,value};
+            return;
+        }
+        spill();
+        copy_->write(addr,value);
+    }
     const Machine& machine_;
-    std::optional<Memory> copy_;
+    const Memory& memory_;
+    std::array<std::uint8_t,3> banks_;
+    std::uint8_t mapper_control_;
+    std::uint8_t memory_control_;
+    std::array<Entry,32> writes_;
+    unsigned write_count_=0;
+    std::unique_ptr<Memory> copy_;
     std::uint64_t cycles_=0;
 };
 
@@ -794,19 +849,28 @@ template<class Logic> void run(RoutineContext& context, const Logic& logic) {
     store(cpu,registers);
     finish(context,exit);
 }
+template<class Logic> auto make_body(Logic&& logic) {
+    using L=std::decay_t<Logic>;
+    if constexpr (std::is_empty_v<L> && std::is_default_constructible_v<L>) {
+        return static_cast<void(*)(RoutineContext&)>([](RoutineContext& context) { L l{}; run(context,l); });
+    } else {
+        return [l=std::forward<Logic>(logic)](RoutineContext& context) { run(context,l); };
+    }
+}
 // A segment whose bound is its estimated path.
 template<class Logic> void add_segment(RoutineRegistry& registry, RoutineEntry entry, SegmentSpec spec,
                                        std::uint64_t maximum, Logic logic,
                                        std::source_location where=std::source_location::current()) {
+    auto body=make_body(logic);
     registry.add_exact(entry,std::move(spec),
         [logic,maximum](const Machine& machine) { return cost(machine,logic,maximum); },
-        [logic](RoutineContext& context) { run(context,logic); },where);
+        std::move(body),where);
 }
 // A segment with its own bound function (a fixed cost, for one).
 template<class Logic> void add_segment(RoutineRegistry& registry, RoutineEntry entry, SegmentSpec spec,
                                        RegisteredRoutine::Bound bound, Logic logic,
                                        std::source_location where=std::source_location::current()) {
-    registry.add_exact(entry,std::move(spec),std::move(bound),[logic](RoutineContext& context) { run(context,logic); },where);
+    registry.add_exact(entry,std::move(spec),std::move(bound),make_body(std::move(logic)),where);
 }
 // A joining instruction alone (milestone 14): a one-instruction segment at
 // `entry` of the routine `unit`, rendered by `logic`, its bound the longest
@@ -816,8 +880,7 @@ template<class Logic> void add_joining(RoutineRegistry& registry, RoutineEntry e
                                        Logic logic, std::source_location where=std::source_location::current()) {
     auto spec=segment(unit,std::move(exits),{.scratch_stack=scratch});
     spec.single_instruction=true;
-    add_segment(registry,entry,std::move(spec),RegisteredRoutine::Bound([cycles](const Machine&) { return cycles; }),
-                std::move(logic),where);
+    registry.add_exact(entry,std::move(spec),cycles,make_body(std::move(logic)),where);
 }
 // A segment with an explicit entry guard (review R2): the states its body
 // renders, named. Replaces a bound function that returned an uncertain
@@ -829,9 +892,10 @@ using Guard=EntryGuard;
 template<class Logic> void add_segment(RoutineRegistry& registry, RoutineEntry entry, SegmentSpec spec,
                                        Guard guard, std::uint64_t maximum, Logic logic,
                                        std::source_location where=std::source_location::current()) {
+    auto body=make_body(logic);
     registry.add_exact(entry,std::move(spec),std::move(guard),
         [logic,maximum](const Machine& machine) { return cost(machine,logic,maximum); },
-        [logic](RoutineContext& context) { run(context,logic); },where);
+        std::move(body),where);
 }
 
 // ---- The cell readers -----------------------------------------------------------

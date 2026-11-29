@@ -31,7 +31,9 @@
 #include "machine/machine.h"
 #include "oracle/lockstep.h"
 #include <algorithm>
+#include <fstream>
 #include <iostream>
+#include <iterator>
 #include <source_location>
 #include <stdexcept>
 #include <string>
@@ -272,6 +274,27 @@ void dispatch() {
         check(r.find({0,0})->counters.cpp_calls==1,"Call dispatches after handler returns");
     }
 }
+void other_image(const char* active_path, const char* other_path) {
+    auto read=[](const char* path) -> std::shared_ptr<const Memory::Rom> {
+        std::ifstream input(path,std::ios::binary);
+        if (!input) throw std::runtime_error("Cannot read configured cartridge for the dual-ROM opcode test");
+        return std::make_shared<Memory::Rom>(std::istreambuf_iterator<char>(input),
+                                             std::istreambuf_iterator<char>());
+    };
+    auto active=read(active_path), other=read(other_path);
+    check(active->size()==512*1024 && other->size()==active->size(),"configured test ROM sizes");
+    const auto [here,there]=std::mismatch(active->begin(),active->end(),other->begin());
+    check(here!=active->end() && there!=other->end(),"regional ROMs have different bytes");
+    const auto offset=static_cast<unsigned>(here-active->begin());
+    Machine m(active);
+    m.memory().write(0xffff,static_cast<std::uint8_t>(offset>>14));
+    const auto address=static_cast<std::uint16_t>(0x8000+(offset&0x3fff));
+    for (unsigned i=0;i<2;++i) {
+        const auto message=failure([&] { oracle::check_opcode(m,address,{0,*here,0xff}); });
+        check(message.find("other game image")!=std::string::npos,
+              "a live match still has to match the other configured cartridge");
+    }
+}
 void clean() {
     auto rom=program({0xcd,0x00,0x01,0xc3,0,0}); (*rom)[0x102]=0xc9;
     Machine m(rom);
@@ -305,6 +328,121 @@ void clean() {
         const auto text=failure([&] { replay::compare_manifests("clean.psrec",2,good,bad); });
         check(text=="Recording divergence: recording clean.psrec, frame 2, component "+std::string(replay::manifest_components[i]),
             "Recording compare names the exact frame and component");
+    }
+    // Negative check: a single-instruction segment calling fetch_sole_opcode
+    // twice with cycles between calls must fail instead of skipping a boundary.
+    {
+        auto two_nops=program({0x00,0x00,0xc9});
+        Machine bad_m(two_nops);
+        RoutineRegistry bad_r;
+        auto spec=segment({{F,0}});
+        spec.single_instruction=true;
+        bad_r.add_exact({0,0},std::move(spec),8,[](RoutineContext& c) {
+            (void)c.fetch_sole_opcode(0);
+            c.advance(4);
+            (void)c.fetch_sole_opcode(1);
+            c.advance(4);
+            c.finish_sole(2);
+        });
+        oracle::Lockstep bad_ls(bad_m,"sole-double-fetch",oracle::Mode::instructions);
+        std::string err;
+        try { bad_ls.step(bad_m,&bad_r); }
+        catch (const std::logic_error& e) { err=e.what(); }
+        catch (const std::runtime_error& e) { err=e.what(); }
+        check(err.find("second instruction")!=std::string::npos,
+              "fetch_sole_opcode must reject a second instruction in a single-instruction segment");
+    }
+    // Check all public fetch/finish routes, including coalescing two
+    // fetches at the same cycle and balancing R and fetch counts by hand.
+    for (unsigned misuse=0;misuse<4;++misuse) {
+        Machine m(program({0,0,0xc9}));
+        RoutineRegistry r;
+        auto spec=segment({{F,0}}); spec.single_instruction=true;
+        r.add_exact({0,0},std::move(spec),8,[=](RoutineContext& c) {
+            if (misuse==0) {
+                c.fetch_sole_opcode(0); c.fetch_opcode(1);
+                c.advance(8); c.finish({F,0},2);
+            } else if (misuse==1) {
+                c.fetch_opcode(0); c.account_fetches(1);
+                c.advance(8); c.finish({F,0},2);
+            } else if (misuse==2) {
+                c.fetch_sole_opcode(1); c.advance(4); c.finish_sole(1);
+            } else {
+                c.advance(4); c.finish({F,0},1);
+            }
+        });
+        bool rejected=false;
+        try { m.step(r); } catch (const std::logic_error&) { rejected=true; }
+        check(rejected,"a single-instruction segment must fetch one complete opcode at its entry");
+    }
+    {
+        Machine m(program({0xcb,0x40})); // BIT 0,B
+        RoutineRegistry r;
+        auto spec=segment({{F,0}}); spec.single_instruction=true;
+        r.add_exact({0,0},std::move(spec),8,[](RoutineContext& c) {
+            c.fetch_sole_opcode(0); c.fetch_opcode(1); c.advance(8); c.finish({F,0},2);
+        });
+        m.step(r);
+        check(m.opcode_fetches()==2,"a legitimate prefixed instruction may have two M1 fetches");
+    }
+    for (unsigned path=0;path<4;++path) {
+        Machine m(program({0,0,0xc9})); entry(m);
+        RoutineRegistry r;
+        r.add_exact({0,0},segment({{R,2}}),18,[](RoutineContext& c) {
+            Direct sync; RoutineContext::SyncScope scope(c,sync);
+            if (c.elapsed()==0) { c.fetch_opcode(0); c.fetch_opcode(1); c.advance(8); }
+            render_return(c,2);
+        });
+        oracle::Lockstep ls(m,"merged-instructions",path==3 ? oracle::Mode::segments : oracle::Mode::instructions);
+        const auto run=[&] {
+            if (path==0 || path==3) ls.step(m,&r);
+            else if (path==1) { oracle::Lockstep::Loop loop(ls,m); loop.step(&r); }
+            else ls.run_frame(m,{},&r);
+        };
+        if (path==3) { run(); check(returned_to_caller(m),"segment mode still permits merged boundaries"); }
+        else check(diverged(failure(run)),"strict lockstep must catch a merged internal instruction boundary");
+    }
+    // Negative check (#4): prefixed opcode check across the 0x03FF/0x0400 mapper boundary.
+    {
+        auto split=program({});
+        (*split)[0x03ff]=0xed; (*split)[0x0400]=0x44; (*split)[0x4400]=0x47;
+        Machine split_m(split);
+        split_m.memory().write(0xfffd,1); // slot 0 = bank 1 -> 0x0400 maps to ROM 0x4400
+        const auto err=failure([&] { oracle::check_opcode(split_m,0x03ff,{0xed,0x44,0xff}); });
+        check(!err.empty(),"0x03FF must reject unmapped bank-0 second byte when slot 0 is bank 1");
+        oracle::check_opcode(split_m,0x03ff,{0xed,0x47,0xff});
+    }
+    {
+        auto split=program({});
+        (*split)[0xbfff]=0xed;
+        Machine m(split);
+        m.memory().write(0xc000,0x47);
+        oracle::check_opcode(m,0xbfff,{0xed,0x47,0xff});
+        check(!failure([&] { oracle::check_opcode(m,0xbfff,{0xed,0x44,0xff}); }).empty(),
+              "a ROM prefix must validate its actual RAM operand");
+    }
+    // Warm the actual fast cache, mutate through the shared owner without
+    // resetting lockstep, and require the declared opcode to be checked again.
+    {
+        auto rom=program({0x18,0xfe}); // JR back to the same PC
+        Machine m(rom); entry(m);
+        RoutineRegistry r;
+        auto spec=segment({{F,0}}); spec.single_instruction=true;
+        r.add_exact({0,0},std::move(spec),12,[](RoutineContext& c) {
+            c.expect_opcode(0,{0,0x18,0xff});
+            c.fetch_sole_opcode(0); (void)c.read(1);
+            c.cpu().memptr.uint16_value=0;
+            c.advance(12); c.finish_sole(0);
+        });
+        oracle::Lockstep ls(m,"rom-mutate",oracle::Mode::instructions);
+        oracle::Lockstep::Loop loop(ls,m);
+        loop.step(&r);
+        (void)ls.oracle().cpu(); // Materialize and end the live oracle session.
+        loop.step(&r);
+        loop.step(&r);
+        (*rom)[0]=0x40; // LD B,B
+        const auto err=failure([&] { loop.step(&r); });
+        check(err.find("declares opcode")!=std::string::npos,"cached opcode checks still read live ROM");
     }
 }
 // The admission windows of a body that is not exact: a frame end, an IRQ or
@@ -447,8 +585,11 @@ int main(int argc,char** argv) {
     // The authored programs' callers and handlers run on the oracle's core.
     oracle::Scaffold scaffold;
     try {
-        check(argc==2,"Expected test case"); const std::string_view test=argv[1];
-        if (test=="dispatch") dispatch(); else if(test=="clean") clean();
+        check(argc==2 || argc==4,"Expected test case"); const std::string_view test=argv[1];
+        if (test=="dispatch") dispatch(); else if(test=="clean") {
+            clean();
+            if (argc==4) other_image(argv[2],argv[3]);
+        }
         else if(test=="windows") windows(); else if(test=="fields") fields();
         else if(test=="nmi_reject") nmi_reject(); else fault(test);
         std::cout<<"Lockstep test passed: "<<test<<'\n'; return 0;

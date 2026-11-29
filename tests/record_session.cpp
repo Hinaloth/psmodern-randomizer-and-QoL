@@ -85,7 +85,9 @@ int main(int argc,char** argv) {
         expected_recording_title=region=="us" ? "RECORDING (F5: POWER CYCLE DISABLED)" : "GRAVANDO (F5: REINICIO DESATIVADO)";
         if(psmodern::identify_rom(argv[1])!=(region=="us"?psmodern::RomVersion::us_rev_a:psmodern::RomVersion::brazilian))throw std::runtime_error("Wrong ROM version.");
         const auto out=std::filesystem::path(argv[2])/std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());std::filesystem::create_directories(out);
-        SDL_setenv("APPDATA",out.string().c_str(),1);SDL_setenv("SDL_VIDEODRIVER","dummy",1);SDL_setenv("SDL_AUDIODRIVER","dummy",1);
+        SDL_setenv("APPDATA",out.string().c_str(),1);SDL_setenv("SDL_VIDEODRIVER","dummy",1);SDL_setenv("SDL_AUDIODRIVER","dummy",1);SDL_setenv("SDL_RENDER_DRIVER","software",1);
+    for(const char* driver:{SDL_HINT_JOYSTICK_RAWINPUT,SDL_HINT_JOYSTICK_HIDAPI,SDL_HINT_JOYSTICK_WGI,SDL_HINT_XINPUT_ENABLED,SDL_HINT_DIRECTINPUT_ENABLED})
+        SDL_SetHintWithPriority(driver,"0",SDL_HINT_OVERRIDE);
         const auto folder=psmodern::app::production_save_folder();
         psmodern::app::save_sound_preference(folder,psmodern::app::SoundPreference::fm);
         if(*argv[4])psmodern::app::save_sound_rom_path(folder,argv[4]);

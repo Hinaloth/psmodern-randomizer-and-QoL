@@ -16,7 +16,7 @@ Machine& Machine::operator=(const Machine& o) {
     return *this;
 }
 std::uint64_t Machine::run_frame(const FrameInput& next_input, RoutineRegistry* routines, const Hook& hook,
-                                 const WriteObserver& writes, const FrameObserver& frame) {
+                                 const WriteObserver& writes, const FrameObserver& frame, bool idempotent_idle_hook) {
     if (depth_) throw std::logic_error("A frame cannot run inside a nested interrupt delivery");
     struct Restore {
         Machine& m; const WriteObserver* writes; const FrameObserver* frame;
@@ -27,7 +27,150 @@ std::uint64_t Machine::run_frame(const FrameInput& next_input, RoutineRegistry* 
     const auto target=(cycle_/frame_cycles+1)*frame_cycles;
     frame_target_=target; frame_observed_=false; frame_observer_=frame ? &frame : nullptr;
     // (A prefix resumption exists only under the test scaffolding.)
-    while (cycle_<target || cpu_.resume==Z80::resume_xy) step(hook,routines);
+    if (routines && !routines->empty()) {
+        struct FrameScope {
+            Machine& m; RoutineRegistry& r;
+            const Hook* prev_hook; RoutineRegistry* prev_routines;
+            FrameScope(Machine& m, RoutineRegistry& r, const Hook& h)
+                : m(m), r(r), prev_hook(m.active_hook_), prev_routines(m.active_routines_) {
+                m.active_hook_=&h; m.active_routines_=&r; r.pin();
+            }
+            ~FrameScope() { r.unpin(); m.active_hook_=prev_hook; m.active_routines_=prev_routines; }
+        } scope{*this,*routines,hook};
+        const bool has_hook=static_cast<bool>(hook);
+        auto can_idle_now=[&]() -> bool {
+            return (!fast_boundary_ || fast_boundary_ignores_idle_) && !boundary_observer_ &&
+                   !has_opcode_check() && !read_guard_ && (!has_hook || idempotent_idle_hook);
+        };
+        std::uint64_t idle_gen=0;
+        RoutineRegistry::IdlePollLoop idle{};
+        std::vector<RegisteredRoutine*> idle_routines;
+        std::size_t idle_step=0;
+        auto refresh_idle=[&] {
+            idle_step=0;
+            idle_gen=routines->generation();
+            idle_routines.clear();
+            if (!routines->idle_poll_loop()) return;
+            idle=*routines->idle_poll_loop();
+            if (!idle.can_skip || idle.entries.size()<2 || idle.entries.front()!=idle.first) return;
+            for (const auto entry:idle.entries) {
+                auto* r=routines->find(entry);
+                if (!r || !r->can_dispatch_leaf() || !r->unchanged_direct_body() || !r->spec.single_instruction || r->spec.exits.size()!=1) {
+                    idle_routines.clear();
+                    return;
+                }
+                idle_routines.push_back(r);
+            }
+        };
+        refresh_idle();
+        while (cycle_<target || cpu_.resume==Z80::resume_xy) {
+            if (cycle_<sync_deadline_ && !cpu_.resume && !cpu_.halt_line && !sampled_int_ &&
+                !(cpu_.request & (Z80::request_nmi|Z80::request_int|Z80::request_reject_nmi))) [[likely]] {
+                const auto pc=cpu_.pc.uint16_value;
+                if (fast_boundary_) {
+                    if (cycle_!=observed_cycle_) { observed_cycle_=cycle_; fast_boundary_(fast_boundary_ctx_,{pc,0,false,false}); }
+                } else if (boundary_observer_) {
+                    observe_boundary(pc,false,false);
+                }
+                RegisteredRoutine* routine=nullptr;
+                unsigned pc_bank=0;
+                if (pc<0x4000u && memory_.rom_data() && !(memory_.memory_control()&0x40) &&
+                    (pc<0x0400u || memory_.banks()[0]==0)) [[likely]] {
+                    routine=routines->find_bank0(pc);
+                } else {
+                    const auto m=memory_.mapping(pc);
+                    if (m.kind==Memory::Kind::rom) { pc_bank=m.bank; routine=routines->find({pc_bank,pc}); }
+                }
+                if (routine && routine->can_dispatch_leaf() && (!has_hook || !routine->spec.observe_entry)) [[likely]] {
+                    const auto sp=cpu_.sp.uint16_value;
+                    const auto& spec=routine->spec;
+                    if (!(memory_.memory_control()&0x10u) &&
+                        sp>=0xc000u+spec.scratch_stack &&
+                        static_cast<unsigned>(sp)+spec.inherited_stack+2u<0xfffcu) [[likely]] {
+                        const auto bound=routine->bound(*this);
+                        if (bound && bound<=frame_cycles && bound<=std::numeric_limits<std::uint64_t>::max()-cycle_) [[likely]] {
+                            const auto start=cycle_;
+                            ++routine->counters.cpp_calls;
+                            RoutineContext context(*this,*routine,bound,true,pc_bank);
+                            if (routine->spec.single_instruction) {
+                                routine->body(context);
+                            } else {
+                                try { routine->body(context); }
+                                catch (const RoutineAbandoned&) {
+                                    ++routine->counters.abandoned;
+                                    ++routines->census_.abandoned;
+                                    record_step(routines,start,pc,{Memory::Kind::rom,pc_bank});
+                                    idle_step=0;
+                                    continue;
+                                }
+                            }
+                            context.check_bound();
+                            if (!context.finished_) [[unlikely]]
+                                throw std::runtime_error("Registered routine omitted its original return");
+                            if (context.exit_) {
+                                if (!routine->last_exit || routine->spec.exits.size()>1) routine->last_exit=*context.exit_;
+                            } else if (!routine->last_exit && !routine->spec.exits.empty())
+                                routine->last_exit=routine->spec.exits[0];
+                            const auto step_cycles=cycle_-start;
+                            auto& census=routines->census_;
+                            if (step_cycles>census.max_step) [[unlikely]] {
+                                census.max_step=step_cycles;
+                                census.max_step_entry={pc_bank,pc};
+                            }
+                            if (routines->generation()!=idle_gen) refresh_idle();
+                            if (!idle_routines.empty()) {
+                                if (!idle_routines.empty()) {
+                                    const RoutineEntry here{pc_bank,pc};
+                                    if (here==idle.entries[idle_step]) {
+                                        ++idle_step;
+                                        if (idle_step==idle.entries.size()) {
+                                            idle_step=0;
+                                            const auto next_pc=cpu_.pc.uint16_value;
+                                            const auto next_map=memory_.mapping(next_pc);
+                                            if (next_map.kind==Memory::Kind::rom &&
+                                                RoutineEntry{next_map.bank,next_pc}==idle.first &&
+                                                can_idle_now() && cycle_<sync_deadline_ && cycle_<target &&
+                                                !vdp_.irq() && !cpu_.resume && !cpu_.halt_line && !sampled_int_ &&
+                                                !(cpu_.request & (Z80::request_nmi|Z80::request_int|Z80::request_reject_nmi))) {
+                                                std::uint64_t iter_cycles=0, iter_fetches=0;
+                                                if (idle.can_skip(*this,iter_cycles,iter_fetches) && iter_cycles>0) {
+                                                    const auto limit=std::min(target,sync_deadline_);
+                                                    if (limit>cycle_+iter_cycles) {
+                                                        const auto k=(limit-1-cycle_)/iter_cycles;
+                                                        cycle_+=k*iter_cycles;
+                                                        opcode_fetches_+=k*iter_fetches;
+                                                        cpu_.r=static_cast<std::uint8_t>((cpu_.r&0x80)|((cpu_.r+k*iter_fetches)&0x7f));
+                                                        for (auto* r:idle_routines) { r->counters.cpp_calls+=k; r->rendered[0]+=k; }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        idle_step=(here==idle.first) ? 1u : 0u;
+                                    }
+                                }
+                            }
+                            continue;
+                        }
+                    }
+                }
+            }
+            const auto pre_pc=cpu_.pc.uint16_value;
+            const auto pre_map=memory_.mapping(pre_pc);
+            step(hook,routines);
+            if (routines->generation()!=idle_gen) refresh_idle();
+            if (!idle_routines.empty()) {
+                if (!idle_routines.empty() && pre_map.kind==Memory::Kind::rom &&
+                    RoutineEntry{pre_map.bank,pre_pc}==idle.first) {
+                    idle_step=1u;
+                } else {
+                    idle_step=0u;
+                }
+            }
+        }
+    } else {
+        while (cycle_<target || cpu_.resume==Z80::resume_xy) step(hook,routines);
+    }
     // The first top-level boundary at or after the target, unless the
     // observer already fired at a boundary inside the last step.
     if (!cpu_.resume) observe_boundary(cpu_.pc.uint16_value,false,false);
@@ -47,6 +190,82 @@ std::uint64_t Machine::run_frame(const FrameInput& next_input, RoutineRegistry* 
     }
     return overshoot;
 }
+Machine::StopReason Machine::run_until_pc(std::uint16_t stop_pc, RoutineRegistry& routines,
+                                          std::uint64_t max_cycles, unsigned expected_rom_bank) {
+    if (depth_) throw std::logic_error("Cannot run_until_pc inside a nested interrupt delivery");
+    const Hook empty_hook{};
+    struct Scope {
+        Machine& m; RoutineRegistry& r;
+        const Hook* prev_hook; RoutineRegistry* prev_routines;
+        Scope(Machine& m, RoutineRegistry& r, const Hook& h)
+            : m(m), r(r), prev_hook(m.active_hook_), prev_routines(m.active_routines_) {
+            m.active_hook_=&h; m.active_routines_=&r; r.pin();
+        }
+        ~Scope() { r.unpin(); m.active_hook_=prev_hook; m.active_routines_=prev_routines; }
+    } scope{*this,routines,empty_hook};
+    const auto start=cycle_;
+    while (cpu_.pc.uint16_value!=stop_pc) {
+        const auto pc=cpu_.pc.uint16_value;
+        bool in_expected_bank=false;
+        if (pc>=0x8000u && pc<0xc000u && !(memory_.memory_control()&0x40) &&
+            !(memory_.mapper_control()&0x08) && memory_.rom_data() && memory_.banks()[2]==expected_rom_bank) [[likely]] {
+            in_expected_bank=true;
+        } else {
+            const auto mapping=memory_.mapping(pc);
+            in_expected_bank=(mapping.kind==Memory::Kind::rom && mapping.bank==expected_rom_bank);
+        }
+        if (!in_expected_bank) return StopReason::left_bank;
+        const Memory::Mapping mapping{Memory::Kind::rom,expected_rom_bank};
+        if (cycle_<sync_deadline_ && !cpu_.resume && !cpu_.halt_line && !sampled_int_ &&
+            !(cpu_.request & (Z80::request_nmi|Z80::request_int|Z80::request_reject_nmi)) &&
+            !fast_boundary_ && !boundary_observer_) [[likely]] {
+            if (auto* routine=routines.find({expected_rom_bank,pc}); routine && routine->can_dispatch_leaf()) [[likely]] {
+                const auto sp=cpu_.sp.uint16_value;
+                const auto& spec=routine->spec;
+                if (!(memory_.memory_control()&0x10u) &&
+                    sp>=0xc000u+spec.scratch_stack &&
+                    static_cast<unsigned>(sp)+spec.inherited_stack+2u<0xfffcu) [[likely]] {
+                    const auto bound=routine->bound(*this);
+                    if (bound && bound<=frame_cycles && bound<=std::numeric_limits<std::uint64_t>::max()-cycle_) [[likely]] {
+                        const auto step_start=cycle_;
+                        ++routine->counters.cpp_calls;
+                        RoutineContext context(*this,*routine,bound,true,expected_rom_bank);
+                        if (routine->spec.single_instruction) {
+                            routine->body(context);
+                        } else {
+                            try { routine->body(context); }
+                            catch (const RoutineAbandoned&) {
+                                ++routine->counters.abandoned;
+                                ++routines.census_.abandoned;
+                                record_step(&routines,step_start,pc,mapping);
+                                if (cycle_-start>max_cycles) return StopReason::cycle_limit;
+                                continue;
+                            }
+                        }
+                        context.check_bound();
+                        if (!context.finished_) [[unlikely]]
+                            throw std::runtime_error("Registered routine omitted its original return");
+                        if (context.exit_) {
+                            if (!routine->last_exit || routine->spec.exits.size()>1) routine->last_exit=*context.exit_;
+                        } else if (!routine->last_exit && !routine->spec.exits.empty())
+                            routine->last_exit=routine->spec.exits[0];
+                        const auto step_cycles=cycle_-step_start;
+                        auto& census=routines.census_;
+                        if (step_cycles>census.max_step) [[unlikely]] {
+                            census.max_step=step_cycles;
+                            census.max_step_entry={expected_rom_bank,pc};
+                        }
+                        if (cycle_-start>max_cycles) return StopReason::cycle_limit;
+                        continue;
+                    }
+                }
+            }
+        }
+        step(empty_hook,&routines);
+        if (cycle_-start>max_cycles) return StopReason::cycle_limit;
+    }
+    return StopReason::reached_pc;
+}
 namespace {
 std::string hex(unsigned value, int width) {
     static constexpr char digits[]="0123456789ABCDEF";
@@ -61,12 +280,13 @@ void Machine::unhandled(std::uint16_t pc, const std::string& what) const {
         std::string(mapping.kind==Memory::Kind::unmapped ? "unmapped " : "RAM ")+hex(pc,4);
     throw UnhandledState("The rewritten game does not handle this state at "+where+": "+what);
 }
-bool Machine::run_routine(RoutineRegistry& routines) {
+bool Machine::run_routine(RoutineRegistry& routines, Memory::Mapping mapping, RegisteredRoutine* routine) {
     const auto pc=cpu_.pc.uint16_value;
-    const auto mapping=memory_.mapping(pc);
-    if (mapping.kind!=Memory::Kind::rom) return false;
-    auto* routine=routines.find({mapping.bank,pc});
-    if (!routine) return false;
+    if (!routine) {
+        if (mapping.kind!=Memory::Kind::rom) return false;
+        routine=routines.find({mapping.bank,pc});
+        if (!routine) return false;
+    }
     auto& counters=routine->counters;
     const auto& spec=routine->spec;
     // A state the segment does not render stops the run with a message
@@ -78,6 +298,7 @@ bool Machine::run_routine(RoutineRegistry& routines) {
     };
     // An explicit entry guard: the states the body renders.
     if (routine->guard && !routine->guard->holds(*this)) refuse(RoutineFallback::guard,std::string(routine->guard->name));
+    const auto sp=cpu_.sp.uint16_value;
     const auto bound=routine->bound(*this);
     if (!bound || bound>std::numeric_limits<std::uint64_t>::max()-cycle_)
         throw std::runtime_error("Invalid registered routine cycle bound");
@@ -99,19 +320,24 @@ bool Machine::run_routine(RoutineRegistry& routines) {
     // it at its entry (below), as the core does at this boundary.
     const bool reject=(cpu_.request & Z80::request_reject_nmi)!=0;
     if (reject && !exact) refuse(RoutineFallback::interrupt_delay,"the NMI-reject marker is set at a body without register sync");
-    const auto sp=cpu_.sp.uint16_value;
-    // A scratch stack below SP also needs mapped bytes outside the mapper registers.
-    auto stack_byte=[&](unsigned offset) {
-        const auto address=static_cast<std::uint16_t>(sp+offset);
-        return memory_.mapping(address).kind==Memory::Kind::unmapped || (spec.scratch_stack && address>=0xfffc);
-    };
-    bool stack=stack_byte(0) || stack_byte(1);
-    for (unsigned i=1;i<=spec.scratch_stack;++i) stack=stack || stack_byte(0x10000-i);
-    // Inherited words above SP are popped by the body: every byte from SP to
-    // SP+inherited+1 must be mapped and off the mapper registers.
-    if (spec.inherited_stack) for (unsigned i=0;i<spec.inherited_stack+2;++i) {
-        const auto address=static_cast<std::uint16_t>(sp+i);
-        stack=stack || memory_.mapping(address).kind==Memory::Kind::unmapped || address>=0xfffc;
+    bool stack=false;
+    if (!(memory_.memory_control()&0x10) && sp>=0xc000u+spec.scratch_stack &&
+        static_cast<unsigned>(sp)+spec.inherited_stack+2u<0xfffcu) {
+        // Entire stack range lies inside enabled work RAM below the mapper registers.
+    } else {
+        // A scratch stack below SP also needs mapped bytes outside the mapper registers.
+        auto stack_byte=[&](unsigned offset) {
+            const auto address=static_cast<std::uint16_t>(sp+offset);
+            return memory_.mapping(address).kind==Memory::Kind::unmapped || (spec.scratch_stack && address>=0xfffc);
+        };
+        stack=stack_byte(0) || stack_byte(1);
+        for (unsigned i=1;i<=spec.scratch_stack;++i) stack=stack || stack_byte(0x10000-i);
+        // Inherited words above SP are popped by the body: every byte from SP to
+        // SP+inherited+1 must be mapped and off the mapper registers.
+        if (spec.inherited_stack) for (unsigned i=0;i<spec.inherited_stack+2;++i) {
+            const auto address=static_cast<std::uint16_t>(sp+i);
+            stack=stack || memory_.mapping(address).kind==Memory::Kind::unmapped || address>=0xfffc;
+        }
     }
     if (stack) refuse(RoutineFallback::unmapped_stack,"the stack is unmapped or on the mapper registers");
     const bool wrong_sprite_port=!spec.exits.empty() && spec.exits.front().sprite_outputs &&
@@ -126,7 +352,8 @@ bool Machine::run_routine(RoutineRegistry& routines) {
         // A body without register sync cannot take an event inside it: the
         // whole call must fit before the next interrupt and frame end.
         if (cpu_.data.uint8_array[0]==0xfb) refuse(RoutineFallback::ei_delay,"the call follows EI");
-        const auto irq=cpu_.iff1 ? vdp_.next_irq_conservative() : std::nullopt;
+        std::optional<std::uint64_t> irq;
+        if (cpu_.iff1) { settle(); irq=vdp_.next_irq_conservative(); }
         const auto nmi=next_nmi();
         if (irq && *irq<end) refuse(RoutineFallback::irq,"an interrupt falls inside a body without register sync");
         if (nmi && *nmi<end) refuse(RoutineFallback::nmi,"an NMI falls inside a body without register sync");
@@ -141,12 +368,14 @@ bool Machine::run_routine(RoutineRegistry& routines) {
         const bool late_nmi=(cpu_.request & Z80::request_nmi) && !sampled_nmi_;
         cpu_.request=late_nmi ? Z80::request_nmi : 0;
     }
-    RoutineContext context(*this,*routine,bound,exact);
+    RoutineContext context(*this,*routine,bound,exact,mapping.bank);
     try { routine->body(context); }
     catch (const RoutineAbandoned&) { ++counters.abandoned; throw; }
     context.check_bound();
     if (!context.finished_) throw std::runtime_error("Registered routine omitted its original return");
-    routine->last_exit=context.exit_;
+    if (context.exit_) {
+        if (!routine->last_exit || routine->spec.exits.size()>1) routine->last_exit=*context.exit_;
+    } else if (!routine->last_exit && !routine->spec.exits.empty()) routine->last_exit=routine->spec.exits[0];
     return true;
 }
 std::uint64_t Machine::routine_window() const {
@@ -154,7 +383,7 @@ std::uint64_t Machine::routine_window() const {
     auto limit=[&](std::optional<std::uint64_t> event) {
         if (event) window=std::min(window,*event>cycle_ ? *event-cycle_ : 0);
     };
-    if (cpu_.iff1) limit(vdp_.next_irq_conservative());
+    if (cpu_.iff1) { settle(); limit(vdp_.next_irq_conservative()); }
     limit(next_nmi());
     return window;
 }
@@ -194,7 +423,8 @@ unsigned Machine::block_copy_frame_cycles() const {
     const unsigned count=std::min(copy_iterations(remaining),before_final+1);
     if (count<2 || count<=static_cast<unsigned>((ordinary+20)/21)) return ordinary;
     const auto candidate=copy_duration(remaining,count);
-    const auto irq=cpu_.iff1 ? vdp_.next_irq_conservative() : std::nullopt;
+    std::optional<std::uint64_t> irq;
+    if (cpu_.iff1) { settle(); irq=vdp_.next_irq_conservative(); }
     const auto nmi=next_nmi();
     if ((irq && *irq<cycle_+candidate) || (nmi && *nmi<cycle_+candidate)) return ordinary;
     return candidate;
@@ -224,7 +454,8 @@ struct HookState {
 void Machine::observe_boundary(std::uint16_t pc, bool in_body, bool rendered) {
     if (cycle_==observed_cycle_) return;
     observed_cycle_=cycle_;
-    if (boundary_observer_) (*boundary_observer_)({pc,depth_,in_body,rendered});
+    if (fast_boundary_) fast_boundary_(fast_boundary_ctx_,{pc,depth_,in_body,rendered});
+    else if (boundary_observer_) (*boundary_observer_)({pc,depth_,in_body,rendered});
     if (frame_observer_ && !frame_observed_ && cycle_>=frame_target_) { frame_observed_=true; (*frame_observer_)(); }
 }
 bool Machine::accepts_in_cpp(Acceptance kind) const {
@@ -287,6 +518,13 @@ void Machine::deliver(Acceptance kind, bool late_nmi, std::uint16_t at) {
         step(hook,routines);
     }
 }
+bool Machine::body_address_observed(std::uint16_t address) const {
+    if (!active_routines_) return false;
+    const auto mapping=memory_.mapping(address);
+    const auto* watched=mapping.kind==Memory::Kind::rom ?
+        active_routines_->find({mapping.bank,address}) : nullptr;
+    return watched && watched->spec.observe_entry;
+}
 void Machine::body_boundary(RoutineContext& context, std::uint16_t at, bool synced) {
     auto& cpu=cpu_;
     if (!context.exact_) {
@@ -310,12 +548,8 @@ void Machine::body_boundary(RoutineContext& context, std::uint16_t at, bool sync
     // Under the test-side checks (a lockstep run): an address the host
     // watches must begin its own observed segment, never be rendered inline
     // by another body, which would bypass the hook (review of Part 0a, M2).
-    if (opcode_check_ && active_routines_ && active_routines_->may_observe(at)) {
-        const auto mapping=memory_.mapping(at);
-        const auto* watched=mapping.kind==Memory::Kind::rom ? active_routines_->find({mapping.bank,at}) : nullptr;
-        if (watched && watched->spec.observe_entry)
-            throw std::logic_error("A body rendered a host-observed address inline");
-    }
+    if (has_opcode_check() && body_address_observed(at))
+        throw std::logic_error("A body rendered a host-observed address inline");
     cpu.pc.uint16_value=at;
     bool stored=synced, rendered=true, delivered=false;
     for (;;) {
@@ -328,7 +562,7 @@ void Machine::body_boundary(RoutineContext& context, std::uint16_t at, bool sync
             throw std::logic_error("The NMI-reject marker reached an instruction boundary inside a body");
         const auto kind=pending_acceptance();
         const bool frame_due=frame_observer_ && !frame_observed_ && cycle_>=frame_target_;
-        if (kind==Acceptance::none && !frame_due && !boundary_observer_) break;
+        if (kind==Acceptance::none && !frame_due && !boundary_observer_ && (!fast_boundary_ || !fast_boundary_in_body_)) break;
         if (!stored) { context.sync_->store(cpu); stored=true; }
         const bool late_nmi=(cpu.request & Z80::request_nmi) && !sampled_nmi_;
         cpu.set_int_line(sampled_int_);
@@ -368,7 +602,7 @@ std::uint64_t Machine::step(const Hook& hook, RoutineRegistry* routines) {
         ~Active() { m.active_hook_=hook; m.active_routines_=routines; }
     } active{*this,active_hook_,active_routines_};
     active_hook_=&hook; active_routines_=routines;
-    sync(cycle_);
+    if (cycle_>=sync_deadline_) sync(cycle_);
     auto& cpu=cpu_;
     const bool unsampled_nmi=(cpu.request & Z80::request_nmi) && !sampled_nmi_;
     cpu.set_int_line(sampled_int_);
@@ -411,9 +645,10 @@ std::uint64_t Machine::step(const Hook& hook, RoutineRegistry* routines) {
     // the resulting PC then runs, with no second hook call. Hooks below a
     // suspended body must be passive (review H2).
     bool hooked=false;
-    if (hook && routines && routines->may_observe(pc)) {
-        const auto* entry=pc_mapping.kind==Memory::Kind::rom ? routines->find({pc_mapping.bank,pc}) : nullptr;
-        if (entry && entry->spec.observe_entry) {
+    RegisteredRoutine* looked_up=nullptr;
+    if (hook && routines) {
+        looked_up=pc_mapping.kind==Memory::Kind::rom ? routines->find({pc_mapping.bank,pc}) : nullptr;
+        if (looked_up && looked_up->spec.observe_entry) {
             hooked=true;
             const auto state=depth_ ? snapshot() : HookState{};
             std::optional<std::uint16_t> target;
@@ -424,6 +659,9 @@ std::uint64_t Machine::step(const Hook& hook, RoutineRegistry* routines) {
             if (depth_ && (target || !(state==snapshot())))
                 throw std::logic_error("A host hook changed the machine while a registered body was suspended");
             if (target) cpu.pc.uint16_value=*target;
+            // The hook can change a shared ROM vector without changing its
+            // owner, and can replace the registry or redirect the PC.
+            looked_up=nullptr;
             // A hook that advanced the clock or raised an NMI can make an
             // interrupt due at this boundary: it is accepted before the
             // instruction, as the core accepted it on the native path.
@@ -444,8 +682,9 @@ std::uint64_t Machine::step(const Hook& hook, RoutineRegistry* routines) {
         }
     }
     if (routines && !routines->empty()) {
+        const auto run_mapping=looked_up ? pc_mapping : memory_.mapping(cpu.pc.uint16_value);
         if (depth_) {
-            if (run_routine(*routines)) return cycle_-start;
+            if (run_routine(*routines,run_mapping,looked_up)) return cycle_-start;
         } else {
             struct Pin {
                 RoutineRegistry& r;
@@ -453,7 +692,7 @@ std::uint64_t Machine::step(const Hook& hook, RoutineRegistry* routines) {
                 ~Pin() { r.unpin(); }
             } pin(*routines);
             try {
-                if (run_routine(*routines)) { record_step(routines,start,pc,pc_mapping); return cycle_-start; }
+                if (run_routine(*routines,run_mapping,looked_up)) { record_step(routines,start,pc,pc_mapping); return cycle_-start; }
             } catch (const RoutineAbandoned&) {
                 ++routines->census_.abandoned;
                 record_step(routines,start,pc,pc_mapping);

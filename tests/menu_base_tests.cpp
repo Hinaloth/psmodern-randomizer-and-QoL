@@ -185,13 +185,20 @@ struct Event {
 struct FrameEvents {
     std::uint64_t count=0, digest=0xcbf29ce484222325ull, cancel=0, save=0;
     bool operator==(const FrameEvents&) const = default;
+    void mix(std::uint64_t v) {
+        v*=0x9e3779b97f4a7c15ull;
+        digest=(digest^v^(v>>32))*0x100000001b3ull;
+    }
     void add(const Event& e) {
         ++count;
         if (e.kind=='i' && RoutineEntry{e.bank,e.pc}==menu::menu_cancel_point) ++cancel;
         if (e.kind=='i' && RoutineEntry{e.bank,e.pc}==menu::save_observation_point) ++save;
-        for (const std::uint64_t field:{std::uint64_t(e.kind),std::uint64_t(e.bank),std::uint64_t(e.pc),std::uint64_t(e.sp),
-                                        std::uint64_t(e.word),e.cycles,std::uint64_t(e.value),std::uint64_t(e.driver_write)})
-            for (unsigned i=0;i<8;++i) { digest^=(field>>(8*i))&0xff; digest*=0x100000001b3ull; }
+        mix((static_cast<std::uint64_t>(static_cast<std::uint8_t>(e.kind))<<56) |
+            (static_cast<std::uint64_t>(e.driver_write)<<48) |
+            (static_cast<std::uint64_t>(e.value)<<40) |
+            (static_cast<std::uint64_t>(e.bank)<<16) | e.pc);
+        mix((static_cast<std::uint64_t>(e.sp)<<16) | e.word);
+        mix(e.cycles);
     }
 };
 std::vector<FrameEvents> watch(const probe::Rom& rom, const menu_probe::StartImage& image, const replay::Recording& recording, bool routines_on) {
@@ -204,49 +211,60 @@ std::vector<FrameEvents> watch(const probe::Rom& rom, const menu_probe::StartIma
     RoutineRegistry registry;
     check(game::register_routines(registry,rom.sha1),"identified ROM registry");
     app::guard_observed_instructions(registry);
-    std::vector<bool> watched_pc(0x10000,false);
-    for (const auto watched:app::host_observed_instructions) watched_pc[watched.address]=true;
+    std::array<std::uint8_t,0x10000> watched_bank{};
+    for (const auto watched:app::host_observed_instructions) {
+        check(watched_bank[watched.address]==0 && watched.bank<255,"distinct watched addresses");
+        watched_bank[watched.address]=static_cast<std::uint8_t>(watched.bank+1);
+    }
     std::vector<FrameEvents> frames(recording.frames);
     std::uint64_t frame=0;
+    std::uint64_t frame_idx=0, next_frame_cycle=Machine::frame_cycles;
     // Milestone 14: an event belongs to the frame its cycle lies in. A run
     // with routines can return after the segment crossing the frame end, so
     // the run_frame call that saw it is not the original's.
-    auto at_frame=[&] { return std::min<std::uint64_t>(m.cycles()/Machine::frame_cycles,frames.size()-1); };
+    auto at_frame=[&](std::uint64_t c) -> std::uint64_t {
+        while (c>=next_frame_cycle && frame_idx+1<frames.size()) {
+            ++frame_idx;
+            next_frame_cycle+=Machine::frame_cycles;
+        }
+        return frame_idx;
+    };
+    auto observe_watched=[&](std::uint16_t pc, std::uint16_t sp, Memory::Mapping mapping) {
+        const auto wb=watched_bank[pc];
+        if (!wb) return;
+        const unsigned bank=static_cast<unsigned>(wb-1);
+        if (mapping==Memory::Mapping{Memory::Kind::rom,bank}) {
+            const auto c=m.cycles();
+            const auto word=static_cast<std::uint16_t>(m.peek(sp)|(m.peek(static_cast<std::uint16_t>(sp+1))<<8));
+            frames[at_frame(c)].add({'i',bank,pc,sp,word,c});
+        }
+    };
     Machine::Hook hook=[&](std::uint16_t pc, Memory::Mapping mapping) -> std::optional<std::uint16_t> {
-        if (!watched_pc[pc]) return {};
-        for (const auto watched:app::host_observed_instructions)
-            if (watched.address==pc && mapping==Memory::Mapping{Memory::Kind::rom,watched.bank}) {
-                const auto sp=m.cpu().sp.uint16_value;
-                frames[at_frame()].add({'i',watched.bank,pc,sp,static_cast<std::uint16_t>(m.peek(sp)|(m.peek(static_cast<std::uint16_t>(sp+1))<<8)),m.cycles()});
-            }
+        if (!watched_bank[pc]) return {};
+        observe_watched(pc,m.cpu().sp.uint16_value,mapping);
         return {};
     };
     Machine::WriteObserver writes=[&](std::uint16_t address, std::uint8_t value) {
         if ((address&0x1fff)!=4 || m.memory().mapping(address).kind!=Memory::Kind::ram) return;
         const auto writer=m.memory().mapping(m.cpu().pc.uint16_value);
-        frames[at_frame()].add({'w',0,0,0,0,0,value,writer==Memory::Mapping{Memory::Kind::rom,12}});
+        frames[at_frame(m.cycles())].add({'w',0,0,0,0,0,value,writer==Memory::Mapping{Memory::Kind::rom,12}});
     };
     original.set_write_observer(&writes);
+    struct WatchCtx {
+        oracle::NativeMachine* native;
+        decltype(observe_watched)* observe;
+    } watch_ctx{&original,&observe_watched};
+    auto watch_cb=[](void* ctx, std::uint16_t pc, std::uint16_t sp, std::uint64_t) {
+        auto& w=*static_cast<WatchCtx*>(ctx);
+        (*w.observe)(pc,sp,w.native->memory().mapping(pc));
+    };
+    if (!routines_on) original.begin_session();
     for (;frame<recording.frames;++frame) {
         if (routines_on) engine.run_frame(recording.input_at(frame),registry,hook,writes);
-        else {
-            original.set_input(recording.input_at(frame));
-            const auto target=(original.cycles()/Machine::frame_cycles+1)*Machine::frame_cycles;
-            while (original.cycles()<target || original.cpu().resume) {
-                if (!original.cpu().resume) {
-                    original.settle();
-                    // The engine observes an instruction boundary, not one where
-                    // an interrupt response takes the step instead.
-                    if (original.pending_acceptance()==Console::Acceptance::none) {
-                        const auto pc=original.cpu().pc.uint16_value;
-                        (void)hook(pc,original.memory().mapping(pc));
-                    }
-                }
-                original.step();
-            }
-        }
-        m.take_psg_writes(); m.take_samples();
+        else original.run_frame_watched(recording.input_at(frame),watched_bank.data(),watch_cb,&watch_ctx);
+        m.discard_psg_output();
     }
+    if (!routines_on) original.end_session();
     return frames;
 }
 void compare_events(const menu_probe::Inputs& inputs, const std::string& stem, const menu_probe::StartImage& image, const replay::Recording& recording,

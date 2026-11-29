@@ -46,6 +46,24 @@ void run() {
     check(saved_memory.read(0xc000)==0xff && saved_memory.read(0x8000)==0xff,"disabled RAM and cartridge");
     saved_memory.set_memory_control(0);
     check(saved_memory.read(0xc000)==0xab && saved_memory.read(0x9fff)==0x71,"re-enable memory");
+
+    psmodern::Memory moved(std::move(saved_memory));
+    using Kind=psmodern::Memory::Kind;
+    check(saved_memory.mapping(0).kind==Kind::unmapped && saved_memory.read(0)==0xff,
+          "moving leaves the source without a ROM");
+    const auto source_slot=saved_memory.mapping(0x8000).kind;
+    check((source_slot==Kind::cartridge_ram && saved_memory.read(0x8000)==0) ||
+          (source_slot==Kind::unmapped && saved_memory.read(0x8000)==0xff),
+          "moving leaves the source cartridge RAM mapping consistent");
+    check(moved.read(0x9fff)==0x71,"moving preserves cartridge RAM in the destination");
+    psmodern::Memory::Rom(512*1024,0x51).swap(*rom);
+    check(memory.read(0)==0x51 && memory.read(0x4000)==0x51,"ROM reads follow a replaced vector buffer");
+    rom->clear();
+    memory.write(0xfffd,5);
+    check(memory.read(0x0400)==0xff && memory.mapping(0x0400).kind==Kind::unmapped,
+          "a resized ROM cannot yield a cached address");
+    rom->assign(512*1024,0x62);
+    check(memory.read(0x0400)==0x62,"restoring the ROM size restores the mapped bytes");
 }
 
 int main() { try { run(); std::cout << "Memory tests passed.\n"; return 0; } catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; } }

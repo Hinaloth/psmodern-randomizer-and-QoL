@@ -2,6 +2,7 @@
 #include "machine/routines.h"
 #include "machine/machine.h"
 #include <algorithm>
+#include <atomic>
 #include <stdexcept>
 #include <utility>
 
@@ -134,49 +135,71 @@ void RoutineRegistry::validate(RoutineEntry entry, const SegmentSpec& spec) cons
 }
 namespace {
 std::uint64_t next_generation() {
-    static std::uint64_t generation=0;
-    return ++generation;
+    static std::atomic<std::uint64_t> generation{0};
+    return generation.fetch_add(1,std::memory_order_relaxed)+1;
 }
 }
 RoutineRegistry::RoutineRegistry(const RoutineRegistry& o)
-    : routines_(o.routines_), observed_pcs_(o.observed_pcs_), census_(o.census_),
-      generation_(next_generation()) {}
+    : routines_(o.routines_), observed_pcs_(o.observed_pcs_), idle_poll_loop_(o.idle_poll_loop_),
+      census_(o.census_), generation_(next_generation()) {
+    rebuild_index();
+}
 RoutineRegistry& RoutineRegistry::operator=(const RoutineRegistry& o) {
     if (this!=&o) {
+        RoutineRegistry copy(o);
         if (pinned_) retired_.push_back(std::move(routines_));
-        routines_=o.routines_; observed_pcs_=o.observed_pcs_; census_=o.census_;
-        generation_=next_generation();
+        routines_=std::move(copy.routines_);
+        bank0_=std::move(copy.bank0_);
+        hash_=std::move(copy.hash_);
+        hash_count_=copy.hash_count_;
+        observed_pcs_=copy.observed_pcs_;
+        idle_poll_loop_=std::move(copy.idle_poll_loop_);
+        census_=std::move(copy.census_);
+        generation_=copy.generation_;
     }
     return *this;
 }
-RoutineRegistry::RoutineRegistry(RoutineRegistry&& o) noexcept
-    : routines_(std::move(o.routines_)), observed_pcs_(o.observed_pcs_),
-      census_(std::move(o.census_)), generation_(next_generation()) {}
-RoutineRegistry& RoutineRegistry::operator=(RoutineRegistry&& o) noexcept {
+RoutineRegistry::RoutineRegistry(RoutineRegistry&& o) {
+    *this=std::move(o);
+}
+RoutineRegistry& RoutineRegistry::operator=(RoutineRegistry&& o) {
     if (this!=&o) {
+        if (o.pinned_) return *this=static_cast<const RoutineRegistry&>(o);
         // std::map nodes keep their addresses when the map moves, so a body
         // suspended at depth keeps a valid routine until the pin is released.
         if (pinned_) retired_.push_back(std::move(routines_));
-        routines_=std::move(o.routines_); observed_pcs_=o.observed_pcs_;
+        routines_=std::move(o.routines_); bank0_=std::move(o.bank0_); hash_=std::move(o.hash_);
+        hash_count_=std::exchange(o.hash_count_,0); observed_pcs_=o.observed_pcs_;
+        idle_poll_loop_=std::move(o.idle_poll_loop_);
         census_=std::move(o.census_); generation_=next_generation();
     }
     return *this;
+}
+void RoutineRegistry::set_idle_poll_loop(IdlePollLoop loop) {
+    idle_poll_loop_=std::move(loop);
+    generation_=next_generation();
 }
 void RoutineRegistry::add(RoutineEntry entry, SegmentSpec spec, RegisteredRoutine::Bound bound, RegisteredRoutine::Body body,
                           std::source_location where) {
     validate(entry,spec);
     insert(entry,std::move(spec),std::move(bound),std::move(body),false,std::nullopt,where);
 }
-void RoutineRegistry::add_exact(RoutineEntry entry, SegmentSpec spec, RegisteredRoutine::Bound bound, RegisteredRoutine::Body body,
-                                std::source_location where) {
+void RoutineRegistry::add_exact_impl(RoutineEntry entry, SegmentSpec spec, RegisteredRoutine::Bound bound, RegisteredRoutine::Body body,
+                                     std::source_location where, std::uint64_t fixed_bound, void (*fast_body)(RoutineContext&)) {
     validate(entry,spec);
-    insert(entry,std::move(spec),std::move(bound),std::move(body),true,std::nullopt,where);
+    insert(entry,std::move(spec),std::move(bound),std::move(body),true,std::nullopt,where,fixed_bound,fast_body);
 }
-void RoutineRegistry::add_exact(RoutineEntry entry, SegmentSpec spec, EntryGuard guard, RegisteredRoutine::Bound bound,
-                                RegisteredRoutine::Body body, std::source_location where) {
+void RoutineRegistry::add_exact_fixed_impl(RoutineEntry entry, SegmentSpec spec, std::uint64_t fixed_bound, RegisteredRoutine::Body body,
+                                           std::source_location where, void (*fast_body)(RoutineContext&)) {
+    validate(entry,spec);
+    if (!fixed_bound) throw std::invalid_argument("Invalid registered routine");
+    insert(entry,std::move(spec),[fixed_bound](const Machine&) { return fixed_bound; },std::move(body),true,std::nullopt,where,fixed_bound,fast_body);
+}
+void RoutineRegistry::add_exact_guarded_impl(RoutineEntry entry, SegmentSpec spec, EntryGuard guard, RegisteredRoutine::Bound bound,
+                                             RegisteredRoutine::Body body, std::source_location where, void (*fast_body)(RoutineContext&)) {
     validate(entry,spec);
     if (!guard.holds || guard.name.empty()) throw std::invalid_argument("Invalid entry guard");
-    insert(entry,std::move(spec),std::move(bound),std::move(body),true,std::move(guard),where);
+    insert(entry,std::move(spec),std::move(bound),std::move(body),true,std::move(guard),where,0,fast_body);
 }
 namespace {
 // The file name of a registration site without its directories.
@@ -186,136 +209,74 @@ std::string_view file_name(const std::source_location& where) {
     return slash==std::string_view::npos ? path : path.substr(slash+1);
 }
 }
+void RoutineRegistry::index_routine(RoutineEntry entry, RegisteredRoutine* routine) {
+    if (entry.bank==0 && entry.address<0x4000) {
+        if (!bank0_) bank0_=std::make_unique<std::array<RegisteredRoutine*,0x4000>>();
+        (*bank0_)[entry.address]=routine;
+        return;
+    }
+    if (hash_.empty() || (hash_count_+1)*2>=hash_.size()) {
+        const std::size_t next_size=hash_.empty() ? 256 : hash_.size()*2;
+        std::vector<HashSlot> next(next_size);
+        const std::size_t mask=next_size-1;
+        for (const auto& slot:hash_) {
+            if (slot.key==0xffffffffu) continue;
+            std::size_t idx=((slot.key*2654435761u)>>16)&mask;
+            while (next[idx].key!=0xffffffffu) idx=(idx+1)&mask;
+            next[idx]=slot;
+        }
+        hash_=std::move(next);
+    }
+    const std::uint32_t key=(static_cast<std::uint32_t>(entry.bank)<<16)|entry.address;
+    const std::size_t mask=hash_.size()-1;
+    std::size_t idx=((key*2654435761u)>>16)&mask;
+    while (hash_[idx].key!=0xffffffffu) idx=(idx+1)&mask;
+    hash_[idx]={key,routine};
+    ++hash_count_;
+}
+void RoutineRegistry::rebuild_index() {
+    bank0_.reset();
+    hash_.clear();
+    hash_count_=0;
+    for (auto& [entry,routine]:routines_) index_routine(entry,&routine);
+}
 void RoutineRegistry::insert(RoutineEntry entry, SegmentSpec spec, RegisteredRoutine::Bound bound, RegisteredRoutine::Body body, bool exact,
-                             std::optional<EntryGuard> guard, std::source_location where) {
+                             std::optional<EntryGuard> guard, std::source_location where, std::uint64_t,
+                             void (*fast_body)(RoutineContext&)) {
     if (entry.bank>=32 || entry.address>=0xc000 || !bound || !body)
         throw std::invalid_argument("Invalid registered routine");
     const bool observe=spec.observe_entry;
     const auto exits=std::max<std::size_t>(1,spec.exits.size());
     exact=exact || spec.single_instruction;
     RegisteredRoutine routine{std::move(bound),std::move(body),std::move(spec),{},exact,{},
-        std::vector<std::uint64_t>(exits),std::move(guard),file_name(where)};
-    if (!routines_.emplace(entry,std::move(routine)).second)
+        std::vector<std::uint64_t>(exits),std::move(guard),file_name(where),fast_body};
+    auto [it,inserted]=routines_.emplace(entry,std::move(routine));
+    if (!inserted)
         throw std::invalid_argument("Duplicate registered routine");
+    try { index_routine(entry,&it->second); }
+    catch (...) { routines_.erase(it); throw; }
     if (observe) observed_pcs_.set(entry.address);
     generation_=next_generation();
-}
-RegisteredRoutine* RoutineRegistry::find(RoutineEntry entry) {
-    auto it=routines_.find(entry); return it==routines_.end() ? nullptr : &it->second;
-}
-const RegisteredRoutine* RoutineRegistry::find(RoutineEntry entry) const {
-    auto it=routines_.find(entry); return it==routines_.end() ? nullptr : &it->second;
-}
-RoutineContext::SyncScope::SyncScope(RoutineContext& context, RegisterSync& sync)
-    : context_(context), previous_(context.sync_) {
-    context.sync_=&sync;
-    context.q_=sync.q_register();
-    if (!context.exact_) ++context.routine_.counters.unused_sync;
-}
-RoutineContext::SyncScope::~SyncScope() {
-    context_.sync_=previous_;
-    context_.q_=previous_ ? previous_->q_register() : nullptr;
-}
-RoutineContext::RoutineContext(Machine& m, RegisteredRoutine& routine, std::uint64_t bound, bool exact)
-    : machine_(m), routine_(routine), spec_(routine.spec), entry_(m.cycles()), bound_(bound),
-      exact_(exact), instruction_start_(m.cycles()),
-      entry_pc_(m.cpu().pc.uint16_value), entry_sp_(m.cpu().sp.uint16_value), entry_bank_(m.memory().mapping(m.cpu().pc.uint16_value).bank),
-      checking_opcodes_(m.opcode_check_!=nullptr) {}
-void RoutineContext::active() const {
-    if (finished_) throw std::logic_error("Registered routine already returned");
-}
-void RoutineContext::bus() const {
-    // A single-instruction segment renders its one instruction (no boundary
-    // can fall inside it; fetch_opcode checks that there is no second one).
-    active();
 }
 // The bound is the estimating dry run of the path. A handler delivered inside
 // the body can change what the body reads afterwards, so an exact body is
 // held to it only while nothing was delivered.
-void RoutineContext::check_bound() const {
-    // After a delivery the bound may no longer hold (the handler can change
-    // what the body reads), but a runaway body is still refused.
-    if (delivered_) {
-        if (elapsed()>runaway_cap()) throw std::runtime_error("Registered routine ran away after an interrupt delivery");
-        return;
-    }
-    if (elapsed()>bound_) throw std::runtime_error("Registered routine exceeded its declared cycle bound");
-}
-Z80& RoutineContext::cpu() { active(); return machine_.cpu(); }
-std::uint64_t RoutineContext::elapsed() const { return machine_.cycles()-entry_-nested_cycles_; }
-void RoutineContext::advance(std::uint64_t cycles) {
-    bus();
-    if (!delivered_ && (elapsed()>bound_ || cycles>bound_-elapsed()))
-        throw std::runtime_error("Registered routine exceeded its declared cycle bound");
-    if (delivered_ && elapsed()+cycles>runaway_cap())
-        throw std::runtime_error("Registered routine ran away after an interrupt delivery");
-    machine_.advance(cycles);
-}
-std::uint8_t RoutineContext::read(std::uint16_t address) { bus(); return machine_.read(address); }
-// The mapper registers, port 3E and the video interrupt registers were
-// refused while admission predicted the window of a whole segment; an exact
-// body meets interrupts at its boundaries, so it may change all of them.
-void RoutineContext::write(std::uint16_t address, std::uint8_t value) {
-    bus();
-    if (!exact_ && address>=0xfffc && !(address==0xffff && spec_.slot2_mapper))
-        throw std::runtime_error("Registered routine cannot write the mapper");
-    if (address==0xffff && spec_.slot2_mapper && spec_.exits.size()==1 && spec_.exits.front().cartridge_control) {
-        if (irq_mapper_written_) throw std::runtime_error("Interrupt mapper may be restored only once");
-        irq_mapper_written_=true;
-    }
-    if (address<0xfffc) { machine_.write(address,value); return; }
-    note_remap();
-    machine_.write(address,value);
-}
 namespace {
 constexpr std::uint16_t region_address[5]{0x0000,0x0400,0x4000,0x8000,0xc000};
 unsigned region(std::uint16_t address) { return address<0x0400 ? 0 : 1+(address>>14); }
 }
 void RoutineContext::note_remap() {
-    if (before_remap_) return;
-    before_remap_.emplace();
-    for (unsigned i=0;i<5;++i) (*before_remap_)[i]=machine_.memory().mapping(region_address[i]);
+    if (has_remap_) return;
+    has_remap_=true;
+    for (unsigned i=0;i<5;++i) before_remap_[i]=machine_.memory().mapping(region_address[i]);
 }
 void RoutineContext::code_stays_mapped(std::uint16_t address) const {
-    if (!before_remap_ || machine_.memory().mapping(address)==(*before_remap_)[region(address)]) return;
+    if (!has_remap_ || machine_.memory().mapping(address)==before_remap_[region(address)]) return;
     static constexpr char digits[]="0123456789ABCDEF";
     std::string at;
     for (int shift=12;shift>=0;shift-=4) at+=digits[(address>>shift)&15];
     throw UnhandledState("A rewritten segment remapped the memory holding its own code at "+at+
                          " (the original goes on in the new mapping)");
-}
-void RoutineContext::account_fetches(std::uint64_t count) {
-    bus();
-    auto& r=machine_.cpu().r;
-    r=static_cast<std::uint8_t>((r&0x80)|((r+count)&0x7f));
-    machine_.opcode_fetches_+=count;
-}
-std::uint8_t RoutineContext::fetch_opcode(std::uint16_t address) {
-    bus();
-    if (machine_.cycles()!=instruction_start_) {
-        // Time advanced since the current instruction began: this fetch
-        // begins the next one at `address`. Prefix fetches of one
-        // instruction follow each other with no time between.
-        if (spec_.single_instruction)
-            throw std::logic_error("A single-instruction segment rendered a second instruction");
-        instruction_start_=machine_.cycles();
-        instruction_fetches_=0;
-        machine_.body_boundary(*this,address,false);
-    }
-    if (!instruction_fetches_) code_stays_mapped(address);
-    // Q: every instruction clears it unless it writes the flags, which sets
-    // it to F once they are computed (Z80.c Q_0 and FLAGS). The boundary
-    // above saw the previous instruction's Q.
-    if (!instruction_fetches_) previous_q_=q_ ? *q_ : machine_.cpu().q;
-    if (q_) *q_=0; else machine_.cpu().q=0;
-    const auto value=machine_.read(address);
-    // The opcode bytes of the last instruction are kept in data[0..1]; the
-    // arbitration reads them (EI delay, RETN, the LD A,I/R rule).
-    auto& data=machine_.cpu().data.uint8_array;
-    if (instruction_fetches_<2) data[instruction_fetches_]=value;
-    ++instruction_fetches_;
-    account_fetches(1);
-    return value;
 }
 void RoutineContext::at_offset(std::uint64_t offset) {
     bus();
@@ -345,26 +306,13 @@ void RoutineContext::write_port(std::uint16_t port, std::uint8_t value, std::uin
     const auto low=static_cast<std::uint8_t>(port);
     if (!exact_ && low<0x40 && !(low&1)) throw std::runtime_error("Registered routine cannot change memory mapping");
     if (!exact_ && low>=0x80 && low<0xc0 && (low&1)) {
-        auto reg=machine_.vdp().control_write_register(value);
+        auto reg=machine_.settled_vdp().control_write_register(value);
         if (reg && (*reg==0 || *reg==1 || *reg==10))
             throw std::runtime_error("Registered routine cannot write an interrupt control register");
     }
     at_offset(offset);
     if (low<0x40 && !(low&1)) note_remap();
     machine_.write_port(port,value,machine_.cycles(),&spec_.unit,entry_sp_);
-}
-void RoutineContext::finish(const SegmentExit& exit, std::uint16_t next_pc) {
-    active();
-    if (spec_.exits.empty()) throw std::runtime_error("A segment with an empty exit list cannot render its final instruction");
-    const auto found=std::find(spec_.exits.begin(),spec_.exits.end(),exit);
-    if (found==spec_.exits.end()) throw std::runtime_error("Registered routine exit is not declared");
-    ++routine_.rendered[static_cast<std::size_t>(found-spec_.exits.begin())];
-    machine_.cpu().pc.uint16_value=next_pc;
-    exit_=*found;
-    finished_=true;
-}
-void RoutineContext::check_opcode(std::uint16_t address, OpcodePattern pattern) {
-    if (machine_.opcode_check_) (*machine_.opcode_check_)(machine_,address,pattern);
 }
 // EI and DI (Z80.c 1734-1751). The request word's INT bit follows the line as
 // the core leaves it; the boundary arbitration recomputes it from the sample.
@@ -383,6 +331,32 @@ void RoutineContext::return_from_nmi() {
     cpu.data.uint8_array[2]=cpu.iff1;
     cpu.iff1=cpu.iff2;
     if (cpu.iff1 && cpu.int_line) cpu.request|=Z80::request_int;
+}
+void RoutineContext::throw_finished() const {
+    throw std::logic_error("Registered routine already returned");
+}
+void RoutineContext::throw_bound_exceeded() const {
+    if (!delivered_) throw std::runtime_error("Registered routine exceeded its declared cycle bound");
+    throw std::runtime_error("Registered routine ran away after an interrupt delivery");
+}
+void RoutineContext::write_mapper(std::uint16_t address, std::uint8_t value) {
+    if (!exact_ && !(address==0xffff && spec_.slot2_mapper))
+        throw std::runtime_error("Registered routine cannot write the mapper");
+    if (address==0xffff && spec_.slot2_mapper && spec_.exits.size()==1 && spec_.exits.front().cartridge_control) {
+        if (irq_mapper_written_) throw std::runtime_error("Interrupt mapper may be restored only once");
+        irq_mapper_written_=true;
+    }
+    note_remap();
+    machine_.write(address,value);
+}
+void RoutineContext::finish_slow(const SegmentExit& exit, std::uint16_t next_pc) {
+    if (spec_.exits.empty()) throw std::runtime_error("A segment with an empty exit list cannot render its final instruction");
+    const auto found=std::find(spec_.exits.begin(),spec_.exits.end(),exit);
+    if (found==spec_.exits.end()) throw std::runtime_error("Registered routine exit is not declared");
+    ++routine_.rendered[static_cast<std::size_t>(found-spec_.exits.begin())];
+    machine_.cpu().pc.uint16_value=next_pc;
+    exit_=&*found;
+    finished_=true;
 }
 void RoutineContext::guard_failed(std::string_view what) const {
     static constexpr char digits[]="0123456789ABCDEF";

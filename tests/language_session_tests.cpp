@@ -66,10 +66,11 @@ struct Pair {
         // observed return frame has finished. Later native menu redraws must
         // read the same language; retaining its old image is a different run.
         control.machine().replace_rom(replacement[changed.active_language()==Language::english ? 0 : 1]);
-        Machine expected(control.machine());
-        const auto differences=expected.differences(changed.machine());
-        check(differences.empty(),"language transition changed live state beyond ROM at frame "+std::to_string(frames)+
-              (differences.empty() ? "" : ": "+differences.front().field));
+        if(!control.machine().equivalent(changed.machine())) {
+            const auto differences=control.machine().differences(changed.machine());
+            check(differences.empty(),"language transition changed live state beyond ROM at frame "+std::to_string(frames)+
+                  (differences.empty() ? "" : ": "+differences.front().field));
+        }
         check(changed_map==control_map,"language transition changed exploration events");
         check(*changed.exploration()==*control.exploration(),"language transition lost exploration history");
     }
@@ -116,8 +117,8 @@ void future_menu(FrameDriver& driver,const SessionRoms& session) {
         // Milestone 14: the driver's frame may end after the segment that
         // crosses the frame end; the native machines catch up to that
         // boundary (the driver took the frame's sound at the frame end).
-        while(target.cycles()<driver.machine().cycles())target.step();
-        while(source.cycles()<driver.machine().cycles())source.step();
+        target.run_until_cycle(driver.machine().cycles());
+        source.run_until_cycle(driver.machine().cycles());
         check(!output.save_error && !output.audio_error,"future menu output failure");
         // The documented equality (milestone 14): the core's per-step scratch
         // is not machine state, and the driver's machine runs fewer core steps;

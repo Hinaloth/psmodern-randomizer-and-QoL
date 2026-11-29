@@ -6,7 +6,7 @@
 // disabled registry) were removed with the core; the interrupt mechanism of
 // exact bodies is tested in core_boundary_tests, the final renderers in
 // kit_final_tests and the oracle in lockstep_tests.
-#include "machine/machine.h"
+#include "machine/routines.h"
 #include <iostream>
 #include <optional>
 #include <stdexcept>
@@ -523,6 +523,57 @@ void stack_declarations() {
     std::cout<<"stack declarations: held, inherited, loop and mask rules\n";
 }
 
+void mutable_dispatch() {
+    auto original=[](RoutineContext& c) { nop(c,0); c.advance(4); c.finish_sole(0); };
+    SegmentSpec spec{{0,0},{{F,0}}}; spec.single_instruction=true;
+    Machine m(program({0})); stack(m); m.advance(4);
+    RoutineRegistry r;
+    r.add_exact({0,0},spec,8,original);
+    auto* found=r.find({0,0});
+    found->bound=cost(4);
+    rejects([&] { m.run_frame({},&r); },"exceeded");
+
+    found->body=[](RoutineContext& c) { nop(c,0); c.cpu().af.uint16_value=0x1234; c.finish_sole(0); };
+    m.run_frame({},&r);
+    check(m.cpu().af.uint16_value==0x1234,"frame dispatch invokes the replacement body");
+    found->guard=EntryGuard{"live guard",[](const Machine&) { return false; }};
+    rejects([&] { m.run_frame({},&r); },"live guard");
+
+    RoutineRegistry idle;
+    auto join=[](RoutineContext& c) { nop(c,0); c.finish_sole(1); };
+    auto back=[](RoutineContext& c) { nop(c,1); c.finish_sole(0); };
+    idle.add_exact({0,0},spec,4,join);
+    auto end=spec;
+    end.unit={0,1}; end.exits[0].address=1;
+    idle.add_exact({0,1},end,4,back);
+    idle.set_idle_poll_loop({{0,0},{0,1},{{0,0},{0,1}},
+        [](const Machine&,auto&,auto&) -> bool { throw std::runtime_error("stale idle predicate"); }});
+    Machine poll(program({0,0})); stack(poll);
+    idle.find({0,1})->spec.observe_entry=true;
+    unsigned hooks=0;
+    poll.run_frame({},&idle,[&](auto, auto)->std::optional<std::uint16_t> {
+        if (++hooks==1) {
+            idle.set_idle_poll_loop({{0,0},{0,0},{{0,0}},
+                [](const Machine&,auto&,auto&) { return false; }});
+            RoutineRegistry moved(std::move(idle));
+            check(moved.find({0,1})!=idle.find({0,1}),"moving a pinned registry preserves active nodes");
+        }
+        return {};
+    },{},{},true);
+    check(hooks>1,"the updated idle loop keeps dispatching without an out-of-range entry");
+
+    auto changing_image=std::make_shared<Memory::Rom>(512*1024,0);
+    Machine changing(changing_image); stack(changing);
+    RoutineRegistry watched;
+    spec.observe_entry=true;
+    watched.add_exact({0,0},spec,4,join);
+    rejects([&] { changing.step(watched,[&](auto,auto)->std::optional<std::uint16_t> {
+        changing_image->clear();
+        return {};
+    }); },"no rewritten code");
+    check(watched.find({0,0})->counters.cpp_calls==0,"hook cannot dispatch into a removed ROM mapping");
+}
+
 // What a body is held to.
 void body_rules() {
     auto guard=[](SegmentSpec spec, std::uint64_t bound, RegisteredRoutine::Body body, std::string_view diagnostic) {
@@ -595,13 +646,24 @@ void irq_query() {
         check(!exact || (cheap && *cheap<=*exact),"query cache invalidated after real mutations");
         v.sync(v.cycle()+113);
     }
+    // Retained mutable Vdp& through Console must invalidate sync_deadline_ on every mutation (#3).
+    {
+        auto rom=std::make_shared<Memory::Rom>(512*1024,0);
+        Console c(rom);
+        auto& cv=c.vdp();
+        cv.write_control(0x00); cv.write_control(0x81); // disable frame IRQ
+        c.advance(4);
+        cv.write_control(0x20); cv.write_control(0x81); // re-enable frame IRQ through retained ref
+        c.advance(43987-c.cycles());
+        check(c.sampled_int(),"retained Vdp& mutation must invalidate Console sync_deadline_");
+    }
     std::cout<<"IRQ query states: "<<count+500<<'\n';
 }
 int main(int argc,char** argv) {
     try {
         if(argc==2 && std::string_view(argv[1])=="irq_query") irq_query();
         else {
-            registry(); unrendered(); refusals(); body_rules(); self_remap(); declarations();
+            registry(); unrendered(); refusals(); body_rules(); mutable_dispatch(); self_remap(); declarations();
             hook_late_nmi(); window_refusals(); register_comparator(); interrupt_mapper_once(); stack_declarations();
         }
         std::cout<<"Registered routine tests passed.\n"; return 0;

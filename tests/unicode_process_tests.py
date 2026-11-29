@@ -14,7 +14,10 @@ with tempfile.TemporaryDirectory(prefix='psmodern-rom-\xe7\xe3o-\u65e5\u672c-') 
      tempfile.TemporaryDirectory(prefix='psmodern-profile-\xe9\xf1-\u65e5\u672c-') as profile:
     copy=Path(rom_folder)/'Phantasy Star \xe7\xe3o \u65e5\u672c.sms'
     shutil.copyfile(rom,copy)
-    env=os.environ.copy();env.update(APPDATA=profile,SDL_VIDEODRIVER='dummy',SDL_AUDIODRIVER='dummy')
+    env=os.environ.copy();env.update(
+        APPDATA=profile,SDL_VIDEODRIVER='dummy',SDL_AUDIODRIVER='dummy',SDL_RENDER_DRIVER='software',
+        SDL_JOYSTICK_RAWINPUT='0',SDL_JOYSTICK_HIDAPI='0',SDL_JOYSTICK_WGI='0',
+        SDL_XINPUT_ENABLED='0',SDL_DIRECTINPUT_ENABLED='0')
     process=subprocess.Popen([exe.resolve(),copy],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,text=True,encoding='utf-8',errors='replace')
     try:
         time.sleep(1)

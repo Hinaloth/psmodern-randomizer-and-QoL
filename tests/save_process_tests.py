@@ -29,7 +29,10 @@ def remove_folder(folder):
 
 folder=tempfile.mkdtemp(prefix='psmodern-lock-')
 try:
-    env=os.environ.copy();env.update(APPDATA=folder,SDL_VIDEODRIVER='dummy',SDL_AUDIODRIVER='dummy')
+    env=os.environ.copy();env.update(
+        APPDATA=folder,SDL_VIDEODRIVER='dummy',SDL_AUDIODRIVER='dummy',SDL_RENDER_DRIVER='software',
+        SDL_JOYSTICK_RAWINPUT='0',SDL_JOYSTICK_HIDAPI='0',SDL_JOYSTICK_WGI='0',
+        SDL_XINPUT_ENABLED='0',SDL_DIRECTINPUT_ENABLED='0')
     def start():
         return subprocess.Popen([exe.resolve(),rom.resolve()],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,text=True)
     legacy=Path(folder)/'PSModern'/'phantasy-star-us-rev-a.sav'

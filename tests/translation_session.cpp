@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cstring>
 #include <fstream>
 #include <iostream>
 using namespace psmodern;
@@ -19,9 +20,13 @@ struct Temporary {
 };
 using Picture=std::array<std::uint32_t,256*192>;
 bool visible_text(const Picture& pixels,int x,int y,std::string_view text,std::uint32_t color,retro::Align align) {
-    Picture ink{};
+    static thread_local Picture ink{};
+    const int y0=text.find('\n')==std::string_view::npos ? std::max(0,y-4) : 0;
+    const int y1=text.find('\n')==std::string_view::npos ? std::min(192,y+16) : 192;
+    const unsigned first=static_cast<unsigned>(y0)*256u, last=static_cast<unsigned>(y1)*256u;
+    std::memset(ink.data()+first,0,(last-first)*sizeof(std::uint32_t));
     retro::text(ink,x,y,text,color,align);
-    for (unsigned i=0;i<ink.size();++i) if (ink[i] && ink[i]!=pixels[i]) return false;
+    for (unsigned i=first;i<last;++i) if (ink[i] && ink[i]!=pixels[i]) return false;
     return true;
 }
 void capture(const std::filesystem::path& folder,const char* name,const Picture& pixels) {
@@ -78,11 +83,12 @@ void opening(const SessionRoms& session,const std::filesystem::path& root,const 
     const auto first_line=retro::wrap(intro.pages.front(),230).front();
     bool saw_caption=false,after_caption=false,saw_portrait=false;
     bool first_glyph=false,partial_line=false,finished_line=false;
-    Machine::BoundaryObserver trace=[&](const Machine::Boundary& b) {
-        if (b.pc==0x4380) after_caption=true;
-        if (b.pc==0x337d && after_caption) saw_portrait=true;
-    };
-    game.driver.machine().set_boundary_observer(&trace);
+    struct Trace { bool* after_caption; bool* saw_portrait; } trace{&after_caption,&saw_portrait};
+    game.driver.machine().set_fast_boundary_observer([](void* ctx,const Machine::Boundary& b) {
+        auto& t=*static_cast<Trace*>(ctx);
+        if (b.pc==0x4380) *t.after_caption=true;
+        if (b.pc==0x337d && *t.after_caption) *t.saw_portrait=true;
+    },&trace,true,true);
     for (int n=0;n<4500;++n) {
         game.step({.two=n%37==0});
         if (!after_caption && !saw_caption && visible_text(game.pixels,32,22,caption[1],retro::gold,retro::Align::left)) {
@@ -106,7 +112,7 @@ void opening(const SessionRoms& session,const std::filesystem::path& root,const 
             break;
         }
     }
-    game.driver.machine().set_boundary_observer(nullptr);
+    game.driver.machine().set_fast_boundary_observer(nullptr,nullptr);
     check(saw_caption && saw_portrait,"New Game missed translated opening");
     check(first_glyph && partial_line && finished_line,"Opening portrait skipped the displayed typewriter frames");
 }
@@ -118,11 +124,20 @@ void title(const SessionRoms& session,const std::filesystem::path& root,const Me
     const auto word=[&](unsigned address){return machine.peek(address)|(machine.peek(address+1)<<8);};
     std::vector<unsigned> messages;
     bool complete=false;
-    Machine::BoundaryObserver trace=[&](const Machine::Boundary& b) {
-        if (b.pc==0x31cf) messages.push_back(word(machine.cpu().sp.uint16_value)-6);
-        if (b.pc==(erase ? 0x072a : 0x06b4)) complete=true;
-    };
-    machine.set_boundary_observer(&trace);
+    struct TitleTrace {
+        Machine* m;
+        std::vector<unsigned>* messages;
+        bool* complete;
+        std::uint16_t done_pc;
+    } trace{&machine,&messages,&complete,static_cast<std::uint16_t>(erase ? 0x072a : 0x06b4)};
+    machine.set_fast_boundary_observer([](void* ctx,const Machine::Boundary& b) {
+        auto& t=*static_cast<TitleTrace*>(ctx);
+        if (b.pc==0x31cf) {
+            const auto sp=t.m->cpu().sp.uint16_value;
+            t.messages->push_back((t.m->peek(sp)|(t.m->peek(static_cast<std::uint16_t>(sp+1))<<8))-6);
+        }
+        if (b.pc==t.done_pc) *t.complete=true;
+    },&trace,true,true);
     unsigned selections=0,previous=0,since=0;
     for (unsigned n=0;n<1500 && !complete;++n) {
         Pad pad;
@@ -139,7 +154,7 @@ void title(const SessionRoms& session,const std::filesystem::path& root,const Me
         }
         game.step(pad);
     }
-    machine.set_boundary_observer(nullptr);
+    machine.set_fast_boundary_observer(nullptr,nullptr);
     const std::vector<unsigned> expected=erase ? std::vector<unsigned>{0x679,0x6c5,0x6d0,0x6e4,0x6ef} :
                                                 std::vector<unsigned>{0x679,0x684,0x694};
     check(complete && messages==expected,"Original Continue conversation or return changed");
@@ -172,11 +187,12 @@ void title(const SessionRoms& session,const std::filesystem::path& root,const Me
     machine.memory().write(--sp,0);machine.memory().write(--sp,0xaf);
     machine.cpu().sp.uint16_value=sp;
     bool marker=false,returned=false,shown=false,expired=false;
-    Machine::BoundaryObserver finale=[&](const Machine::Boundary& b) {
-        if (b.pc==0x4668) marker=true;
-        if (b.pc==0x4676) {check(marker,"Final return preceded end marker");returned=true;}
-    };
-    machine.set_boundary_observer(&finale);
+    struct FinaleTrace { bool* marker; bool* returned; } finale{&marker,&returned};
+    machine.set_fast_boundary_observer([](void* ctx,const Machine::Boundary& b) {
+        auto& f=*static_cast<FinaleTrace*>(ctx);
+        if (b.pc==0x4668) *f.marker=true;
+        if (b.pc==0x4676) {check(*f.marker,"Final return preceded end marker");*f.returned=true;}
+    },&finale,true,true);
     const auto card=[&]{return visible_text(game.pixels,128,29,"SMS Power! Retranslation",retro::gold,retro::Align::center);};
     for (unsigned i=0;i<18000 && !expired;++i) {
         game.step();
@@ -188,7 +204,7 @@ void title(const SessionRoms& session,const std::filesystem::path& root,const Me
         }
         if (shown && i%10==0 && !card()) expired=true;
     }
-    machine.set_boundary_observer(nullptr);
+    machine.set_fast_boundary_observer(nullptr,nullptr);
     check(returned && shown && expired,"Native ending did not hand off to the timed translation card");
 }
 }

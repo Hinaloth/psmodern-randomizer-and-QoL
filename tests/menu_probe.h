@@ -207,7 +207,7 @@ inline HoldReport hold_compare(const probe::Rom& rom, const replay::Recording& r
         bool observed=false;
         on.set_frame_probe([&](const Machine& m) {
             observed=true;
-            while (original.cycles()<m.cycles()) original.step();
+            original.run_until_cycle(m.cycles());
             original.settle();
             if (original.cycles()!=m.cycles() || original.cpu().resume) { mismatch=" (the oracle is not at an instruction boundary)"; return; }
             if (oracle::equal(m,original,oracle::Scope::whole)) return;

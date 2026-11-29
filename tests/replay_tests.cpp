@@ -5,15 +5,44 @@
 #include "replay/recording.h"
 #include "replay/census.h"
 #include "replay/checkpoint.h"
+#include "replay/verification.h"
 #include "rom/sha1.h"
 #include "temporary_cleanup.h"
 #include <algorithm>
 #include <chrono>
+#include <cstdlib>
+#include <new>
 #include <iostream>
 #include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
+namespace {
+thread_local bool fail_next_allocation=false;
+}
+// Keep both ends of this replacement pair visible to GCC's allocation checker.
+#if defined(__GNUC__)
+[[gnu::noinline]]
+#endif
+void* operator new(std::size_t size) {
+    if(fail_next_allocation) {
+        fail_next_allocation=false;
+        throw std::bad_alloc();
+    }
+    if(auto* data=std::malloc(size ? size : 1))return data;
+    throw std::bad_alloc();
+}
+// Keep the allocation shim out of optimized call sites, where GCC would
+// otherwise see free() but lose the matching replacement operator new.
+#if defined(__GNUC__)
+[[gnu::noinline]]
+#endif
+void operator delete(void* data) noexcept { std::free(data); }
+#if defined(__GNUC__)
+[[gnu::noinline]]
+#endif
+void operator delete(void* data,std::size_t) noexcept { ::operator delete(data); }
+
 using namespace psmodern;
 using namespace psmodern::replay;
 void check(bool ok) {if(!ok)throw std::runtime_error("Replay assertion failed");}
@@ -128,6 +157,28 @@ int main() {
             // An empty registry has no controller: a recognized ROM that registers nothing is a defect.
             check(checkpoint_problems(RoutineRegistry{},std::array{RoutineEntry{0,0x0339}}).size()==1);
             check(checkpoint_problems(RoutineRegistry{},std::span<const RoutineEntry>()).empty());
+        }
+        {
+            // ManifestCache reused across short-lived consoles with different cartridge RAM (#6).
+            auto rom=std::make_shared<Memory::Rom>(512*1024,0);
+            ManifestCache cache;
+            Console first(rom);
+            const auto expected=manifest(first,{});
+            bool allocation_failed=false;
+            fail_next_allocation=true;
+            try { (void)cache.compute(first,{}); }
+            catch (const std::bad_alloc&) { allocation_failed=true; }
+            fail_next_allocation=false;
+            check(allocation_failed && cache.compute(first,{})==expected);
+            for (unsigned i=0;i<16;++i) {
+                Memory::CartridgeRam cart{};
+                cart[0]=static_cast<std::uint8_t>(i+1);
+                cart[17]=static_cast<std::uint8_t>(i*7+3);
+                Console c(rom,cart);
+                const auto cached=cache.compute(c,{});
+                const auto fresh=manifest(c,{});
+                check(cached==fresh);
+            }
         }
         test::remove_temporary_folder(folder);std::cout<<"Format refusals, canonical round trip, change detection and atomic publication passed\n";return 0;
     }catch(const std::exception& e){std::cerr<<e.what()<<'\n';test::remove_temporary_folder(folder);return 1;}

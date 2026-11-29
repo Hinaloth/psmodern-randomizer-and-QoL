@@ -2,10 +2,29 @@
 #include "app/wide_view.h"
 #include "machine/machine.h"
 #include <algorithm>
+#include <bit>
 #include <cstring>
 
 namespace psmodern::app {
 namespace mode4 {
+namespace {
+struct PlaneLut {
+    std::array<std::uint64_t,256> normal{};
+    std::array<std::uint64_t,256> flipped{};
+    constexpr PlaneLut() {
+        for (unsigned byte=0;byte<256;++byte) {
+            std::uint64_t n=0, f=0;
+            for (unsigned px=0;px<8;++px) {
+                n|=static_cast<std::uint64_t>((byte>>(7-px))&1)<<(px*8);
+                f|=static_cast<std::uint64_t>((byte>>px)&1)<<(px*8);
+            }
+            normal[byte]=n;
+            flipped[byte]=f;
+        }
+    }
+};
+constexpr PlaneLut plane_lut{};
+}
 std::array<std::uint8_t,8> tile_row(const VdpState& s,std::uint16_t name,unsigned row) noexcept {
     const auto& r=s.registers;
     const unsigned line=(name&0x400) ? 7-(row&7) : row&7;
@@ -13,14 +32,15 @@ std::array<std::uint8_t,8> tile_row(const VdpState& s,std::uint16_t name,unsigne
     // Planes 0-1 and 2-3 are fetched with the masks of registers 3 and 4.
     const unsigned low=pattern&((unsigned(r[3])<<6)|0x3f);
     const unsigned high=pattern&(((r[4]&7u)<<11)|0x7ff);
-    const std::uint8_t planes[4]{s.vram[low],s.vram[low+1],s.vram[high+2],s.vram[high+3]};
-    const std::uint8_t palette=(name&0x800) ? 16 : 0;
-    std::array<std::uint8_t,8> out{};
-    for(unsigned px=0;px<8;++px) {
-        const unsigned bit=(name&0x200) ? px : 7-px;
-        unsigned colour=0;
-        for(unsigned plane=0;plane<4;++plane)colour|=((planes[plane]>>bit)&1u)<<plane;
-        out[px]=static_cast<std::uint8_t>(colour|palette);
+    const auto& lut=(name&0x200) ? plane_lut.flipped : plane_lut.normal;
+    std::uint64_t colors=lut[s.vram[low]] | (lut[s.vram[low+1]]<<1) |
+        (lut[s.vram[high+2]]<<2) | (lut[s.vram[high+3]]<<3);
+    if (name&0x800) colors|=0x1010101010101010ull;
+    std::array<std::uint8_t,8> out;
+    if constexpr (std::endian::native==std::endian::little) {
+        std::memcpy(out.data(),&colors,8);
+    } else {
+        for(unsigned px=0;px<8;++px) out[px]=static_cast<std::uint8_t>((colors>>(px*8))&0xff);
     }
     return out;
 }
@@ -29,59 +49,101 @@ void decode_background(const VdpState& s,Vdp::Picture& out) noexcept {
     const auto backdrop=s.cram[16+(r[7]&15)];
     if(!(r[1]&0x40)) { out.fill(backdrop); return; }
     const unsigned table=(r[2]&0x0e)<<10, rows=(r[2]&1) ? 31 : 15;
+    const unsigned mask01=(unsigned(r[3])<<6)|0x3fu;
+    const unsigned mask23=((r[4]&7u)<<11)|0x7ffu;
+    const bool h_lock=(r[0]&0x40)!=0, v_lock=(r[0]&0x80)!=0, left_mask=(r[0]&0x20)!=0;
+    const unsigned r9_mod=r[9]>=224 ? r[9]-224u : r[9];
+    const auto* vram=s.vram.data();
+    const auto* cram=s.cram.data();
     for(unsigned line=0;line<192;++line) {
         auto* row=out.data()+line*256;
+        const unsigned scroll=(line<16 && h_lock) ? 0u : r[8];
+        const unsigned fine=scroll&7u;
+        const unsigned scroll_col=scroll>>3;
         // Columns left of the fine scroll are never fetched: backdrop.
-        std::fill(row,row+256,backdrop);
-        const unsigned scroll=(line<16 && (r[0]&0x40)) ? 0 : r[8];
-        const unsigned fine=scroll&7;
+        if(fine)std::memset(row,backdrop,fine);
+        const unsigned y_scroll=(line+r9_mod)>=224 ? (line+r9_mod-224u) : (line+r9_mod);
+        const unsigned y_row_scroll=((y_scroll>>3)&rows)<<6;
+        const unsigned y_row_lock=((line>>3)&rows)<<6;
         for(unsigned column=0;column<32;++column) {
-            const unsigned x=(column-(scroll>>3))&31;
-            const unsigned sy=(column>=24 && (r[0]&0x80)) ? 0 : r[9];
-            const unsigned y=(line+sy)%224;
-            const unsigned at=table|(((y/8)&rows)<<6)|(x<<1);
-            const auto name=static_cast<std::uint16_t>(s.vram[at]|(s.vram[at+1]<<8));
-            const auto colours=tile_row(s,name,y&7);
-            for(unsigned px=0;px<8;++px) {
-                const unsigned target=column*8+fine+px;
-                if(target>=256)break;
-                row[target]=s.cram[colours[px]];
-            }
+            const unsigned x=(column-scroll_col)&31u;
+            const bool locked=v_lock && column>=24;
+            const unsigned y=locked ? line : y_scroll;
+            const unsigned at=table | (locked ? y_row_lock : y_row_scroll) | (x<<1);
+            const auto name=static_cast<std::uint16_t>(vram[at]|(vram[at+1]<<8));
+            const unsigned tile_line=(name&0x400) ? 7u-(y&7u) : (y&7u);
+            const unsigned pattern=(name&0x1ffu)*32u+tile_line*4u;
+            const unsigned low=pattern&mask01;
+            const unsigned high=pattern&mask23;
+            const auto& lut=(name&0x200) ? plane_lut.flipped : plane_lut.normal;
+            std::uint64_t colors=lut[vram[low]] | (lut[vram[low+1]]<<1) |
+                (lut[vram[high+2]]<<2) | (lut[vram[high+3]]<<3);
+            if(name&0x800)colors|=0x1010101010101010ull;
+            const unsigned base=column*8u+fine;
+            const unsigned limit=std::min<unsigned>(8u,256u-base);
+            for(unsigned px=0;px<limit;++px)
+                row[base+px]=cram[(colors>>(px*8u))&0x1fu];
         }
-        if(r[0]&0x20)std::fill(row,row+8,backdrop);
+        if(left_mask)std::memset(row,backdrop,8);
     }
 }
 void render_wrapped(const VdpState& s,int x0,int x1,WidePicture& out) noexcept {
     const auto& r=s.registers;
     x0=std::max(x0,0);x1=std::min(x1,wide_width);
+    if(x0>=x1)return;
     const auto backdrop=s.cram[16+(r[7]&15)];
+    if(!(r[1]&0x40)) {
+        for(int line=0;line<wide_height;++line)
+            std::memset(out.data()+line*wide_width+x0,backdrop,static_cast<std::size_t>(x1-x0));
+        return;
+    }
     const unsigned table=(r[2]&0x0e)<<10, rows=(r[2]&1) ? 31 : 15;
+    const unsigned mask01=(unsigned(r[3])<<6)|0x3fu;
+    const unsigned mask23=((r[4]&7u)<<11)|0x7ffu;
+    const bool h_lock=(r[0]&0x40)!=0, v_lock=(r[0]&0x80)!=0;
+    const unsigned r9_mod=r[9]>=224 ? r[9]-224u : r[9];
+    const auto* vram=s.vram.data();
+    const auto* cram=s.cram.data();
     for(int line=0;line<wide_height;++line) {
         auto* row=out.data()+line*wide_width;
-        if(!(r[1]&0x40)) { std::fill(row+x0,row+x1,backdrop);continue; }
-        const unsigned scroll=(line<16 && (r[0]&0x40)) ? 0 : r[8];
-        const int fine=static_cast<int>(scroll&7);
-        std::array<std::uint8_t,8> colours{};
-        for(int x=x0;x<x1;++x) {
+        const unsigned scroll=(line<16 && h_lock) ? 0u : r[8];
+        const int fine=static_cast<int>(scroll&7u);
+        const unsigned uline=static_cast<unsigned>(line);
+        const unsigned y_scroll=(uline+r9_mod)>=224 ? (uline+r9_mod-224u) : (uline+r9_mod);
+        const unsigned y_row_scroll=((y_scroll>>3)&rows)<<6;
+        const unsigned y_row_lock=((uline>>3)&rows)<<6;
+        int x=x0;
+        while(x<x1) {
             const int sx=x-wide_centre_x;
-            const unsigned name_x=static_cast<unsigned>(((sx-static_cast<int>(scroll))%256+256)%256);
+            const unsigned name_x=static_cast<unsigned>(sx-static_cast<int>(scroll))&255u;
+            const unsigned sub=name_x&7u;
+            const unsigned span=std::min<unsigned>(8u-sub,static_cast<unsigned>(x1-x));
             // A new tile starts where a fetch column of the screen does
             // (0-31 inside it); that column decides the vertical lock.
-            if(x==x0 || (name_x&7)==0) {
-                const int column=(sx-fine)>=0 ? (sx-fine)/8 : -1-(fine-sx-1)/8;
-                const unsigned sy=(column>=24 && column<32 && (r[0]&0x80)) ? 0 : r[9];
-                const unsigned y=(static_cast<unsigned>(line)+sy)%224;
-                const unsigned at=table|(((y/8)&rows)<<6)|((name_x>>3)<<1);
-                colours=tile_row(s,static_cast<std::uint16_t>(s.vram[at]|(s.vram[at+1]<<8)),y&7);
-            }
-            row[x]=s.cram[colours[name_x&7]];
+            const int column=(sx-fine)>=0 ? (sx-fine)/8 : -1-(fine-sx-1)/8;
+            const bool locked=v_lock && column>=24 && column<32;
+            const unsigned y=locked ? uline : y_scroll;
+            const unsigned at=table | (locked ? y_row_lock : y_row_scroll) | ((name_x>>3)<<1);
+            const auto name=static_cast<std::uint16_t>(vram[at]|(vram[at+1]<<8));
+            const unsigned tile_line=(name&0x400) ? 7u-(y&7u) : (y&7u);
+            const unsigned pattern=(name&0x1ffu)*32u+tile_line*4u;
+            const unsigned low=pattern&mask01;
+            const unsigned high=pattern&mask23;
+            const auto& lut=(name&0x200) ? plane_lut.flipped : plane_lut.normal;
+            std::uint64_t colors=lut[vram[low]] | (lut[vram[low+1]]<<1) |
+                (lut[vram[high+2]]<<2) | (lut[vram[high+3]]<<3);
+            if(name&0x800)colors|=0x1010101010101010ull;
+            colors>>=(sub*8u);
+            for(unsigned k=0;k<span;++k)
+                row[x+static_cast<int>(k)]=cram[(colors>>(k*8u))&0x1fu];
+            x+=static_cast<int>(span);
         }
     }
 }
 }
 
 void copy_snapshot(const Machine& machine,WideSnapshot& out) noexcept {
-    const auto& vdp=machine.vdp();
+    const auto& vdp=machine.settled_vdp();
     out.vdp.vram=vdp.vram();out.vdp.cram=vdp.cram();out.vdp.registers=vdp.registers();
     const auto& ram=machine.memory().ram();
     auto at=[&](unsigned address) { return ram[address&0x1fff]; };
@@ -331,6 +393,9 @@ void WideView::render(int x0,int x1,WidePicture& out) const noexcept {
     const auto& s=*shown_;
     const auto& cam=*camera_;
     x0=std::max(x0,0);x1=std::min(x1,wide_width);
+    if(x0>=x1)return;
+    const auto* cram=s.vdp.cram.data();
+    const unsigned start_wx=(cam.x+map::world_width+static_cast<unsigned>(x0-wide_centre_x))%map::world_width;
     for(int y=0;y<wide_height;++y) {
         const unsigned wy=(cam.y+static_cast<unsigned>(y))%map::world_height;
         const unsigned sy=wy/map::screen_height, py=wy%map::screen_height;
@@ -339,19 +404,23 @@ void WideView::render(int x0,int x1,WidePicture& out) const noexcept {
         // The held cells of this row of cells (at most one row of the picture).
         std::array<HeldCell,32> row_held{};unsigned row_count=0;
         for(unsigned k=0;k<held_count_ && row_count<row_held.size();++k)if(held_[k].y==wy>>4)row_held[row_count++]=held_[k];
-        std::array<std::uint8_t,8> colours{};
-        for(int x=x0;x<x1;++x) {
-            const unsigned wx=(cam.x+map::world_width+static_cast<unsigned>(x-wide_centre_x))%map::world_width;
-            if(x==x0 || (wx&7)==0) {
-                const unsigned sx=wx/map::screen_width, px=wx%map::screen_width;
-                const unsigned cell=cell_row+(px>>4);
-                const unsigned window_dx=(sx-s.page_x)&7;
-                std::uint8_t id=(window_used_ && window_dx<2 && window_dy<2) ?
-                    s.window[(window_dx+2*window_dy)*map::window_slot+cell] : screens_.screen(sx,sy)[cell];
-                for(unsigned k=0;k<row_count;++k)if(row_held[k].x==wx>>4)id=row_held[k].id;
-                colours=mode4::tile_row(s.vdp,screens_.word(id,quarter_row+((px>>3)&1)),line);
-            }
-            out[static_cast<std::size_t>(y)*wide_width+static_cast<std::size_t>(x)]=s.vdp.cram[colours[wx&7]];
+        auto* dst=out.data()+static_cast<std::size_t>(y)*wide_width;
+        unsigned wx=start_wx;
+        int x=x0;
+        while(x<x1) {
+            const unsigned sub=wx&7u;
+            const unsigned span=std::min<unsigned>(8u-sub,static_cast<unsigned>(x1-x));
+            const unsigned sx=wx/map::screen_width, px=wx%map::screen_width;
+            const unsigned cell=cell_row+(px>>4);
+            const unsigned window_dx=(sx-s.page_x)&7;
+            std::uint8_t id=(window_used_ && window_dx<2 && window_dy<2) ?
+                s.window[(window_dx+2*window_dy)*map::window_slot+cell] : screens_.screen(sx,sy)[cell];
+            for(unsigned k=0;k<row_count;++k)if(row_held[k].x==wx>>4)id=row_held[k].id;
+            const auto colours=mode4::tile_row(s.vdp,screens_.word(id,quarter_row+((px>>3)&1)),line);
+            for(unsigned k=0;k<span;++k)dst[x+static_cast<int>(k)]=cram[colours[sub+k]];
+            x+=static_cast<int>(span);
+            wx+=span;
+            if(wx>=map::world_width)wx-=map::world_width;
         }
     }
 }

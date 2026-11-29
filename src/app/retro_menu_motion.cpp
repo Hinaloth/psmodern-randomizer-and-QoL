@@ -137,7 +137,7 @@ void MenuMotion::observe(const Machine& m,unsigned pc) {
             // A writer can pass the start of a picture while saving the
             // background, then finish before the VDP scans its first row.
             // Keep just the progress that made it onto that picture.
-            if (m.vdp().v_counter()<(address&0x7ffu)/64*8) {
+            if (m.settled_vdp().v_counter()<(address&0x7ffu)/64*8) {
                 range.early_picture=m.cycles()/Machine::frame_cycles+1;
                 range.early_rows=*range.rows;
             }

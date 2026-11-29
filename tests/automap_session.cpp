@@ -727,18 +727,21 @@ OriginalTracker original_tracker(const Setup& s,const replay::Recording& rec,con
                 out.events.push_back({MapEvent::Kind::leave,m.cycles()});
         }
     };
+    std::array<std::uint8_t,0x10000> watched{};
+    watched[d::sample.address]=1;
+    watched[d::after_save.address]=1;
+    watched[d::after_load.address]=1;
+    watched[d::after_new_game.address]=1;
+    watched[d::pass_end.address]=1;
+    auto watch_cb=[](void* ctx, std::uint16_t pc, std::uint16_t, std::uint64_t) {
+        (*static_cast<decltype(at)*>(ctx))(pc);
+    };
+    m.begin_session();
     for(std::uint64_t n=0;n<rec.frames;++n) {
-        m.set_input(rec.input_at(n));
-        const auto target=(m.cycles()/Machine::frame_cycles+1)*Machine::frame_cycles;
-        while(m.cycles()<target || m.cpu().resume) {
-            if(!m.cpu().resume) {
-                m.settle();
-                if(m.pending_acceptance()==Console::Acceptance::none)at(m.cpu().pc.uint16_value);
-            }
-            m.step();
-        }
+        m.run_frame_watched(rec.input_at(n),watched.data(),watch_cb,&at);
         (void)m.take_psg_writes();(void)m.take_samples();
     }
+    m.end_session();
     out.final=tracker.exploration();
     return out;
 }
@@ -769,8 +772,9 @@ void passivity(const Setup& s,const std::string& stem) {
           stem+": recording mode has no tracker; the others track");
     std::vector<MapEvent> la,lb,lc;
     Trace ta,tb,tc;
+    OriginalTracker original;
     parallel({[&]{ ta=play(a,rec,stem+" recording",la); },[&]{ tb=play(b,rec,stem+" option off",lb); },
-              [&]{ tc=play(c,rec,stem+" option on",lc); }});
+              [&]{ tc=play(c,rec,stem+" option on",lc); },[&]{ original=original_tracker(s,rec,stem); }});
     same_frames(ta,tb,stem+": recording mode against the option off");
     same_frames(ta,tc,stem+": recording mode against the option on");
     check(a.machine().equivalent(b.machine()) && a.machine().equivalent(c.machine()),
@@ -780,7 +784,6 @@ void passivity(const Setup& s,const std::string& stem) {
     check(lb==lc,stem+": the same map events with the option off and on");
     // The tracker fed by the original (oracle) logs the same events and ends
     // with the same exploration.
-    const auto original=original_tracker(s,rec,stem);
     if(original.events!=lc) {
         std::size_t k=0;while(k<lc.size() && k<original.events.size() && lc[k]==original.events[k])++k;
         throw std::runtime_error(stem+": map events differ from the tracker on the original at event "+std::to_string(k)+" of "+

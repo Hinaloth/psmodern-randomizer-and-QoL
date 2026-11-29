@@ -107,7 +107,7 @@ void WindowState::observe_dialogue(const Machine& m, unsigned pc) {
             return ends_at(dialogue_rows.restoring ? 0x346d : 0x31ee,40*(row+1));
         })) {
         const auto y=(dest-(word(m,0x31e5)&0x3800u))/64*8;
-        if (!dialogue_rows.restoring && dialogue_rows.drawn==1 && m.vdp().v_counter()<y)
+        if (!dialogue_rows.restoring && dialogue_rows.drawn==1 && m.settled_vdp().v_counter()<y)
             early_dialogue_cycle_=m.cycles();
         if (dialogue_rows.restoring && !dialogue_visible()) dialogue_active=shop_dialogue=false;
         return;

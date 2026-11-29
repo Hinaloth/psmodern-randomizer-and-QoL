@@ -12,6 +12,13 @@
 using namespace psmodern;
 using namespace psmodern::app;
 namespace fs=std::filesystem;
+namespace psmodern::app {
+struct FmAudioFixture {
+    static std::uint64_t backlog(const FmAudio& audio) {
+        return audio.deferred_to_-audio.chip_.cycle();
+    }
+};
+}
 namespace {
 void check(bool valid,const char* what) { if(!valid)throw std::runtime_error(what); }
 
@@ -56,10 +63,10 @@ int replay_session(const fs::path& game,const fs::path& jp,const fs::path& path,
     auto continuous=speed_test ? make("continuous",true) : nullptr;
     if(continuous)continuous->choose_fm(true);
     auto native=std::make_unique<oracle::NativeMachine>(image,ram);
-    auto snapshot=std::make_unique<Console>(bare->machine());
-    bare->set_frame_probe([&](const Machine& m){*snapshot=m;});
+    std::optional<Console> snapshot;
+    bare->set_frame_probe([&](const Machine& m){ snapshot.emplace(m); });
     auto compare=[&](const Machine& m){
-        check(snapshot->equivalent(m),"FM changed the machine at a frame boundary");
+        check(snapshot && snapshot->equivalent(m),"FM changed the machine at a frame boundary");
     };
     psg->set_frame_probe(compare);fm->set_frame_probe(compare);
     bool audible=false;
@@ -75,6 +82,7 @@ int replay_session(const fs::path& game,const fs::path& jp,const fs::path& path,
         const auto input=recording.input_at(frame);
         native->run_frame(input);
         const auto a=bare->run(input),b=psg->run(input),c=fm->run(input);
+        snapshot.reset();
         if(c.audio_error)throw std::runtime_error(*c.audio_error);
         if(b.audio_error)throw std::runtime_error(*b.audio_error);
         check(!a.audio_error && !a.save_error && !b.save_error && !c.save_error,"Host failed during playback");
@@ -102,6 +110,11 @@ int replay_session(const fs::path& game,const fs::path& jp,const fs::path& path,
         check(driver->store().load()==bare->store().load(),"Sound selection changed the saved bytes");
     }
     if(speed_test) {
+        FmAudio silent(session.sound_rom);
+        for (std::uint64_t frame=1;frame<=90;++frame) {
+            check(silent.finish(frame*Machine::frame_cycles,false).values.empty(),"Muted FM emitted samples");
+            check(FmAudioFixture::backlog(silent)<=4*Machine::frame_cycles,"Muted FM accumulated excessive playback lag");
+        }
         fm->set_frame_probe({});
         check(!fm->power_cycle() && fm->fm_selected(),"Power cycle failed to restore FM");
         auto fresh=make("fresh",true);

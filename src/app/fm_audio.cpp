@@ -54,14 +54,20 @@ void FmAudio::call(std::uint16_t entry,std::uint64_t when) {
     m.memory().write(return_address-1,return_address>>8);
     Console::PortTrace ports(m);
     Console::WriteTrace memory(m);
+    ports.accesses().swap(ports_buf_); ports.accesses().clear();
+    memory.writes().swap(writes_buf_); memory.writes().clear();
+    struct RestoreBufs {
+        Console::PortTrace& p; Console::WriteTrace& w;
+        std::vector<PortAccess>& pb; std::vector<MemoryWrite>& wb;
+        ~RestoreBufs() {
+            p.accesses().clear(); p.accesses().swap(pb);
+            w.writes().clear(); w.writes().swap(wb);
+        }
+    } restore_bufs{ports,memory,ports_buf_,writes_buf_};
     const auto start=m.cycles();
-    while(r.pc.uint16_value!=return_address) {
-        if(m.memory().mapping(r.pc.uint16_value)!=Memory::Mapping{Memory::Kind::rom,12})
-            throw std::runtime_error("FM driver left its sound bank.");
-        m.step(routines_);
-        if(m.cycles()-start>Machine::frame_cycles)
-            throw std::runtime_error("FM driver exceeded one frame.");
-    }
+    const auto stop=m.run_until_pc(return_address,routines_,Machine::frame_cycles,12);
+    if(stop==Machine::StopReason::left_bank)throw std::runtime_error("FM driver left its sound bank.");
+    if(stop==Machine::StopReason::cycle_limit)throw std::runtime_error("FM driver exceeded one frame.");
     if(r.sp.uint16_value!=return_address)throw std::runtime_error("Invalid FM driver return stack.");
     for(const auto& w:memory.writes())
         if(!driver_ram(w.address))throw std::runtime_error("FM driver wrote outside its work RAM or stack.");
@@ -76,8 +82,7 @@ void FmAudio::call(std::uint16_t entry,std::uint64_t when) {
         writes_.push_back(access);
     }
     call_end_=begin+(m.cycles()-start);
-    m.take_psg_writes();
-    m.take_samples();
+    m.discard_psg_output();
     if(writes_.size()>Psg::max_writes)throw std::runtime_error("FM sound exceeded its output bound.");
 }
 void FmAudio::begin_tick(std::uint64_t cycle) {
@@ -103,17 +108,47 @@ void FmAudio::consume(std::uint64_t cycle,std::optional<std::uint8_t> external) 
 }
 void FmAudio::initialize(std::uint64_t cycle) { advance(cycle);call(0x8000,quarters_/4); }
 void FmAudio::silence(std::uint64_t cycle) { advance(cycle);call(0x801f,quarters_/4); }
-PsgSamples FmAudio::finish(std::uint64_t cycle) {
+void FmAudio::drain_deferred(std::uint64_t target) {
+    constexpr std::uint64_t chunk_cycles=16000*Fm::sample_cycles;
+    while(chip_.cycle()<target) {
+        const auto step=std::min(target,chip_.cycle()+chunk_cycles);
+        while(!deferred_.empty() && deferred_.front().cycle<=step) {
+            const auto w=deferred_.front();
+            chip_.write(w.port,w.value,w.cycle);
+            deferred_.pop_front();
+        }
+        chip_.sync(step);
+        (void)chip_.take_samples();
+    }
+}
+PsgSamples FmAudio::finish(std::uint64_t cycle,bool synthesize) {
     advance(cycle);
     // If the frame observer falls between update and dispatch, the first
     // writes of the pending tick are still unknown. Retain that short tail.
     const auto due=tick_.value_or(quarters_/4);
+    if(!synthesize) {
+        while(!writes_.empty() && writes_.front().cycle<=due) {
+            deferred_.push_back(writes_.front());
+            writes_.pop_front();
+        }
+        deferred_to_=due;
+        // Keep at most a few playback frames to catch up on resume.
+        // Advance the OPLL even when its samples are being discarded.
+        constexpr std::uint64_t max_deferred_cycles=4*Machine::frame_cycles;
+        if(deferred_.size()>262144 || (due>chip_.cycle() && due-chip_.cycle()>max_deferred_cycles)) {
+            const auto target=deferred_.size()>262144 ? due : (due-max_deferred_cycles/2);
+            drain_deferred(target);
+        }
+        return {};
+    }
+    if(chip_.cycle()<deferred_to_)drain_deferred(deferred_to_);
     while(!writes_.empty() && writes_.front().cycle<=due) {
         const auto w=writes_.front();
         chip_.write(w.port,w.value,w.cycle);
         writes_.pop_front();
     }
     chip_.sync(due);
+    deferred_to_=due;
     return chip_.take_samples();
 }
 }

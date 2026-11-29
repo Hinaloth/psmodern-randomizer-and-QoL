@@ -409,6 +409,19 @@ FrameOutput FrameDriver::run(const FrameInput& input,bool last_in_batch) {
             throw std::logic_error(std::string("The host's ")+what+" was reached inside a nested interrupt delivery.");
     };
     Machine::Hook hook=[&](std::uint16_t pc,Memory::Mapping mapping)->std::optional<std::uint16_t> {
+        if (pc==0x0055 && mapping==Memory::Mapping{Memory::Kind::rom,0}) [[likely]] {
+            auto& memory=machine_->memory();
+            const auto sp=machine_->cpu().sp.uint16_value;
+            if (memory.mapping(sp).kind==Memory::Kind::ram &&
+                memory.mapping(static_cast<std::uint16_t>(sp+1)).kind==Memory::Kind::ram) {
+                const auto ret=static_cast<std::uint16_t>(machine_->peek(sp)|(machine_->peek(static_cast<std::uint16_t>(sp+1))<<8));
+                walking_update_=false;
+                if (menu_request_ && ret!=*menu_request_) menu_request_.reset();
+                if(ret==0x0b14 || ret==0x0f48) { exploration_wait_=ret;exploration_sp_=sp; }
+                else exploration_wait_.reset();
+            }
+            return {};
+        }
         if (effective_interface()==InterfaceMode::enhanced && !machine_->depth() &&
             mapping==Memory::Mapping{Memory::Kind::rom,1}) {
             if (pc==0x525f && !(machine_->cpu().af.uint8_values.at_0&0x40)) retro_text_.trader_refusal();
@@ -564,18 +577,21 @@ FrameOutput FrameDriver::run(const FrameInput& input,bool last_in_batch) {
     auto supplied=effective_interface()==InterfaceMode::enhanced ? retro_text_.input(input,machine_->peek(0xc212)!=0) : input;
     if (credit_frames_) supplied={};
     if(menu_active_ || menu_request_) { supplied={}; if(menu_closing_ && !menu_cancel_seen_)supplied.pads[0].one=true; }
-    Machine::WriteObserver sound_writes=[&](std::uint16_t address,std::uint8_t value) {
-        if((address&0x1fff)!=4 || machine_->memory().mapping(address).kind!=Memory::Kind::ram)return;
-        // The writer's bank: inside a body the register file's PC is the
-        // boundary PC (the instruction being rendered), written at every
-        // instruction boundary of an exact body.
-        const auto writer=machine_->memory().mapping(machine_->cpu().pc.uint16_value);
-        // The driver's own fades and acknowledgements belong to its own clock.
-        // Only external writes create a request to relay, even if the byte did
-        // not change. A later internal write can consume/discard that request.
-        if(writer==Memory::Mapping{Memory::Kind::rom,12})sound_request_.reset();
-        else sound_request_=value;
-    };
+    Machine::WriteObserver sound_writes;
+    if (fm_audio_ || (!original_only_ && !audio_failed_ && (tempo_audio_ || speed_>1))) {
+        sound_writes=[&](std::uint16_t address,std::uint8_t value) {
+            if((address&0x1fff)!=4 || machine_->memory().mapping(address).kind!=Memory::Kind::ram)return;
+            // The writer's bank: inside a body the register file's PC is the
+            // boundary PC (the instruction being rendered), written at every
+            // instruction boundary of an exact body.
+            const auto writer=machine_->memory().mapping(machine_->cpu().pc.uint16_value);
+            // The driver's own fades and acknowledgements belong to its own clock.
+            // Only external writes create a request to relay, even if the byte did
+            // not change. A later internal write can consume/discard that request.
+            if(writer==Memory::Mapping{Memory::Kind::rom,12})sound_request_.reset();
+            else sound_request_=value;
+        };
+    }
     // Milestone 14: run_frame may return after the step that crosses the
     // frame end (a C++ segment, with any interrupt handled inside it). Every
     // hand-off of the frame is taken at the frame observer, the first
@@ -615,7 +631,7 @@ FrameOutput FrameDriver::run(const FrameInput& input,bool last_in_batch) {
         if(tempo_audio_)try {playback=tempo_audio_->finish(machine_->cycles());}
             catch(const std::exception& error) {audio_failure(error);}
         if(fm_audio_)try {
-            auto fm=fm_audio_->finish(machine_->cycles());
+            auto fm=fm_audio_->finish(machine_->cycles(),prefer_fm_);
             if(prefer_fm_) {
                 playback=std::move(fm);
                 playback_period=Fm::sample_cycles;
@@ -632,7 +648,7 @@ FrameOutput FrameDriver::run(const FrameInput& input,bool last_in_batch) {
         }
         if(frame_probe_)frame_probe_(*machine_);
     };
-    try { machine_->run_frame(supplied,routines_,hook,sound_writes,at_frame); }
+    try { machine_->run_frame(supplied,routines_,hook,sound_writes,at_frame,true); }
     catch(const std::exception& error) {
         // Planning decision 6: an error of the engine stops the game. The
         // save keeps the cartridge RAM of the last frame end (this frame's,

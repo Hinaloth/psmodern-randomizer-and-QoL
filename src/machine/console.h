@@ -8,8 +8,10 @@
 #include <array>
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 #include <vector>
 
 namespace psmodern {
@@ -89,7 +91,7 @@ public:
         std::shared_ptr<const Memory::Rom> image_;
     };
     static RomReplacement prepare_rom_replacement(std::shared_ptr<const Memory::Rom> image);
-    void replace_rom(const RomReplacement& prepared) noexcept { memory_.rom_=prepared.image_; }
+    void replace_rom(const RomReplacement& prepared) noexcept { memory_.replace_rom_image(prepared.image_); }
     static constexpr std::uint64_t frame_cycles=228*262;
     // MesenCE samples Pause on VDP dot 315 when VCounter reaches 261.
     // With 342 dots/line and 3 master clocks/T versus 2/dot, this is
@@ -102,18 +104,44 @@ public:
     using WriteObserver = std::function<void(std::uint16_t,std::uint8_t)>;
     // Optional address check for isolated driver calls. Like the tracing
     // hooks it belongs to this console and never follows a snapshot.
-    void set_read_guard(void (*guard)(std::uint16_t)) { read_guard_=guard; }
+    void set_read_guard(void (*guard)(std::uint16_t)) {
+        read_guard_=guard;
+        if (read_guard_changed_) read_guard_changed_(*this);
+    }
     explicit Console(std::shared_ptr<const Memory::Rom> rom, Memory::CartridgeRam ram = {});
     Console(const Console& other);
     Console& operator=(const Console& other);
+    Console(Console&& other);
+    Console& operator=(Console&& other);
     // Time passing on the bus without an opcode fetch: one instruction's
     // interval [S,E) with the interrupt lines sampled at E-1.
-    void advance(std::uint64_t cycles);
+    void advance(std::uint64_t cycles) {
+        if (!cycles) return;
+        if (sync_deadline_>cycle_ && cycles<sync_deadline_-cycle_) [[likely]] {
+            const auto end=cycle_+cycles;
+            const bool irq=vdp_.irq();
+            if (!irq && !cpu_.request) [[likely]] {
+                sampled_int_=false;
+                sampled_nmi_=false;
+                cpu_.int_line=0;
+                cycle_=end;
+                return;
+            }
+            sampled_int_=irq;
+            sampled_nmi_=(cpu_.request & Z80::request_nmi)!=0;
+            cpu_.set_int_line(sampled_int_);
+            cycle_=end;
+            return;
+        }
+        if (cycles>std::numeric_limits<std::uint64_t>::max()-cycle_) [[unlikely]]
+            throw std::overflow_error("CPU cycle counter overflow");
+        advance_slow(cycle_+cycles);
+    }
     std::uint64_t cycles() const { return cycle_; }
     std::uint64_t opcode_fetches() const { return opcode_fetches_; }
     void set_pause(bool level) { pending_pause_=level; }
     std::optional<std::uint64_t> next_nmi() const;
-    std::optional<std::uint64_t> next_irq() const { return vdp_.next_irq(); }
+    std::optional<std::uint64_t> next_irq() const { settle(); return vdp_.next_irq(); }
     void schedule_nmi(std::uint64_t cycle);
     void set_pad(unsigned index, Pad pad) { pending_pads_.at(index)=pad; }
     void set_reset(bool pressed) { pending_reset_=pressed; }
@@ -136,14 +164,37 @@ public:
     void set_video_observer(VideoObserver* observer) { video_observer_=observer; }
     Memory& memory() { return memory_; }
     const Memory& memory() const { return memory_; }
-    Vdp& vdp() { return vdp_; }
-    const Vdp& vdp() const { return vdp_; }
-    const Psg& psg() const { return psg_; }
+    // A borrowed chip can be inspected after the console advances again.
+    Vdp& vdp() { expose_chips(); return vdp_; }
+    const Vdp& vdp() const { expose_chips(); return vdp_; }
+    const Psg& psg() const { expose_chips(); return psg_; }
+    // Internal observers that consume chip state at the current boundary.
+    const Vdp& settled_vdp() const { settle(); return vdp_; }
+    const Psg& settled_psg() const { settle(); return psg_; }
     std::vector<PsgWrite> take_psg_writes() { return psg_.take_writes(); }
-    PsgSamples take_samples() { return psg_.take_samples(); }
-    const Vdp::Picture& picture() const { return vdp_.picture(); }
-    Z80& cpu() { return cpu_; }
-    const Z80& cpu() const { return cpu_; }
+    PsgSamples take_samples() {
+        if (psg_.cycle()<cycle_) { psg_.check_sync(cycle_); psg_.sync(cycle_); }
+        auto out=psg_.take_samples();
+        if (sync_deadline_>0) update_sync_deadline();
+        return out;
+    }
+    void discard_psg_samples() {
+        psg_.discard_samples(cycle_);
+        if (sync_deadline_>0) update_sync_deadline();
+    }
+    void discard_psg_output() {
+        psg_.discard_output(cycle_);
+        if (sync_deadline_>0) update_sync_deadline();
+    }
+    const Vdp::Picture& picture() const { settle(); return vdp_.picture(); }
+    const Vdp& vdp_unsettled() const { return vdp_; }
+    const Psg& psg_unsettled() const { return psg_; }
+    bool can_compare_unsettled(const Console& o) const {
+        return cycle_==o.cycle_ && vdp_.cycle()==o.vdp_.cycle() && psg_.cycle()==o.psg_.cycle() &&
+               cycle_<sync_deadline_ && o.cycle_<o.sync_deadline_;
+    }
+    Z80& cpu() { return mutable_cpu_ ? mutable_cpu_(*this) : cpu_; }
+    const Z80& cpu() const { return snapshot_cpu(); }
     // Single bounded probe for timing tests; never retains a history.
     const std::optional<PortAccess>& last_access() const { return last_access_; }
     bool equivalent(const Console& other) const;
@@ -153,17 +204,35 @@ public:
     // Memory without the cartridge RAM's dirty flag (the save store's
     // bookkeeping, cleared by a host flush).
     static bool same_memory(const Memory& a, const Memory& b);
+    static bool same_memory_skip_cart(const Memory& a, const Memory& b, bool same_cart);
     // The controller ports' latched and pending input and the scheduled NMI.
     bool same_inputs(const Console& other) const;
     // Values are ordered as original (*this), replacement (other).
     std::vector<FieldDifference> differences(const Console& other) const;
-    std::uint8_t peek(std::uint16_t address) const;
+    std::uint8_t peek(std::uint16_t address) const noexcept {
+        if (const auto* page=memory_.read_page(address)) [[likely]] return page[address&0x3ffu];
+        return open_bus_;
+    }
     // The arbitration the pinned core performs at an instruction boundary
     // (Z80.c 2505-2623 with the RETN bookkeeping of 1141-1146), given the INT
     // level sampled at the previous instruction's E-1. A late NMI edge (not
     // sampled at E-1) is not visible to this boundary.
     enum class Acceptance : std::uint8_t { none, nmi, irq };
-    Acceptance pending_acceptance() const;
+    Acceptance pending_acceptance() const {
+        const auto& cpu=cpu_;
+        if (cpu.resume && cpu.resume!=Z80::resume_halt) return Acceptance::none;
+        const bool unsampled_nmi=(cpu.request & Z80::request_nmi) && !sampled_nmi_;
+        auto request=cpu.request & ~(unsampled_nmi ? Z80::request_nmi : 0);
+        if (!sampled_int_) request &= ~Z80::request_int;
+        else if (cpu.iff1) request |= Z80::request_int;
+        if (request & Z80::request_reject_nmi) return Acceptance::none;
+        if (request & Z80::request_nmi) return Acceptance::nmi;
+        if (!(request & Z80::request_int)) return Acceptance::none;
+        const auto* d=cpu.data.uint8_array;
+        if (d[0]==0xfb) return Acceptance::none;
+        if (d[0]==0xed && (d[1]&0xc7)==0x45 && !(d[2]&1)) return Acceptance::none;
+        return Acceptance::irq;
+    }
     bool interrupt_accepted_at_boundary() const { return pending_acceptance()!=Acceptance::none; }
     bool sampled_int() const { return sampled_int_; }
     bool sampled_nmi() const { return sampled_nmi_; }
@@ -175,19 +244,55 @@ protected:
     friend struct oracle::CoreBus;
     void record_access(PortAccess access);
     void sync(std::uint64_t target);
+    void sync_chips_to_cycle() const;
+    void settle() const {
+        if (vdp_.cycle()<cycle_ || psg_.cycle()<cycle_) [[unlikely]] sync_chips_to_cycle();
+    }
+    void expose_chips() const { settle(); chips_exposed_=true; sync_deadline_=0; }
+    void update_sync_deadline() const;
+    void bind_vdp() noexcept;
+    void assign_vdp(const Vdp& source);
+    void assign_vdp(Vdp&& source);
+    const Z80& snapshot_cpu() const { return snapshot_cpu_ ? snapshot_cpu_(*this) : cpu_; }
     void latch_input();
+    void advance_slow(std::uint64_t end);
+    void finish_interval_slow(std::uint64_t end);
     // The end of one instruction or response of `cycles` length on the native
     // path: the lines are sampled at E-1, after any I/O in the interval.
-    void finish_interval(std::uint64_t cycles);
+    void finish_interval(std::uint64_t cycles) {
+        if (sync_deadline_>cycle_ && cycles<sync_deadline_-cycle_) [[likely]] {
+            sampled_int_=vdp_.irq();
+            sampled_nmi_=(cpu_.request & Z80::request_nmi)!=0;
+            cycle_+=cycles;
+            return;
+        }
+        if (cycles>std::numeric_limits<std::uint64_t>::max()-cycle_) [[unlikely]]
+            throw std::overflow_error("CPU cycle counter overflow");
+        finish_interval_slow(cycle_+cycles);
+    }
     // The processor's bus accesses (an opcode fetch counts toward
     // opcode_fetches; a read of an unmapped address returns the open bus).
-    std::uint8_t opcode(std::uint16_t address);
-    std::uint8_t read(std::uint16_t address);
-    void write(std::uint16_t address, std::uint8_t value);
+    std::uint8_t opcode(std::uint16_t address) { ++opcode_fetches_; return read(address); }
+    std::uint8_t read(std::uint16_t address) {
+        if (read_guard_) [[unlikely]] read_guard_(address);
+        if (const auto* page=memory_.read_page(address)) [[likely]]
+            open_bus_=page[address&0x3ffu];
+        return open_bus_;
+    }
+    void write(std::uint16_t address, std::uint8_t value) {
+        memory_.write(address,value); open_bus_=value;
+        if (write_trace_) write_trace_->push_back({address,value});
+        if (write_observer_) [[unlikely]] (*write_observer_)(address,value);
+    }
     Memory memory_;
-    Z80 cpu_{};
-    Vdp vdp_;
-    Psg psg_;
+    mutable Z80 cpu_{};
+    const Z80& (*snapshot_cpu_)(const Console&)=nullptr;
+    Z80& (*mutable_cpu_)(Console&)=nullptr;
+    void (*read_guard_changed_)(Console&)=nullptr;
+    mutable Vdp vdp_;
+    mutable Psg psg_;
+    mutable std::uint64_t sync_deadline_ = 0;
+    mutable bool chips_exposed_ = false;
     std::uint64_t cycle_ = initial_state::cpu_cycle;
     std::uint64_t opcode_fetches_ = 0;
     std::optional<std::uint64_t> scheduled_nmi_;

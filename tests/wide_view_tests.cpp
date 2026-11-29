@@ -92,7 +92,15 @@ struct Timer {
 };
 std::uint64_t fnv(const void* data,std::size_t size,std::uint64_t h=1469598103934665603ull) {
     const auto* p=static_cast<const std::uint8_t*>(data);
-    for(std::size_t i=0;i<size;++i) { h^=p[i];h*=1099511628211ull; }
+    std::size_t i=0;
+    for(;i+8<=size;i+=8) {
+        std::uint64_t w;
+        std::memcpy(&w,p+i,8);
+        h^=w;
+        h*=0x9e3779b97f4a7c15ull;
+        h^=h>>33;
+    }
+    for(;i<size;++i) { h^=p[i];h*=1099511628211ull; }
     return h;
 }
 constexpr std::uint64_t frame_cycles=Machine::frame_cycles;
@@ -248,9 +256,10 @@ VdpState random_base(std::uint64_t seed) {
     for(auto& c:s.cram)c=rng.byte()&63;
     return s;
 }
+using SpriteMask = std::array<std::uint8_t,256*192>;
 // The renderer's own x 8-255 of the centre equals the given picture outside
 // the masked pixels; returns the pixels compared.
-std::size_t centre_agrees(const WideView& view,const Vdp::Picture& picture,const std::vector<bool>* mask,const std::string& what) {
+std::size_t centre_agrees(const WideView& view,const Vdp::Picture& picture,const SpriteMask* mask,const std::string& what) {
     WidePicture own{};
     view.render(app::wide_centre_x+8,app::wide_centre_x+256,own);
     std::size_t compared=0;
@@ -683,8 +692,8 @@ void place_image(const Setup& s,const std::string& stem,const replay::Recording&
 }
 // The pixels of a picture covered by sprites of a VDP state (boxes, with the
 // zoom and the early clock), which the background renderer does not draw.
-std::vector<bool> sprite_mask(const VdpState& v) {
-    std::vector<bool> mask(256*192,false);
+SpriteMask sprite_mask(const VdpState& v) {
+    SpriteMask mask{};
     const auto& r=v.registers;
     const unsigned sat=(r[5]&0x7e)<<7,zoom=(r[1]&1) ? 2 : 1,height=((r[1]&2) ? 16 : 8)*zoom;
     for(unsigned i=0;i<64;++i) {
@@ -692,10 +701,12 @@ std::vector<bool> sprite_mask(const VdpState& v) {
         if(y==0xd0)break;
         int x=v.vram[(sat+((r[5]&1) ? 0x80 : 0)+2*i)&0x3fff];
         if(r[0]&8)x-=8;
+        const int x0=std::max(0,x), x1=std::min(256,x+static_cast<int>(8*zoom));
+        if(x0>=x1)continue;
         for(unsigned dy=0;dy<height;++dy) {
             const unsigned line=(y+1+dy)&255;
             if(line>=192)continue;
-            for(int dx=0;dx<static_cast<int>(8*zoom);++dx)if(x+dx>=0 && x+dx<256)mask[line*256+static_cast<unsigned>(x+dx)]=true;
+            std::memset(mask.data()+line*256+x0,1,static_cast<std::size_t>(x1-x0));
         }
     }
     return mask;
@@ -740,11 +751,10 @@ bool background_vram_differs(const std::array<std::uint8_t,0x4000>& a,const std:
 // previous frame's observer.
 bool background_changes_before_192(const Machine& before,const FrameInput& input,
                                    const std::array<std::uint8_t,0x4000>& frame_start) {
-    Machine copy(before);
-    for(unsigned i=0;i<2;++i)copy.set_pad(i,input.pads[i]);
-    copy.set_reset(input.reset);copy.set_pause(input.pause);
+    oracle::NativeMachine copy(before);
+    copy.set_input(input);
     const auto target=(copy.cycles()/frame_cycles)*frame_cycles+192*228+4;
-    while(copy.cycles()<target || copy.cpu().resume==Z80::resume_xy)copy.step();
+    copy.run_until_cycle(target);
     return background_vram_differs(frame_start,copy.vdp().vram(),before.vdp().registers()[2]);
 }
 bool family(std::uint8_t mode) {
@@ -762,23 +772,6 @@ struct ShipCounts {
 // route and both ROMs): 116 frames before the display shows the scene's
 // picture or with the name table being replaced, 606 over a map, 860 in space.
 constexpr std::uint64_t flight_pillarbox=116,flight_map=606,flight_space=860;
-// One pixel of the name table wrapped past the screen edges, for a picture
-// with register 0 = 26h (no scroll locks): wide x shows name-table column
-// (x - 44 - R8) modulo 256. Written here from the VDP rules, apart from the
-// view's renderer.
-std::uint8_t wrapped_pixel(const VdpState& v,unsigned x,unsigned line) {
-    const auto& r=v.registers;
-    const unsigned column=static_cast<unsigned>((static_cast<int>(x)-44-r[8]+512)%256);
-    const unsigned y=(line+r[9])%224;
-    const unsigned at=((r[2]&0x0e)<<10)|(((y>>3)&((r[2]&1) ? 31u : 15u))<<6)|((column>>3)<<1);
-    const unsigned name=v.vram[at]|(v.vram[at+1]<<8);
-    const unsigned row=(name&0x400) ? 7-(y&7) : (y&7);
-    const unsigned pattern=(name&0x1ff)*32+row*4;
-    const unsigned low=pattern&((unsigned(r[3])<<6)|0x3f),high=pattern&(((r[4]&7u)<<11)|0x7ff);
-    const unsigned bit=(name&0x200) ? (column&7) : 7-(column&7);
-    const unsigned colour=((v.vram[low]>>bit)&1)|(((v.vram[low+1]>>bit)&1)<<1)|(((v.vram[high+2]>>bit)&1)<<2)|(((v.vram[high+3]>>bit)&1)<<3);
-    return v.cram[colour+((name&0x800) ? 16 : 0)];
-}
 // Lines of a name-table row only partly on the screen (top and bottom).
 bool partial_row(unsigned y,unsigned r9) { const unsigned top=y-((y+r9)%8); return y<((y+r9)%8) || top+8>192; }
 // One ship frame (mode 4 or 5) with the option on, after its picture: the
@@ -796,8 +789,8 @@ void check_ship_frame(const WideView& view,const WidePicture* wide,const Vdp::Pi
     if(!wide) { ++c.pillarbox;return; }
     const auto& shown=*view.shown();
     const auto mask=sprite_mask(shown.vdp);
-    WidePicture own{};view.render(0,app::wide_width,own);
     if(view.source()==app::WideSource::map) {
+        WidePicture own{};view.render(0,app::wide_width,own);
         ++c.map;
         if(map_copy_out)*map_copy_out=shown;
         const auto before=c.tolerated;
@@ -814,14 +807,49 @@ void check_ship_frame(const WideView& view,const WidePicture* wide,const Vdp::Pi
     ++c.space;
     if(space_copy_out)*space_copy_out=shown;
     centre_agrees(view,picture,&mask,what+" space frame");
-    std::array<bool,64> shown_colours{};
-    for(unsigned i=0;i<picture.size();++i)if(!mask[i] && i%256>=8)shown_colours[picture[i]&63]=true;
-    shown_colours[shown.vdp.cram[16+(shown.vdp.registers[7]&15)]&63]=true;
-    for(unsigned y=0;y<192;++y)for(unsigned x=0;x<344;++x) {
-        if(x>=52 && x<300)continue;
-        check((*wide)[y*344+x]==wrapped_pixel(shown.vdp,x,y),what+": space band pixel is not the wrapped name table");
-        check(shown_colours[(*wide)[y*344+x]&63],what+": space band colour not in the starfield");
-        ++c.space_band_pixels;
+    std::array<std::uint8_t,64> shown_colours{};
+    for(unsigned y=0;y<192;++y) {
+        const auto* mrow=mask.data()+y*256;
+        const auto* prow=picture.data()+y*256;
+        for(unsigned x=8;x<256;++x) if(!mrow[x]) shown_colours[prow[x]&63]=1;
+    }
+    shown_colours[shown.vdp.cram[16+(shown.vdp.registers[7]&15)]&63]=1;
+    const auto& rv=shown.vdp.registers;
+    const unsigned table=(rv[2]&0x0e)<<10, rows=(rv[2]&1) ? 31u : 15u;
+    const unsigned mask01=(unsigned(rv[3])<<6)|0x3fu, mask23=((rv[4]&7u)<<11)|0x7ffu;
+    const auto* vram=shown.vdp.vram.data();
+    const auto* cram=shown.vdp.cram.data();
+    for(unsigned y=0;y<192;++y) {
+        const unsigned vy=(y+rv[9])%224;
+        const unsigned row_base=table|(((vy>>3)&rows)<<6);
+        const auto* wide_row=wide->data()+y*344;
+        auto check_span=[&](unsigned x0, unsigned x1) {
+            unsigned x=x0;
+            while(x<x1) {
+                const unsigned col=static_cast<unsigned>(static_cast<int>(x)-44-rv[8])&255u;
+                const unsigned sub=col&7u;
+                const unsigned span=std::min(8u-sub,x1-x);
+                const unsigned at=row_base|((col>>3)<<1);
+                const unsigned name=vram[at]|(vram[at+1]<<8);
+                const unsigned tile_row=(name&0x400) ? 7u-(vy&7u) : (vy&7u);
+                const unsigned pattern=(name&0x1ffu)*32u+tile_row*4u;
+                const unsigned low=pattern&mask01, high=pattern&mask23;
+                const unsigned b0=vram[low], b1=vram[low+1], b2=vram[high+2], b3=vram[high+3];
+                const unsigned pal=(name&0x800) ? 16u : 0u;
+                const bool flip=(name&0x200)!=0;
+                for(unsigned i=0;i<span;++i) {
+                    const unsigned bit=flip ? (sub+i) : 7u-(sub+i);
+                    const unsigned colour=((b0>>bit)&1u)|(((b1>>bit)&1u)<<1)|(((b2>>bit)&1u)<<2)|(((b3>>bit)&1u)<<3);
+                    const auto px=wide_row[x+i];
+                    if(px!=cram[colour+pal]) [[unlikely]] throw std::runtime_error(what+": space band pixel is not the wrapped name table");
+                    if(!shown_colours[px&63]) [[unlikely]] throw std::runtime_error(what+": space band colour not in the starfield");
+                }
+                c.space_band_pixels+=span;
+                x+=span;
+            }
+        };
+        check_span(0,52);
+        check_span(300,344);
     }
 }
 
@@ -1035,26 +1063,41 @@ void recording_part(const Setup& s,const std::string& stem) {
                 if(!late) for(const auto& f:past) {
                     const auto lag=n-f.frame;
                     if(f.stay!=stay || f.digest!=digest || !(f.area==shown.area) || (lag!=8 && lag!=16 && lag!=32 && lag!=48 && lag!=64 && lag!=96))continue;
+                    struct ValidK { unsigned k, wx, gx; };
+                    ValidK valid_k[96];
+                    unsigned valid_count=0;
+                    for(unsigned k=0;k<96;++k) {
+                        const unsigned x=k<52 ? k : 248+k;
+                        const unsigned wx=(f.camera.x+2048+x-44)%2048;
+                        const unsigned gx=(wx+2048-cam.x)%2048;
+                        if(gx>=8 && gx<256) valid_k[valid_count++]={k,wx,gx};
+                    }
+                    if(valid_count==0) continue;
                     std::uint64_t compared=0;
                     std::array<std::int8_t,512> same_tile;same_tile.fill(-1);
                     const auto& r=shown.vdp.registers;
-                    for(unsigned y=0;y<192;++y)for(unsigned k=0;k<96;++k) {
-                        const unsigned x=k<52 ? k : 248+k;
-                        const unsigned wx=(f.camera.x+2048+x-44)%2048,wy=(f.camera.y+y)%1536;
-                        const unsigned gx=(wx+2048-cam.x)%2048,gy=(wy+1536-cam.y)%1536;
-                        if(gx<8 || gx>=256 || gy>=192 || mask[gy*256+gx])continue;
-                        // A cell the game edited in between (ice broken by the
-                        // digger) is compared only while it holds the same id.
-                        const auto now=view->held(wx/16,wy/16);
-                        if(f.cell_id(view->screens(),wx,wy)!=(now ? *now : cell_id(view->screens(),shown.window.data(),shown.page_x,shown.page_y,view->window_used(),wx,wy))) { ++c.edited_skipped;continue; }
-                        const unsigned at=((r[2]&0x0e)<<10)|((((gy+r[9])%224)/8)<<6)|((((gx-r[8])&255)/8)<<1);
-                        const unsigned tile=(shown.vdp.vram[at]|(shown.vdp.vram[at+1]<<8))&0x1ff;
-                        if(same_tile[tile]<0)same_tile[tile]=std::memcmp(f.patterns.data()+tile*32,shown.vdp.vram.data()+tile*32,32)==0;
-                        if(!same_tile[tile])continue;
-                        ++compared;
-                        if(f.bands[y*96+k]!=on.machine().picture()[gy*256+gx])
-                            throw std::runtime_error(stem+": band pixel of frame "+std::to_string(f.frame)+" at x "+std::to_string(x)+" line "+
-                                std::to_string(y)+" differs from the centre of frame "+std::to_string(n));
+                    const auto& pic=on.machine().picture();
+                    for(unsigned y=0;y<192;++y) {
+                        const unsigned wy=(f.camera.y+y)%1536;
+                        const unsigned gy=(wy+1536-cam.y)%1536;
+                        if(gy>=192)continue;
+                        const unsigned gy_row=((r[2]&0x0e)<<10)|((((gy+r[9])%224)/8)<<6);
+                        for(unsigned idx=0;idx<valid_count;++idx) {
+                            const auto [k,wx,gx]=valid_k[idx];
+                            if(mask[gy*256+gx])continue;
+                            // A cell the game edited in between (ice broken by the
+                            // digger) is compared only while it holds the same id.
+                            const auto now=view->held(wx/16,wy/16);
+                            if(f.cell_id(view->screens(),wx,wy)!=(now ? *now : cell_id(view->screens(),shown.window.data(),shown.page_x,shown.page_y,view->window_used(),wx,wy))) { ++c.edited_skipped;continue; }
+                            const unsigned at=gy_row|((((gx-r[8])&255)/8)<<1);
+                            const unsigned tile=(shown.vdp.vram[at]|(shown.vdp.vram[at+1]<<8))&0x1ff;
+                            if(same_tile[tile]<0)same_tile[tile]=std::memcmp(f.patterns.data()+tile*32,shown.vdp.vram.data()+tile*32,32)==0;
+                            if(!same_tile[tile])continue;
+                            ++compared;
+                            if(f.bands[y*96+k]!=pic[gy*256+gx])
+                                throw std::runtime_error(stem+": band pixel of frame "+std::to_string(f.frame)+" at x "+std::to_string(k<52 ? k : 248+k)+" line "+
+                                    std::to_string(y)+" differs from the centre of frame "+std::to_string(n));
+                        }
                     }
                     if(compared) { ++c.scroll_pairs;c.scroll_pixels+=compared; }
                 }
@@ -1316,7 +1359,7 @@ ShipCounts fly(const Setup& s,const Machine& base,const replay::Recording& rec,s
         const bool switched=run.switch_on && since4==*run.switch_on+1;
         const auto a=on.run(input),b=off.run(input);
         check(!a.save_error && !b.save_error,what+": save error");
-        check(fingerprint(on.machine())==fingerprint(off.machine()) && writes_hash(a.writes)==writes_hash(b.writes),
+        check(on.machine().equivalent(off.machine()) && a.writes==b.writes,
               what+": the machine with the option on differs after frame "+std::to_string(f));
         const auto* wide=on.wide_picture();
         const auto* view=on.wide_view();

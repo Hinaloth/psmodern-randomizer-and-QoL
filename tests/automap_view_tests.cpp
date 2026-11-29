@@ -122,19 +122,16 @@ constexpr std::uint16_t stack=0xDF00, sentinel=0x0180;
 
 // Runs an original routine natively from its entry to its return.
 void run_native(Machine& machine, RoutineEntry entry, std::uint8_t a) {
-    auto& memory=machine.memory();
+    oracle::NativeMachine native(machine);
+    auto& memory=native.memory();
     memory.write(0xFFFE,static_cast<std::uint8_t>(entry.bank));
-    auto& cpu=machine.cpu();
+    auto& cpu=native.cpu();
     cpu.pc.uint16_value=entry.address;
     cpu.sp.uint16_value=stack;
     cpu.af.uint8_values.at_1=a;
     memory.write(stack,static_cast<std::uint8_t>(sentinel)); memory.write(stack+1,static_cast<std::uint8_t>(sentinel>>8));
-    for (unsigned steps=0;;++steps) {
-        machine.step();
-        if (steps%256==0) { (void)machine.take_samples(); (void)machine.take_psg_writes(); }
-        if (cpu.pc.uint16_value==sentinel && cpu.sp.uint16_value==stack+2) return;
-        check(steps<4'000'000,"an original routine did not return");
-    }
+    check(native.run_until_return(sentinel,stack+2,4'000'000),"an original routine did not return");
+    static_cast<Console&>(machine)=static_cast<const Console&>(native);
 }
 constexpr std::uint16_t view_buffer=0xD000, view_buffer_end=0xD600;   // 32 x 24 name-table entries
 bool picture_differs(const Machine& a, const Machine& b) {
@@ -207,10 +204,12 @@ void mutation(const probe::Rom& rom, const game::DungeonTables& t, unsigned firs
             }
             run_native(changed,view_drawing,0);
             for (unsigned c=0;c<256;++c) changed.memory().write(static_cast<std::uint16_t>(dungeon::layout+c),layout[c]);
-            std::string fields;
-            for (const auto& d:base.differences(changed)) fields+=" "+d.field;
-            check(fields.empty(),"floor "+std::to_string(f)+", cell "+std::to_string(cell)+", facing "+std::to_string(facing)+
-                  ": changing unseen cells (pattern "+std::to_string(pattern)+") changed the drawing:"+fields);
+            if (!base.equivalent(changed)) {
+                std::string fields;
+                for (const auto& d:base.differences(changed)) fields+=" "+d.field;
+                check(fields.empty(),"floor "+std::to_string(f)+", cell "+std::to_string(cell)+", facing "+std::to_string(facing)+
+                      ": changing unseen cells (pattern "+std::to_string(pattern)+") changed the drawing:"+fields);
+            }
             ++mutations;
         }
         // Sensitivity: flipping the walkability of a seen cell changes the

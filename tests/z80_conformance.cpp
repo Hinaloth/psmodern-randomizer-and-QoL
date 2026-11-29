@@ -16,8 +16,34 @@ struct Bus {
     std::array<std::uint8_t,65536> mem{};
     bool protect_rom = false;
     bool woodmass = false;
+    bool cpm = false;
+    bool trapped = false;
+    bool bypass_trap = false;
+    zuint16 trap_pc = 0;
+    zuint8 saved_r = 0;
+    zuint8 saved_q = 0;
+    ZInt32 saved_data{};
+    Z80* cpu = nullptr;
     static Bus& of(void* p) { return *static_cast<Bus*>(p); }
-    static zuint8 opcode(void* p, zuint16 a) { return of(p).woodmass && a==0x1601 ? 0xc9 : of(p).mem[a]; }
+    static zuint8 opcode(void* p, zuint16 a) {
+        auto& b = of(p);
+        const bool is_trap = b.cpm ? (a == 0 || a == 5)
+            : (b.woodmass ? (a == 0x80e6 || a == 0x70f2) : (a == 0 || a == 0x10));
+        if (is_trap && !b.bypass_trap && a == b.cpu->pc.uint16_value && !b.cpu->resume) [[unlikely]] {
+            b.trapped = true;
+            b.trap_pc = a;
+            // The core increments R before invoking the M1 callback.
+            b.saved_r = static_cast<zuint8>(((b.cpu->r - 1u)&0x7fu) | (b.cpu->r7&0x80u));
+            b.saved_q = b.cpu->q;
+            b.saved_data = b.cpu->data;
+            return Z80_HALT;
+        }
+        return b.woodmass && a==0x1601 ? 0xc9 : b.mem[a];
+    }
+    static void on_halt(void* p, zuint8 signal) {
+        auto& b = of(p);
+        if (signal == 1 && b.trapped) z80_break(b.cpu);
+    }
     static zuint8 read(void* p, zuint16 a) { return of(p).mem[a]; }
     static void write(void* p, zuint16 a, zuint8 v) { if (!of(p).protect_rom || a >= 0x4000) of(p).mem[a]=v; }
     static zuint8 input(void*, zuint16 port) { return port&1 ? 0xff : 0xbf; }
@@ -51,8 +77,9 @@ int run(const std::filesystem::path& path, const std::string& kind, const std::f
     const bool cpm=kind=="cpm";
     const bool woody=kind=="wood-flags" || kind=="wood-memptr";
     Bus bus; Z80 cpu{}; auto data=load(path);
+    bus.cpm = cpm; bus.cpu = &cpu;
     cpu.context=&bus; cpu.fetch_opcode=Bus::opcode; cpu.fetch=Bus::read; cpu.read=Bus::read; cpu.write=Bus::write;
-    cpu.in=Bus::input; cpu.out=Bus::output; cpu.options=Z80_MODEL_ZILOG_NMOS; z80_power(&cpu,0);
+    cpu.in=Bus::input; cpu.out=Bus::output; cpu.halt=Bus::on_halt; cpu.options=Z80_MODEL_ZILOG_NMOS; z80_power(&cpu,0);
     // The console's post-BIOS register values (hw/initial_state.h), as before.
     cpu.af.uint16_value=0xab42; cpu.bc.uint16_value=0x0002; cpu.de.uint16_value=0xa51b;
     cpu.bc_.uint16_value=0x0200; cpu.de_.uint16_value=0xc700; cpu.hl_.uint16_value=0xc75f;
@@ -77,16 +104,30 @@ int run(const std::filesystem::path& path, const std::string& kind, const std::f
     }
     std::string text; std::uint64_t cycles=0;
     while (cycles < 100000000000ULL) {
-        const auto pc=cpu.pc.uint16_value;
-        if ((woody ? pc==0x80e6 : pc==0) && cpu.resume==0) break;
-        if (cpm && pc==5 && cpu.resume==0) {
+        cycles+=z80_run(&cpu,1000000);
+        if (!bus.trapped) continue;
+        bus.trapped=false;
+        cycles-=4;
+        cpu.halt_line=0;
+        cpu.resume=0;
+        cpu.pc.uint16_value=bus.trap_pc;
+        cpu.r=bus.saved_r;
+        cpu.q=bus.saved_q;
+        cpu.data=bus.saved_data;
+        if (woody ? bus.trap_pc==0x80e6 : bus.trap_pc==0) break;
+        if (cpm && bus.trap_pc==5) {
             auto fn=cpu.bc.uint16_value&255;
             if (fn==2) text.push_back(cpu.de.uint16_value&255);
             if (fn==9) { auto p=cpu.de.uint16_value; for (unsigned i=0;i<65536 && bus.mem[p]!='$';++i,++p) text.push_back(bus.mem[p]); }
-            ret(bus,cpu); continue;
+            ret(bus,cpu);
+            continue;
         }
-        if (!cpm && pc==(woody ? 0x70f2 : 0x10) && cpu.resume==0) text.push_back(cpu.af.uint16_value>>8);
-        cycles+=z80_run(&cpu,1);
+        if (!cpm && bus.trap_pc==(woody ? 0x70f2 : 0x10)) {
+            text.push_back(cpu.af.uint16_value>>8);
+            bus.bypass_trap=true;
+            cycles+=z80_run(&cpu,1);
+            bus.bypass_trap=false;
+        }
     }
     std::cout << text << "\ncycles: " << cycles << '\n';
     if (woody) {

@@ -359,12 +359,21 @@ template<class Logic> void run(RoutineContext& context, const Logic& logic) {
     store(cpu,registers);
     kit::finish(context,exit);
 }
+template<class Logic> auto make_body(Logic&& logic) {
+    using L=std::decay_t<Logic>;
+    if constexpr (std::is_empty_v<L> && std::is_default_constructible_v<L>) {
+        return static_cast<void(*)(RoutineContext&)>([](RoutineContext& context) { L l{}; run(context,l); });
+    } else {
+        return [l=std::forward<Logic>(logic)](RoutineContext& context) { run(context,l); };
+    }
+}
 template<class Logic> void add_segment(RoutineRegistry& registry, RoutineEntry entry, SegmentSpec spec,
                                        std::uint64_t maximum, Logic logic,
                                        std::source_location where=std::source_location::current()) {
+    auto body=make_body(logic);
     registry.add_exact(entry,std::move(spec),
         [logic,maximum](const Machine& machine) { return cost(machine,logic,maximum); },
-        [logic](RoutineContext& context) { run(context,logic); },where);
+        std::move(body),where);
 }
 template<class Logic> void add_segment(RoutineRegistry& registry, RoutineEntry entry, SegmentSpec spec, Logic logic,
                                        std::source_location where=std::source_location::current()) {
@@ -374,15 +383,16 @@ template<class Logic> void add_segment(RoutineRegistry& registry, RoutineEntry e
 template<class Logic> void add_segment(RoutineRegistry& registry, RoutineEntry entry, SegmentSpec spec,
                                        RegisteredRoutine::Bound bound, Logic logic,
                                        std::source_location where=std::source_location::current()) {
-    registry.add_exact(entry,std::move(spec),std::move(bound),[logic](RoutineContext& context) { run(context,logic); },where);
+    registry.add_exact(entry,std::move(spec),std::move(bound),make_body(std::move(logic)),where);
 }
 // With an explicit entry guard (see kit::Guard).
 template<class Logic> void add_segment(RoutineRegistry& registry, RoutineEntry entry, SegmentSpec spec,
                                        kit::Guard guard, Logic logic,
                                        std::source_location where=std::source_location::current()) {
+    auto body=make_body(logic);
     registry.add_exact(entry,std::move(spec),std::move(guard),
         [logic](const Machine& machine) { return cost(machine,logic,uncertain_maximum); },
-        [logic](RoutineContext& context) { run(context,logic); },where);
+        std::move(body),where);
 }
 // Each scroll update writes the horizontal and vertical register pairs.
 template<class Z> void write_scroll_registers(Z& z,std::uint16_t at) {

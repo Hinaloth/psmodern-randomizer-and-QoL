@@ -36,6 +36,7 @@ void compare_call(Machine &machine, RoutineRegistry &registry, Controls controls
     (void)machine.take_samples();
     (void)original.take_psg_writes();
     (void)original.take_samples();
+    original.begin_session();
     auto compare = [&](bool final) {
         const auto expected = original.take_psg_writes(), actual = machine.take_psg_writes();
         probe::check(expected == actual, "effect ordered sound writes/cycles: " + context);
@@ -44,13 +45,16 @@ void compare_call(Machine &machine, RoutineRegistry &registry, Controls controls
         // Prefix and HALT continuations are not instruction boundaries.
         const bool stable = machine.cpu().resume == 0;
         if (final || stable) {
-            std::string fields;
-            for (const auto &difference :
-                 oracle::differences(machine, original, oracle::Scope::whole))
-                fields += " " + difference;
-            probe::check(fields.empty(), "effect state differs at cycle " +
-                                             std::to_string(machine.cycles()) + ": " + context +
-                                             fields);
+            original.sync_from_core();
+            if (!oracle::equal(machine, original, oracle::Scope::whole)) {
+                std::string fields;
+                for (const auto &difference :
+                     oracle::differences(machine, original, oracle::Scope::whole))
+                    fields += " " + difference;
+                probe::check(fields.empty(), "effect state differs at cycle " +
+                                                 std::to_string(machine.cycles()) + ": " + context +
+                                                 fields);
+            }
         }
     };
     for (unsigned steps = 0; machine.cpu().pc.uint16_value != stop; ++steps) {
@@ -61,16 +65,18 @@ void compare_call(Machine &machine, RoutineRegistry &registry, Controls controls
         try {
             machine.step(registry);
         } catch (const std::exception &error) {
+            original.end_session();
             throw std::runtime_error(std::string(error.what()) + " [" + context + "]");
         }
         while (original.cycles() < machine.cycles())
-            original.step();
+            original.step_in_session();
         probe::check(original.cycles() == machine.cycles(),
                      "effect instruction boundary differs: " + context);
         if (steps % 256 == 0)
             compare(false);
     }
     compare(true);
+    original.end_session();
 }
 inline Pad press_both(const Machine &machine) {
     const bool press = ((machine.cycles() / Machine::frame_cycles) / 3) % 2;

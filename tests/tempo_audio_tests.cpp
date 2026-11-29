@@ -344,26 +344,28 @@ void registered_request(std::shared_ptr<const Memory::Rom> rom) {
     Machine source=capture(rom);const auto start=source.cycles();TempoAudio audio(source);audio.speed(4);
     NativeSound native(source);native.call(0x8043);
     const auto text=static_cast<std::uint16_t>((*rom)[0x179b]|((*rom)[0x179c]<<8));
-    // Finish the bounded award segment, then wait without invoking text: the
-    // game's registry with a test stub at the text routine's entry that goes
-    // on at the frame wait (00:0055) instead, running nothing (a host hook
-    // sees only observed entries since milestone 14, so the redirect is a stub).
+    // Finish the bounded award segment, then redirect the observed text
+    // entry to the frame wait without executing the text path.
     RoutineRegistry game_routines;game::register_routines(game_routines,sha1(*rom),{});
+    const RoutineEntry text_entry{0,text};
+    check(game_routines.find(text_entry)!=nullptr,"award text target has no registered entry");
     RoutineRegistry routines;
     for(const auto& [entry,routine]:game_routines.entries()) {
-        if(entry==RoutineEntry{0,text}) continue;
-        if(routine.guard) routines.add_exact(entry,routine.spec,*routine.guard,routine.bound,routine.body);
-        else if(routine.exact) routines.add_exact(entry,routine.spec,routine.bound,routine.body);
-        else routines.add(entry,routine.spec,routine.bound,routine.body);
+        auto spec=routine.spec;
+        if(entry==text_entry)spec.observe_entry=true;
+        if(routine.guard) routines.add_exact(entry,std::move(spec),*routine.guard,routine.bound,routine.body);
+        else if(routine.exact) routines.add_exact(entry,std::move(spec),routine.bound,routine.body);
+        else routines.add(entry,std::move(spec),routine.bound,routine.body);
     }
-    SegmentSpec stub{{0,text},{SegmentExit{RoutineExit::core_final,text}}};stub.single_instruction=true;
-    routines.add({0,text},stub,[](const Machine&){return std::uint64_t{1};},
-                 [text](RoutineContext& c){c.finish({RoutineExit::core_final,text},0x0055);});
     auto& cpu=source.cpu();cpu.pc.uint16_value=0x1774;cpu.hl.uint16_value=0xffff;
     cpu.af.uint8_values.at_0&=0xfe;cpu.ix_iy[0].uint16_value=0xc600;cpu.ix_iy[1].uint16_value=0xc400;
     source.memory().write(0xc208,1); // Keep the interrupt-disabled wait busy.
-    unsigned requests=0;
-    source.run_frame({},routines,{},[&](std::uint16_t address,std::uint8_t value) {
+    unsigned requests=0,redirects=0;
+    source.run_frame({},routines,[&](std::uint16_t pc,Memory::Mapping mapping)->std::optional<std::uint16_t> {
+        if(pc!=text || mapping!=Memory::Mapping{Memory::Kind::rom,text_entry.bank})return {};
+        ++redirects;
+        return 0x0055;
+    },[&](std::uint16_t address,std::uint8_t value) {
         if(address!=0xc004)return;++requests;
         check(value==(*rom)[0x1793],"registered award requested the wrong sound");
         check(source.memory().mapping(source.cpu().pc.uint16_value)==Memory::Mapping{Memory::Kind::rom,0},
@@ -373,6 +375,8 @@ void registered_request(std::shared_ptr<const Memory::Rom> rom) {
     });
     check(requests==1 && routines.find({0,0x1774})->counters.cpp_calls==1,
           "registered experience segment did not expose its sound write");
+    check(redirects==1 && routines.find(text_entry)->counters.cpp_calls==0,
+          "the award fixture did not redirect exactly once before running text");
     sound_state(audio,native);
 }
 }

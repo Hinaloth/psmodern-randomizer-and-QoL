@@ -1,16 +1,43 @@
 # Session handoff
 
-Last updated: 2026-11-28
+Last updated: 2026-11-29
 
-[Milestone 21](milestone-21-plan.md) was accepted after the Windows 4x
-retest. Implementation commit `54b5e77` passed hosted Windows and macOS CI.
-The dedicated local runner reported 459/459 regression tests and 378/378
-closure playthrough cases, zero skips. Both runs used UCRT64 and
-`ctest -j 16 --output-on-failure --no-tests=error`; the playthrough run added
-`-L playthrough`. Completion notifications and the logs in
-`build-rel/m21-reveal-complete.log` and `build-rel/m21-close-playthrough.log`
-confirmed the results. Playthrough registration is back to OFF.
+## Current state
 
-The interactive macOS ZIP picker and release link still need a manual check
-on a Mac. The latest published release is 1.4.0. The next milestone awaits
-the maintainer's decision.
+The maintainer approved the test-suite optimizations and Tier A follow-up
+fixes for `main` after independent review.
+
+Strict lockstep rejects a rendered step that crosses an unreported native
+instruction boundary. Regression tests also cover live CPU and chip references,
+ROM storage replacement, cross-mapping opcode fetches, cache retries, and
+runtime changes to registered routines. The fast-forward test exercises the
+running SDL frontend at all three speeds and verifies audio delivery after a
+device reopen. The FM test checks both the four-frame deferred-work limit and
+the exact samples when playback resumes.
+
+## Verification
+
+The UCRT64 RelWithDebInfo build retains debug information and assertions.
+The CTest runner used `ctest --test-dir build-rel -j 16 --output-on-failure
+--no-tests=error` with `PSMODERN_LOCKSTEP_STRICT=1`. Each run was awaited to
+completion. Logs are under `build-rel/`.
+
+- Complete suite: 457 of 459 passed in 393.60 s. Both tempo-audio tests
+  exposed a fixture that declared an instruction while performing a host
+  redirect. Only the fixture changed afterward. The real entry now redirects
+  through its hook, and both regional tests passed in 3.32 s
+  (`tier-a-final-complete.log`, `tier-a-tempo-tests.log`).
+- After that correction, all 204 fast tests passed in 56.79 s
+  (`tier-a-final-fast.log`). Every test in the complete suite has passed
+  against the final production code. No tests were skipped.
+- With playthrough registration enabled, all 378 playthrough tests passed in
+  337.59 s, with no skips (`tier-a-final-playthrough.log`).
+  `PSMODERN_PLAYTHROUGH_TESTS` was restored to `OFF` (459 registered tests).
+- Independent checks passed on 20 regression cases, five Z80 refresh-register
+  trap cases, 1,200 video observations and 5,000 audio intervals against `0ca4cf3`.
+  The standalone registry-header client compiles under GCC and Clang on Windows.
+
+## Pending
+
+The remaining platform check is to validate the build on macOS and exercise
+the interactive ZIP picker and release link on a Mac.

@@ -4,12 +4,18 @@
 #include "app/frame_driver.h"
 #include "game/routines.h"
 #include "temporary_cleanup.h"
+#include "virtual_clock.h"
 #include <array>
 #include <chrono>
 #include <fstream>
 #include <iostream>
 #include <optional>
 #include <stdexcept>
+#ifdef _WIN32
+#include <process.h>
+#else
+#include <unistd.h>
+#endif
 namespace {
 using namespace psmodern;
 unsigned sampled=0,press_stage=0,focus_event=0,quick_event=0,options_event=0;
@@ -29,9 +35,11 @@ std::chrono::steady_clock::time_point session_deadline;
 unsigned badge_index=0,f5_frame=0;
 bool expired_upload=false,saw_expired_present=false,saw_before_f5=false;
 bool sent_quit=false,release_key=false,record_mode=false,sent_f5=false,saw_f5_reset=false;
-double host_time() {
-    return SDL_GetPerformanceCounter()/static_cast<double>(SDL_GetPerformanceFrequency());
-}
+bool real_session=false, cleared_real_audio=false, reopened_real_audio=false, delivered_after_reopen=false;
+Uint64 host_frequency() { return real_session ? SDL_GetPerformanceFrequency() : test::VirtualClock::frequency; }
+Uint64 host_counter() { return real_session ? SDL_GetPerformanceCounter() : test::virtual_clock.counter(); }
+void host_delay(Uint32 ms) { if(real_session)SDL_Delay(ms);else test::virtual_clock.delay(ms); }
+double host_time() { return host_counter()/static_cast<double>(host_frequency()); }
 void expect_badge(unsigned index) {
     last_press=host_time();
     badge_index=index;
@@ -41,8 +49,28 @@ std::size_t queued_audible[3]{};SDL_AudioDeviceID audio_device=0;bool removed_au
 int checked_queue(SDL_AudioDeviceID device,const void* data,Uint32 size) {
     audio_device=device;
     const auto* samples=static_cast<const std::int16_t*>(data);
-    for(Uint32 i=0;i<size/sizeof(*samples);++i)if(samples[i])++queued_audible[audio_speed==4 ? 2 : audio_speed==2 ? 1 : 0];
-    return SDL_QueueAudio(device,data,size);
+    bool nonzero=false;
+    const auto rc=real_session ? SDL_QueueAudio(device,data,size) : test::virtual_clock.queue_audio(device,data,size);
+    if(rc!=0)return rc;
+    for(Uint32 i=0;i<size/sizeof(*samples);++i)if(samples[i]) {
+        ++queued_audible[audio_speed==4 ? 2 : audio_speed==2 ? 1 : 0];
+        nonzero=true;
+    }
+    if(real_session && reopened_real_audio && nonzero)delivered_after_reopen=true;
+    return rc;
+}
+SDL_AudioDeviceID checked_open(const char* name,int capture,const SDL_AudioSpec* want,SDL_AudioSpec* got,int flags) {
+    if(!real_session)return test::virtual_clock.open_audio(name,capture,want,got,flags);
+    const auto device=SDL_OpenAudioDevice(name,capture,want,got,flags);
+    if(device && removed_audio)reopened_real_audio=true;
+    return device;
+}
+void checked_clear(SDL_AudioDeviceID device) {
+    if(!real_session) { test::virtual_clock.clear_audio(device);return; }
+    const auto before=SDL_GetQueuedAudioSize(device);
+    SDL_ClearQueuedAudio(device);
+    if(SDL_GetQueuedAudioSize(device)!=0)throw std::runtime_error("SDL retained audio after reset");
+    if(sent_f5 && before>0)cleared_real_audio=true;
 }
 std::shared_ptr<const Memory::Rom> shadow_rom;
 std::unique_ptr<Machine> shadow; RoutineRegistry shadow_routines;
@@ -58,7 +86,7 @@ public:
     using app::FrameClock::FrameClock;
     unsigned due(double now) {
         const auto count=app::FrameClock::due(now);
-        if(count && !record_mode && press_stage<intervals.size()) {
+        if(count && !record_mode && (!real_session || !sent_f5) && press_stage<intervals.size()) {
             // Align frame counts, wall time and discarded time at dispatch. A
             // wait after the last batch belongs to neither speed measurement.
             const SpeedMark batch{sampled+count,now,discarded_seconds()};
@@ -71,11 +99,32 @@ public:
 };
 int scripted_poll(SDL_Event* e) {
     if(!sent_quit && std::chrono::steady_clock::now()>=session_deadline) {
+        if(real_session)throw std::runtime_error("Real SDL session deadline: device recovery or power cycle did not complete");
         if(record_mode)throw std::runtime_error("Speed session deadline: missing recording completion");
         if(!saw_expired_present)throw std::runtime_error("Speed session deadline: missing badge-free 2x presentation after expiry");
         if(!saw_before_f5)throw std::runtime_error("Speed session deadline: missing 4X badge before F5");
         if(!saw_f5_reset)throw std::runtime_error("Speed session deadline: missing 1x presentation after F5");
         throw std::runtime_error("Speed session deadline: missing completion after F5");
+    }
+    if(real_session) {
+        if(sampled>=162 && !removed_audio && audio_device) {
+            removed_audio=true;e->type=SDL_AUDIODEVICEREMOVED;e->adevice.which=audio_device;e->adevice.iscapture=0;
+            return 1;
+        }
+        if(sampled>=200 && delivered_after_reopen && !sent_f5) {
+            // Freeze a known payload in the real SDL queue before the F5
+            // handler runs. The application must clear this exact device.
+            SDL_PauseAudioDevice(audio_device,1);
+            const std::int16_t marker=420;
+            if(SDL_QueueAudio(audio_device,&marker,sizeof(marker))!=0)
+                throw std::runtime_error("Could not mark the real SDL queue before power cycle");
+            sent_f5=true;f5_frame=sampled;
+            e->type=SDL_KEYDOWN;e->key.windowID=SDL_GetWindowID(focus_window);e->key.repeat=0;
+            e->key.keysym.scancode=SDL_SCANCODE_F5;e->key.keysym.sym=SDLK_F5;e->key.keysym.mod=KMOD_NONE;
+            return 1;
+        }
+        if(sent_f5 && sampled>=f5_frame+8 && !sent_quit) { sent_quit=true;e->type=SDL_QUIT;return 1; }
+        return 0;
     }
     if(!record_mode && sampled>=300 && !removed_audio && audio_device) {
         removed_audio=true;e->type=SDL_AUDIODEVICEREMOVED;e->adevice.which=audio_device;e->adevice.iscapture=0;return 1;
@@ -95,7 +144,7 @@ int scripted_poll(SDL_Event* e) {
         e->key.keysym.scancode=options_event==2 ? SDL_SCANCODE_ESCAPE : SDL_SCANCODE_TAB;
         e->key.keysym.sym=options_event==2 ? SDLK_ESCAPE : SDLK_TAB;++options_event;return 1;
     }
-    if(!record_mode && ((sampled>=440 && quick_event<2) ||
+    if(!real_session && !record_mode && ((sampled>=440 && quick_event<2) ||
                        (saw_expired_present && quick_event>=2 && quick_event<4))) {
         if(quick_event%2==0)expect_badge(quick_event==0 ? 1 : 2);
         e->type=quick_event++%2==0 ? SDL_KEYDOWN : SDL_KEYUP;e->key.windowID=SDL_GetWindowID(focus_window);
@@ -116,9 +165,10 @@ const Uint8* scripted_keys(int*) {
     static std::array<Uint8,SDL_NUM_SCANCODES> keys{}; keys.fill(0);
     if(record_mode){keys[SDL_SCANCODE_TAB]=sampled>=10 && sampled<20;return keys.data();}
     if(release_key) {release_key=false;return keys.data();}
-    if(sampled>=100 && sampled<106) {keys[SDL_SCANCODE_TAB]=1;return keys.data();}
-    constexpr unsigned thresholds[]{60,180,420};
-    if(press_stage<3 && sampled>=thresholds[press_stage]) {
+    if(!real_session && sampled>=100 && sampled<106) {keys[SDL_SCANCODE_TAB]=1;return keys.data();}
+    constexpr unsigned thresholds[]{60,180,420}, real_thresholds[]{65,130};
+    if(press_stage<(real_session ? 2u : 3u) &&
+       sampled>=(real_session ? real_thresholds : thresholds)[press_stage]) {
         constexpr unsigned indices[]{1,2,0};
         expect_badge(indices[press_stage]);
         keys[SDL_SCANCODE_TAB]=1;
@@ -160,11 +210,11 @@ int checked_upload(const Machine& machine,const app::RomFont& font,unsigned spee
     const bool must_show=!sent_f5 && last_press && age<badge_seconds-scheduling_tolerance;
     if(record_mode && speed!=1)throw std::runtime_error("Recording speed changed");
     if(sent_f5 && !saw_f5_reset) {
-        if(speed!=1 || age>=badge_seconds-scheduling_tolerance)
+        if(speed!=1 || (!real_session && age>=badge_seconds-scheduling_tolerance))
             throw std::runtime_error("Missing timely 1x presentation after F5");
         saw_f5_reset=true;
     }
-    if(!record_mode && ((sampled>=100 && sampled<106) || (sampled>=130 && sampled<136)) && speed!=2)throw std::runtime_error("Held Tab after queued focus events changed speed");
+    if(!real_session && !record_mode && ((sampled>=100 && sampled<106) || (sampled>=130 && sampled<136)) && speed!=2)throw std::runtime_error("Held Tab after queued focus events changed speed");
     std::string differences;
     for(const auto& d:shadow->differences(machine))
         if(d.field!="memory.rom" && d.field!="memory.cartridge_ram_dirty") differences+=" "+d.field;
@@ -251,7 +301,7 @@ void reset_script(bool recording) {
     audio_device=0;removed_audio=false;last_centre.clear();presents=checked_presents=band_uploads=0;
 }
 void check_speed_intervals() {
-    if(press_stage!=3)throw std::runtime_error("Missing fast-forward speed change");
+    if(press_stage!=(real_session ? 2u : 3u))throw std::runtime_error("Missing fast-forward speed change");
     for(unsigned i=0;i<intervals.size();++i) {
         const auto& [start,end]=intervals[i];
         const unsigned speed=1u<<i;
@@ -274,6 +324,9 @@ void check_speed_intervals() {
 // The scripted sessions pass their own argv and never reach the start screen.
 #include "app/start_loop.h"
 #include "app/platform.h"
+#define SDL_GetPerformanceFrequency() host_frequency()
+#define SDL_GetPerformanceCounter() host_counter()
+#define SDL_Delay(ms) host_delay(ms)
 #define utf8_arguments(argc,argv) std::vector<std::string>(argv,argv+argc)
 #define attach_parent_console()
 #define run_launcher(...) std::optional<psmodern::app::SessionRoms>()
@@ -303,20 +356,41 @@ void check_speed_intervals() {
 #undef SDL_UpdateTexture
 #undef apply_canvas
 #undef upload_bands
+#define SDL_GetTicks64() (real_session ? SDL_GetTicks64() : test::virtual_clock.ticks_ms())
+#define SDL_OpenAudioDevice(n,c,w,g,f) checked_open(n,c,w,g,f)
+#define SDL_PauseAudioDevice(d,p) (real_session ? SDL_PauseAudioDevice(d,p) : test::virtual_clock.pause_audio(d,p))
+#define SDL_ClearQueuedAudio(d) checked_clear(d)
+#define SDL_GetQueuedAudioSize(d) (real_session ? SDL_GetQueuedAudioSize(d) : test::virtual_clock.queued_audio(d))
 #define SDL_QueueAudio checked_queue
 #define SDL_RenderPresent checked_render_present
 #include "../src/app/sdl_host.cpp"
+#undef SDL_GetTicks64
+#undef SDL_OpenAudioDevice
+#undef SDL_PauseAudioDevice
+#undef SDL_ClearQueuedAudio
+#undef SDL_GetQueuedAudioSize
 #undef SDL_QueueAudio
 #undef SDL_RenderPresent
+#undef SDL_GetPerformanceFrequency
+#undef SDL_GetPerformanceCounter
+#undef SDL_Delay
 int main(int argc,char** argv){
     // The original runs of this test (no registry) step the oracle's core.
     oracle::Scaffold scaffold(oracle::Scaffold::originals);
     try{
     if(argc!=3)return 1;if(!*argv[1] || !std::filesystem::exists(argv[1]))return 77;
     image_dir=argv[2];std::filesystem::create_directories(image_dir);
-    const auto temp=std::filesystem::temp_directory_path()/("psmodern-speed-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    const auto pid=
+#ifdef _WIN32
+        _getpid();
+#else
+        getpid();
+#endif
+    const auto temp=std::filesystem::temp_directory_path()/("psmodern-speed-"+std::to_string(pid)+"-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     std::filesystem::create_directories(temp);SDL_setenv("APPDATA",temp.string().c_str(),1);
-    SDL_setenv("SDL_VIDEODRIVER","dummy",1);SDL_setenv("SDL_AUDIODRIVER","dummy",1);
+    SDL_setenv("SDL_VIDEODRIVER","dummy",1);SDL_setenv("SDL_AUDIODRIVER","dummy",1);SDL_setenv("SDL_RENDER_DRIVER","software",1);
+    for(const char* driver:{SDL_HINT_JOYSTICK_RAWINPUT,SDL_HINT_JOYSTICK_HIDAPI,SDL_HINT_JOYSTICK_WGI,SDL_HINT_XINPUT_ENABLED,SDL_HINT_DIRECTINPUT_ENABLED})
+        SDL_SetHintWithPriority(driver,"0",SDL_HINT_OVERRIDE);
     std::ifstream f(argv[1],std::ios::binary);auto rom=std::make_shared<Memory::Rom>(std::istreambuf_iterator<char>(f),std::istreambuf_iterator<char>());
     shadow_rom=rom;game::register_routines(shadow_routines,sha1(*rom));
     // The shadow starts from the save the app will load (none before the first session).
@@ -344,5 +418,15 @@ int main(int argc,char** argv){
         if(fast_app_main(4,record_args))throw std::runtime_error("Recording session failed");
         canvas_checked("Recording session");
     }
+    // Exercise the same frontend loop with the real SDL clock and dummy
+    // audio device, including the power-cycle reset of an occupied queue.
+    real_session=true;test_wide=false;reset_script(false);fresh_shadow();
+    char* real_args[]{argv[0],argv[1]};
+    if(fast_app_main(2,real_args))throw std::runtime_error("Real-clock app session failed");
+    check_speed_intervals();
+    if(!saw_f5_reset || !cleared_real_audio)throw std::runtime_error("Power cycle did not clear the occupied real SDL queue");
+    if(!delivered_after_reopen)throw std::runtime_error("Real SDL did not accept audible samples after reopening");
+    for(unsigned i=0;i<3;++i)
+        if(!queued_audible[i])throw std::runtime_error("No audible samples reached real SDL at "+std::to_string(1u<<i)+"x");
     test::remove_temporary_folder(temp);return 0;
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

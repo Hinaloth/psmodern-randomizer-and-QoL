@@ -4,9 +4,15 @@
 #include "app/frame_driver.h"
 #include "replay/recording.h"
 #include "temporary_cleanup.h"
+#include "virtual_clock.h"
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
+#ifdef _WIN32
+#include <process.h>
+#else
+#include <unistd.h>
+#endif
 namespace {
 using namespace psmodern;
 using app::WidescreenMode;
@@ -364,6 +370,9 @@ app::InputSnapshot launcher_controls(SDL_Window*,const app::Controller&,const ap
 }
 #include "app/start_loop.h"
 #include "app/platform.h"
+#define SDL_GetPerformanceFrequency() psmodern::test::virtual_clock.frequency
+#define SDL_GetPerformanceCounter() psmodern::test::virtual_clock.counter()
+#define SDL_Delay(ms) psmodern::test::virtual_clock.delay(ms)
 #define SDL_PollEvent launcher_poll
 #define sample_start_input scripted_start
 #define sample_controls_input launcher_controls
@@ -405,13 +414,38 @@ app::InputSnapshot launcher_controls(SDL_Window*,const app::Controller&,const ap
 #undef toggle_fullscreen
 #undef SDL_UpdateTexture
 #undef upload_bands
+#define SDL_GetTicks64() psmodern::test::virtual_clock.ticks_ms()
+#define SDL_OpenAudioDevice(n,c,w,g,f) psmodern::test::virtual_clock.open_audio(n,c,w,g,f)
+#define SDL_PauseAudioDevice(d,p) psmodern::test::virtual_clock.pause_audio(d,p)
+#define SDL_ClearQueuedAudio(d) psmodern::test::virtual_clock.clear_audio(d)
+#define SDL_GetQueuedAudioSize(d) psmodern::test::virtual_clock.queued_audio(d)
+#define SDL_QueueAudio(d,p,s) psmodern::test::virtual_clock.queue_audio(d,p,s)
+#include "../src/app/sdl_host.cpp"
+#undef SDL_GetTicks64
+#undef SDL_OpenAudioDevice
+#undef SDL_PauseAudioDevice
+#undef SDL_ClearQueuedAudio
+#undef SDL_GetQueuedAudioSize
+#undef SDL_QueueAudio
+#undef SDL_GetPerformanceFrequency
+#undef SDL_GetPerformanceCounter
+#undef SDL_Delay
 int main(int argc,char**argv){
     // The original runs of this test (no registry) step the oracle's core.
     oracle::Scaffold scaffold(oracle::Scaffold::originals);
     try{
     if(argc!=3)return 1;if(!*argv[1]||!std::filesystem::is_regular_file(argv[1]))return 77;
-    recording_path=argv[2];const auto root=std::filesystem::temp_directory_path()/("psmodern-options-session-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
-    std::filesystem::create_directories(root);SDL_setenv("APPDATA",root.string().c_str(),1);SDL_setenv("SDL_VIDEODRIVER","dummy",1);SDL_setenv("SDL_AUDIODRIVER","dummy",1);
+    recording_path=argv[2];
+    const auto pid=
+#ifdef _WIN32
+        _getpid();
+#else
+        getpid();
+#endif
+    const auto root=std::filesystem::temp_directory_path()/("psmodern-options-session-"+std::to_string(pid)+"-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::filesystem::create_directories(root);SDL_setenv("APPDATA",root.string().c_str(),1);SDL_setenv("SDL_VIDEODRIVER","dummy",1);SDL_setenv("SDL_AUDIODRIVER","dummy",1);SDL_setenv("SDL_RENDER_DRIVER","software",1);
+    for(const char* driver:{SDL_HINT_JOYSTICK_RAWINPUT,SDL_HINT_JOYSTICK_HIDAPI,SDL_HINT_JOYSTICK_WGI,SDL_HINT_XINPUT_ENABLED,SDL_HINT_DIRECTINPUT_ENABLED})
+        SDL_SetHintWithPriority(driver,"0",SDL_HINT_OVERRIDE);
     const auto version=identify_rom(argv[1]);
     image_dir=std::filesystem::current_path()/(version==RomVersion::us_rev_a ? "options-us" : "options-br");std::filesystem::create_directories(image_dir);
     controls_folder=root/"PSModern";

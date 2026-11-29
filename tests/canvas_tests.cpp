@@ -225,7 +225,7 @@ void fill_presentation(Display& display) {
 }
 
 int main() {try {
-    SDL_setenv("SDL_VIDEODRIVER","dummy",1);
+    SDL_setenv("SDL_VIDEODRIVER","dummy",1);SDL_setenv("SDL_RENDER_DRIVER","software",1);
     check(SDL_Init(SDL_INIT_VIDEO)==0,"Starting SDL");
     Vdp::Picture picture{};WidePicture wide{};
     for(int i=0;i<256*192;++i)picture[i]=static_cast<std::uint8_t>((i*5+i/256)&0x3f);

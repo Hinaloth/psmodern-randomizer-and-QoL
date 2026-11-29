@@ -12,26 +12,65 @@ Console::RomReplacement Console::prepare_rom_replacement(std::shared_ptr<const M
 Console::Console(std::shared_ptr<const Memory::Rom> rom, Memory::CartridgeRam ram)
     : memory_(std::move(rom), ram) {
     initial_state::cpu(cpu_);
+    bind_vdp();
     sampled_int_=vdp_.irq();
     cpu_.set_int_line(sampled_int_);
 }
 // Instrumentation (traces, observers) is never copied.
 Console::Console(const Console& o)
-    : memory_(o.memory_), cpu_(o.cpu_), vdp_(o.vdp_), psg_(o.psg_), cycle_(o.cycle_), opcode_fetches_(o.opcode_fetches_),
+    : memory_(o.memory_), cpu_(o.snapshot_cpu()), vdp_(o.vdp_), psg_(o.psg_), sync_deadline_(o.sync_deadline_), cycle_(o.cycle_), opcode_fetches_(o.opcode_fetches_),
       scheduled_nmi_(o.scheduled_nmi_), pads_(o.pads_), pending_pads_(o.pending_pads_), io_control_(o.io_control_),
       open_bus_(o.open_bus_), reset_(o.reset_), pause_(o.pause_), pending_reset_(o.pending_reset_), pending_pause_(o.pending_pause_),
       input_latched_(o.input_latched_), sampled_int_(o.sampled_int_), sampled_nmi_(o.sampled_nmi_),
-      pause_nmi_level_(o.pause_nmi_level_), last_access_(o.last_access_) {}
+      pause_nmi_level_(o.pause_nmi_level_), last_access_(o.last_access_) {
+    bind_vdp();
+}
 Console& Console::operator=(const Console& o) {
     if (this != &o) {
-        memory_=o.memory_; cpu_=o.cpu_; vdp_=o.vdp_; psg_=o.psg_; cycle_=o.cycle_; opcode_fetches_=o.opcode_fetches_;
+        (void)cpu();
+        memory_=o.memory_; cpu_=o.snapshot_cpu(); assign_vdp(o.vdp_); psg_=o.psg_; sync_deadline_=chips_exposed_ ? 0 : o.sync_deadline_; cycle_=o.cycle_; opcode_fetches_=o.opcode_fetches_;
         scheduled_nmi_=o.scheduled_nmi_; pads_=o.pads_; pending_pads_=o.pending_pads_; io_control_=o.io_control_;
         open_bus_=o.open_bus_; reset_=o.reset_; pause_=o.pause_; pending_reset_=o.pending_reset_; pending_pause_=o.pending_pause_;
         input_latched_=o.input_latched_; sampled_int_=o.sampled_int_; sampled_nmi_=o.sampled_nmi_;
         pause_nmi_level_=o.pause_nmi_level_;
         last_access_=o.last_access_;
+        if (chips_exposed_) settle();
     }
     return *this;
+}
+Console::Console(Console&& o)
+    : memory_(std::move(o.memory_)), cpu_(o.snapshot_cpu()), vdp_(std::move(o.vdp_)), psg_(std::move(o.psg_)),
+      sync_deadline_(o.sync_deadline_), cycle_(o.cycle_), opcode_fetches_(o.opcode_fetches_),
+      scheduled_nmi_(o.scheduled_nmi_), pads_(o.pads_), pending_pads_(o.pending_pads_), io_control_(o.io_control_),
+      open_bus_(o.open_bus_), reset_(o.reset_), pause_(o.pause_), pending_reset_(o.pending_reset_), pending_pause_(o.pending_pause_),
+      input_latched_(o.input_latched_), sampled_int_(o.sampled_int_), sampled_nmi_(o.sampled_nmi_),
+      pause_nmi_level_(o.pause_nmi_level_), last_access_(o.last_access_) {
+    bind_vdp();
+}
+Console& Console::operator=(Console&& o) {
+    if (this != &o) {
+        (void)cpu();
+        memory_=std::move(o.memory_); cpu_=o.snapshot_cpu(); assign_vdp(std::move(o.vdp_)); psg_=std::move(o.psg_);
+        sync_deadline_=chips_exposed_ ? 0 : o.sync_deadline_; cycle_=o.cycle_; opcode_fetches_=o.opcode_fetches_;
+        scheduled_nmi_=o.scheduled_nmi_; pads_=o.pads_; pending_pads_=o.pending_pads_; io_control_=o.io_control_;
+        open_bus_=o.open_bus_; reset_=o.reset_; pause_=o.pause_; pending_reset_=o.pending_reset_; pending_pause_=o.pending_pause_;
+        input_latched_=o.input_latched_; sampled_int_=o.sampled_int_; sampled_nmi_=o.sampled_nmi_;
+        pause_nmi_level_=o.pause_nmi_level_;
+        last_access_=o.last_access_;
+        if (chips_exposed_) settle();
+    }
+    return *this;
+}
+void Console::bind_vdp() noexcept { vdp_.bind_console(&sync_deadline_,&cycle_); }
+void Console::assign_vdp(const Vdp& source) {
+    vdp_.bind_console(nullptr,nullptr);
+    vdp_=source;
+    bind_vdp();
+}
+void Console::assign_vdp(Vdp&& source) {
+    vdp_.bind_console(nullptr,nullptr);
+    vdp_=std::move(source);
+    bind_vdp();
 }
 Console::PortTrace::PortTrace(Console& console)
     : console_(console), previous_(console.port_trace_) {
@@ -57,6 +96,11 @@ bool Console::equivalent(const Console& o) const {
                         m.io_control_,m.open_bus_,m.reset_,m.pause_,m.pending_reset_,m.pending_pause_,
                         m.input_latched_,m.sampled_int_,m.sampled_nmi_,m.pause_nmi_level_);
     };
+    if (can_compare_unsettled(o)) {
+        if (state(*this)==state(o) && same_registers(cpu_,o.cpu_) && memory_==o.memory_ &&
+            vdp_==o.vdp_ && psg_==o.psg_) return true;
+    }
+    settle(); o.settle();
     return state(*this)==state(o) && same_registers(cpu_,o.cpu_) && memory_==o.memory_ &&
            vdp_==o.vdp_ && psg_==o.psg_;
 }
@@ -70,17 +114,40 @@ bool Console::same_memory(const Memory& a, const Memory& b) {
     return std::tie(a.rom_,a.ram_,a.cartridge_ram_,a.banks_,a.mapper_control_,a.memory_control_)==
            std::tie(b.rom_,b.ram_,b.cartridge_ram_,b.banks_,b.mapper_control_,b.memory_control_);
 }
+bool Console::same_memory_skip_cart(const Memory& a, const Memory& b, bool same_cart) {
+    return a.rom_==b.rom_ && a.banks_==b.banks_ && a.mapper_control_==b.mapper_control_ &&
+           a.memory_control_==b.memory_control_ && a.ram_==b.ram_ &&
+           (same_cart || a.cartridge_ram_==b.cartridge_ram_);
+}
 bool Console::same_inputs(const Console& o) const {
     return std::tie(scheduled_nmi_,pads_,pending_pads_,reset_,pause_,pending_reset_,pending_pause_,input_latched_)==
            std::tie(o.scheduled_nmi_,o.pads_,o.pending_pads_,o.reset_,o.pause_,o.pending_reset_,o.pending_pause_,o.input_latched_);
-}
-std::uint8_t Console::peek(std::uint16_t address) const {
-    return memory_.mapping(address).kind==Memory::Kind::unmapped ? open_bus_ : memory_.read(address);
 }
 
 void Console::latch_input() {
     pads_=pending_pads_; reset_=pending_reset_;
     pause_=pending_pause_; input_latched_=true;
+}
+void Console::update_sync_deadline() const {
+    if (!input_latched_ || chips_exposed_) { sync_deadline_=0; return; }
+    const auto now=vdp_.cycle();
+    auto deadline=(now/frame_cycles+1)*frame_cycles;
+    auto pause_sample=(now/frame_cycles)*frame_cycles+pause_sample_offset;
+    if (pause_sample<=now) pause_sample+=frame_cycles;
+    if (pause_sample<deadline) deadline=pause_sample;
+    if (scheduled_nmi_ && *scheduled_nmi_<deadline) deadline=*scheduled_nmi_;
+    if (!vdp_.irq()) {
+        if (const auto irq=vdp_.next_irq_conservative(); irq && *irq<deadline) deadline=*irq;
+    }
+    const auto rem=Psg::max_samples-psg_.samples_.values.size();
+    const auto psg_limit=(psg_.cycle()/Psg::sample_cycles+rem+1)*Psg::sample_cycles;
+    if (psg_limit<deadline) deadline=psg_limit;
+    sync_deadline_=deadline;
+}
+void Console::sync_chips_to_cycle() const {
+    vdp_.sync(cycle_);
+    psg_.sync(cycle_);
+    update_sync_deadline();
 }
 void Console::sync(std::uint64_t target) {
     if (target<vdp_.cycle()) throw std::invalid_argument("Machine cannot run backwards");
@@ -103,25 +170,26 @@ void Console::sync(std::uint64_t target) {
     vdp_.sync(target);
     psg_.sync(target);
     if (scheduled_nmi_ && *scheduled_nmi_<=target) { cpu_.raise_nmi(); scheduled_nmi_.reset(); }
+    update_sync_deadline();
 }
-void Console::advance(std::uint64_t cycles) {
-    if (!cycles) return;
-    psg_.check_sync(cycle_+cycles); // Preflight the whole interval before either sync.
+void Console::advance_slow(std::uint64_t end) {
+    psg_.check_sync(end); // Preflight the whole interval before either sync.
     // Replacement intervals [S,E) sample at E-1, just like a native step.
-    sync(cycle_+cycles-1); sampled_int_=vdp_.irq();
+    sync(end-1); sampled_int_=vdp_.irq();
     sampled_nmi_=(cpu_.request & Z80::request_nmi)!=0;
     cpu_.set_int_line(sampled_int_);
-    cycle_+=cycles; sync(cycle_);
+    cycle_=end; sync(cycle_);
 }
-void Console::finish_interval(std::uint64_t cycles) {
+void Console::finish_interval_slow(std::uint64_t end) {
     // [S,E) samples the line at E-1, after any earlier I/O in that instruction.
-    sync(cycle_+cycles-1); sampled_int_=vdp_.irq();
+    sync(end-1); sampled_int_=vdp_.irq();
     sampled_nmi_=(cpu_.request & Z80::request_nmi)!=0;
-    cycle_+=cycles; sync(cycle_);
+    cycle_=end; sync(cycle_);
 }
 void Console::schedule_nmi(std::uint64_t cycle) {
     if (cycle<cycle_) throw std::invalid_argument("NMI is in the past");
     scheduled_nmi_=cycle;
+    if (cycle<=sync_deadline_) sync_deadline_=0;
 }
 std::optional<std::uint64_t> Console::next_nmi() const {
     if (cpu_.request & Z80::request_nmi) return cycle_;
@@ -138,38 +206,6 @@ std::optional<std::uint64_t> Console::next_nmi() const {
     if (pending_pause_ && !level && (!next || sample<*next)) next=sample;
     return next;
 }
-Console::Acceptance Console::pending_acceptance() const {
-    const auto& cpu=cpu_;
-    if (cpu.resume && cpu.resume!=Z80::resume_halt) return Acceptance::none;
-    const bool unsampled_nmi=(cpu.request & Z80::request_nmi) && !sampled_nmi_;
-    auto request=cpu.request & ~(unsampled_nmi ? Z80::request_nmi : 0);
-    // The INT sample (Z80::set_int_line, the pinned core's z80_int at
-    // Z80.c:2380-2383) clears a deasserted line, and only creates a request
-    // for an asserted line when IFF1 is set.
-    if (!sampled_int_) request &= ~Z80::request_int;
-    else if (cpu.iff1) request |= Z80::request_int;
-    // Mirrors the pinned Z80.c RETN bookkeeping (lines 1141-1146) and
-    // request/RETN acceptance checks (2505-2507,2560-2618). Resumed index
-    // work precedes that loop; halted work can reenter it (2443-2492).
-    const bool reject_nmi=(request & Z80::request_reject_nmi)!=0;
-    if (reject_nmi) return Acceptance::none;
-    if (request & Z80::request_nmi) return Acceptance::nmi;
-    const bool reti_delay=cpu.data.uint8_array[0]==0xed &&
-        (cpu.data.uint8_array[1]&0xc7)==0x45 && !(cpu.data.uint8_array[2]&1);
-    const bool irq=(request & Z80::request_int) && cpu.data.uint8_array[0]!=0xfb && !reti_delay;
-    return irq ? Acceptance::irq : Acceptance::none;
-}
-std::uint8_t Console::opcode(std::uint16_t addr) { ++opcode_fetches_; return read(addr); }
-std::uint8_t Console::read(std::uint16_t addr) {
-    if(read_guard_)read_guard_(addr);
-    if (memory_.mapping(addr).kind!=Memory::Kind::unmapped) open_bus_=memory_.read(addr);
-    return open_bus_;
-}
-void Console::write(std::uint16_t addr,std::uint8_t value) {
-    memory_.write(addr,value);open_bus_=value;
-    if(write_trace_)write_trace_->push_back({addr,value});
-    if(write_observer_)(*write_observer_)(addr,value);
-}
 std::uint8_t Console::read_port(std::uint16_t raw,std::uint64_t cycle) {
     sync(cycle);
     const auto port=static_cast<std::uint8_t>(raw);
@@ -178,6 +214,7 @@ std::uint8_t Console::read_port(std::uint16_t raw,std::uint64_t cycle) {
     else if (port<0x80) value=(port&1) ? vdp_.h_counter() : vdp_.v_counter();
     else if (port<0xc0) {
         value=(port&1) ? vdp_.read_status(open_bus_) : vdp_.read_data();
+        if (port&1) sync_deadline_=0;
         if (video_observer_) video_observer_->video_access(*this,{cycle,port,value,false},nullptr,0);
     }
     else if (!memory_.io_enabled()) value=open_bus_;
@@ -211,8 +248,8 @@ void Console::write_port(std::uint16_t raw,std::uint8_t value,std::uint64_t cycl
     } else if (port<0x80) {
         psg_.write(value,cycle);
     } else if (port<0xc0) {
-        if (port&1) vdp_.write_control(value); else vdp_.write_data(value);
         if (video_observer_) video_observer_->video_access(*this,{cycle,port,value,true},writer,entry_sp);
+        if (port&1) { vdp_.write_control(value); sync_deadline_=0; } else vdp_.write_data(value);
     }
     record_access({cycle,port,value,true});
 }

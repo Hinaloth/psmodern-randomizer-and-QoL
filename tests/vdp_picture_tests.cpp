@@ -12,7 +12,7 @@ struct VdpFixture {
         if (v.cycle()) throw std::runtime_error("Fixture initialization after clock start");
         for (auto value:values) {
             if (code==3) v.cram_[address&31]=value&63;
-            else v.vram_[address&0x3fff]=value;
+            else v.vram_.write()[address&0x3fff]=static_cast<std::uint8_t>(value);
             ++address;
         }
     }

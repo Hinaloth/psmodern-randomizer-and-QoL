@@ -39,18 +39,48 @@ void Fm::sync(std::uint64_t target) {
 
     auto slots_due = target/slot_cycles-cycle_/slot_cycles;
     auto slots_in_sample = static_cast<unsigned>((cycle_%sample_cycles)/slot_cycles);
-    while (slots_due--) {
-        std::int32_t outputs[2];
-        OPLL_Clock(&chip_->state,outputs);
-        mixed_ += outputs[0]+outputs[1];
-        if (++slots_in_sample==slots_per_sample) {
-            const auto sample = (mixed_-idle_sum)*gain;
-            samples_.values.push_back(static_cast<std::int16_t>(std::clamp<std::int32_t>(
-                sample,std::numeric_limits<std::int16_t>::min(),std::numeric_limits<std::int16_t>::max())));
-            mixed_ = 0;
+    const auto old_size = samples_.values.size();
+    samples_.values.resize(old_size + static_cast<std::size_t>(samples_due));
+    std::int16_t* out = samples_.values.data() + old_size;
+    auto* state = &chip_->state;
+    auto mixed = mixed_;
+    if (slots_in_sample && slots_due) {
+        const auto head = std::min<std::uint64_t>(slots_due, slots_per_sample - slots_in_sample);
+        slots_due -= head;
+        for (std::uint64_t i = 0; i < head; ++i) {
+            std::int32_t outputs[2];
+            OPLL_Clock(state, outputs);
+            mixed += outputs[0] + outputs[1];
+        }
+        slots_in_sample += static_cast<unsigned>(head);
+        if (slots_in_sample == slots_per_sample) {
+            const auto sample = (mixed - idle_sum) * gain;
+            *out++ = static_cast<std::int16_t>(std::clamp<std::int32_t>(
+                sample, std::numeric_limits<std::int16_t>::min(), std::numeric_limits<std::int16_t>::max()));
+            mixed = 0;
             slots_in_sample = 0;
         }
     }
+    std::uint64_t full = slots_due / slots_per_sample;
+    slots_due -= full * slots_per_sample;
+    while (full--) {
+        std::int32_t sum = mixed;
+        mixed = 0;
+        for (unsigned i = 0; i < slots_per_sample; ++i) {
+            std::int32_t outputs[2];
+            OPLL_Clock(state, outputs);
+            sum += outputs[0] + outputs[1];
+        }
+        const auto sample = (sum - idle_sum) * gain;
+        *out++ = static_cast<std::int16_t>(std::clamp<std::int32_t>(
+            sample, std::numeric_limits<std::int16_t>::min(), std::numeric_limits<std::int16_t>::max()));
+    }
+    while (slots_due--) {
+        std::int32_t outputs[2];
+        OPLL_Clock(state, outputs);
+        mixed += outputs[0] + outputs[1];
+    }
+    mixed_ = mixed;
     cycle_ = target;
 }
 

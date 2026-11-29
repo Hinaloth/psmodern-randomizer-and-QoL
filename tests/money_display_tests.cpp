@@ -77,7 +77,7 @@ void original_frame(oracle::NativeMachine& m,const FrameInput& input,const std::
     m.set_input(input);
     const auto target=(m.cycles()/Machine::frame_cycles+1)*Machine::frame_cycles;
     while(m.cycles()<target || m.cpu().resume) {
-        if(!m.cpu().resume) { m.settle(); const auto pc=m.cpu().pc.uint16_value; at(pc,m.memory().mapping(pc)); }
+        if(!m.cpu().resume) { m.settle_events(); const auto pc=m.cpu().pc.uint16_value; at(pc,m.memory().mapping(pc)); }
         m.step();
     }
 }

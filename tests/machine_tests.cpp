@@ -495,6 +495,87 @@ void frame_hooks() {
         check(calls>0,"frame hook actually called");
     }
 }
+void borrowed_chips() {
+    Console c(program({0}));
+    auto& vdp=c.vdp();
+    const Console& view=c;
+    const auto& video=view.vdp();
+    const auto& audio=view.psg();
+    vdp.read_status(0);
+    c.advance(4);
+    c.advance(43987-c.cycles());
+    check(video.cycle()==c.cycles() && audio.cycle()==c.cycles(),"retained chip references are current");
+    check((vdp.read_status(0)&0x80)!=0,"retained status read sees the newly raised frame flag");
+
+    Console lazy(program({0}));
+    lazy.advance(4);
+    lazy.advance(64);
+    c=lazy;
+    check(video.cycle()==c.cycles() && audio.cycle()==c.cycles(),"assignment updates retained chip references");
+    Vdp replacement;
+    replacement.read_status(0);
+    replacement.write_control(0x20); replacement.write_control(0x81);
+    vdp=replacement;
+    check(video.cycle()==c.cycles(),"assigning a retained VDP catches it up to console time");
+    c.advance(43987-c.cycles());
+    check(c.sampled_int(),"an assigned VDP supplies the next interrupt");
+}
+void native_sessions() {
+    Native n(program({0,0,0}));
+    n.begin_session(); n.step_in_session();
+    const Console& base=n;
+    Console snapshot(base);
+    Native restarted(base);
+    check(base.cpu().pc.uint16_value==1 && snapshot.cpu().pc.uint16_value==1 &&
+          restarted.cpu().pc.uint16_value==1,"base view and snapshots see the active register file");
+    n.schedule_nmi(n.cycles()); n.settle();
+    check(n.step_in_session()==4 && n.session_pc()==2,"NMI at an already sampled boundary waits one instruction");
+    check(n.step_in_session()==11 && n.session_pc()==0x66,"settle preserves the active session's NMI");
+    n.cpu().pc.uint16_value=1;
+    n.step_in_session();
+    check(n.session_pc()==2,"session stepping reloads registers after mutation");
+    bool guarded=false;
+    n.set_read_guard([](std::uint16_t) { throw std::runtime_error("active guard"); });
+    try { n.step_in_session(); } catch (const std::runtime_error& e) { guarded=std::string_view(e.what())=="active guard"; }
+    check(guarded,"changing the read guard inside a session takes effect");
+
+    Native watched(program({0,0x32,0x04,0xc0,0x3c,0x76}));
+    Native plain(watched), stepped(watched);
+    unsigned writes=0;
+    Console::WriteObserver observe=[&](auto address, auto value) {
+        check(address==0xc004 && value==0xab,"watched write data");
+        const Console& view=watched;
+        check(view.cpu().pc.uint16_value==1 && watched.cpu().pc.uint16_value==1 &&
+              watched.cycles()==4,"watched callback sees the executing instruction");
+        ++writes;
+    };
+    unsigned stepped_writes=0;
+    Console::WriteObserver observe_step=[&](auto, auto) {
+        check(stepped.cpu().pc.uint16_value==1 && stepped.cycles()==4,
+              "stepped callback sees the executing instruction");
+        ++stepped_writes;
+    };
+    stepped.set_write_observer(&observe_step);
+    stepped.begin_session();
+    for (unsigned i=0;i<3;++i) stepped.step_in_session();
+    stepped.end_session();
+    check(stepped_writes==1 && stepped.cpu().pc.uint16_value==5 &&
+          stepped.cpu().af.uint8_values.at_1==0xac,"observer keeps ordinary session stepping active");
+    watched.set_write_observer(&observe);
+    watched.run_frame_watched({},nullptr,nullptr,nullptr);
+    plain.run_frame({});
+    check(writes==1 && watched.equivalent(plain),"watching a write preserves execution");
+
+    auto prefixed=std::make_shared<Memory::Rom>(512*1024,0);
+    for (unsigned i=0;i<100;++i) { (*prefixed)[2*i]=0xed; (*prefixed)[2*i+1]=0x44; }
+    (*prefixed)[200]=0x31; (*prefixed)[201]=0x40; (*prefixed)[202]=0xc1; // LD SP,C140
+    Native runner(prefixed);
+    check(runner.run_until_return(203,0xc140,101) && runner.session_pc()==203,
+          "return search counts prefixed instructions once and stops at LD SP fallthrough");
+    Native bounded(prefixed);
+    check(!bounded.run_until_return(203,0xc140,100) && bounded.session_pc()==200,
+          "return search respects an exact instruction step budget");
+}
 void write_observers() {
     // Repeated equal stores, including the RAM mirror, must all be visible.
     auto rom=program({0x3e,0,0x32,4,0xc0,0x32,4,0xe0,0xc3,2,0});
@@ -524,5 +605,5 @@ void write_observers() {
 int main() {
     // The authored programs' code that no test renders runs on the oracle's core.
     oracle::Scaffold scaffold;
-    try { startup_state(); timing(); ports(); vdp_control(); vdp_timing(); irq_boundaries(); input_frames(); cpu(); interrupts(); copy_run(); hook_mappings(); frame_hooks(); write_observers(); advance_sampling(); advance_zero(); std::cout << "Machine tests passed.\n"; return 0; }
+    try { startup_state(); timing(); ports(); vdp_control(); vdp_timing(); irq_boundaries(); input_frames(); cpu(); interrupts(); copy_run(); hook_mappings(); frame_hooks(); write_observers(); borrowed_chips(); native_sessions(); advance_sampling(); advance_zero(); std::cout << "Machine tests passed.\n"; return 0; }
 catch(const std::exception& e) { std::cerr << e.what() << '\n'; return 1; } }

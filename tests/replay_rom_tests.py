@@ -96,8 +96,12 @@ def main():
             # segments are reached wherever the original reached them.
             passes['experience-only']=('--experience-rate','400')
         # The runs are independent, so they go side by side.
+        census_only_passes={'half-and-four','off-and-double','experience-only'}
         with ThreadPoolExecutor(len(passes)) as pool:
-            futures={name:pool.submit(replay,runner,rom,recording,folder/name,cart,flags) for name,flags in passes.items()}
+            futures={name:pool.submit(replay,runner,rom,recording,folder/name,cart,
+                                      flags+('--census-only',) if name in census_only_passes else flags,
+                                      'none' if name in census_only_passes else '1')
+                     for name,flags in passes.items()}
             outs={name:future.result() for name,future in futures.items()}
         # Both flags at 100 play the original: identical manifests, sound log, census and dump.
         plain=files(outs['plain'])

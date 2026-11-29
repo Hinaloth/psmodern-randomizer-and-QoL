@@ -25,11 +25,12 @@ template<class Logic> void add(RoutineRegistry& registry, RoutineEntry entry, Se
 }
 // A segment that is its single final instruction, with its fixed cost.
 template<class Logic> void single(RoutineRegistry& registry, RoutineEntry entry, RoutineEntry unit, SegmentExit exit,
-                                  std::uint64_t cycles, Logic logic, unsigned scratch=0, bool observed=false) {
+                                  std::uint64_t cycles, Logic logic, unsigned scratch=0, bool observed=false,
+                                  std::source_location where=std::source_location::current()) {
     auto spec=k::segment(unit,{exit},{.scratch_stack=scratch});
     spec.single_instruction=true;
     spec.observe_entry=observed;
-    k::add_segment(registry,entry,std::move(spec),[cycles](const Machine&) { return cycles; },std::move(logic));
+    registry.add_exact(entry,std::move(spec),cycles,[logic](RoutineContext& context) { k::run(context,logic); },where);
 }
 // in a,(n): the port's high byte is A; the byte is read at the original
 // T-state of the read (T10 of eleven).
@@ -362,13 +363,66 @@ void register_common(RoutineRegistry& registry) {
     // the other interrupt-dispatch returns in frame_updates.cpp). Each step is
     // its own single-instruction segment (no instruction boundary inside), and
     // the host sees every arrival at the polling step 00:0055.
-    auto wait_step=[&](std::uint16_t at, SegmentExit exit, std::uint64_t cycles, bool observed, auto logic) {
-        single(registry,{0,at},{0,0x0055},exit,cycles,logic,0,observed);
+    auto wait_step=[&](std::uint16_t at, SegmentExit exit, std::uint64_t cycles, bool observed, auto body) {
+        auto spec=k::segment({0,0x0055},{exit});
+        spec.single_instruction=true;
+        spec.observe_entry=observed;
+        registry.add_exact({0,at},std::move(spec),cycles,std::move(body));
     };
-    wait_step(0x0052,k::core_final_at(0x0052),13,false,[](auto& z) { return publish_frame_wait(z); });
-    wait_step(0x0055,k::core_final_at(0x0055),13,true,[](auto& z) { return read_frame_wait(z); });
-    wait_step(0x0058,k::core_final_at(0x0058),4,false,[](auto& z) { return test_frame_wait(z); });
-    wait_step(0x0059,k::conditional_at(0x0059),12,false,[](auto& z) { return repeat_frame_wait(z); });
+    single(registry,{0,0x0052},{0,0x0055},k::core_final_at(0x0052),13,[](auto& z) { return publish_frame_wait(z); });
+    wait_step(0x0055,k::core_final_at(0x0055),13,true,[](RoutineContext& c) {
+        c.expect_opcode(0x0055,OpcodePattern{0,0x3A,0xFF});
+        (void)c.fetch_sole_opcode(0x0055);
+        const auto lo=c.read(0x0056);
+        const auto hi=c.read(0x0057);
+        const auto addr=static_cast<std::uint16_t>((hi<<8)|lo);
+        auto& cpu=c.cpu();
+        cpu.af.uint8_values.at_1=c.read(addr);
+        cpu.memptr.uint16_value=static_cast<std::uint16_t>(addr+1);
+        c.advance(13);
+        c.finish_sole(0x0058);
+    });
+    wait_step(0x0058,k::core_final_at(0x0058),4,false,[](RoutineContext& c) {
+        c.expect_opcode(0x0058,OpcodePattern{0,0xB7,0xFF});
+        (void)c.fetch_sole_opcode(0x0058);
+        auto& cpu=c.cpu();
+        const auto a=cpu.af.uint8_values.at_1;
+        const auto f=static_cast<std::uint8_t>(kit::sign_zero_xy(a)|kit::parity(a));
+        cpu.af.uint8_values.at_0=f;
+        cpu.q=f;
+        c.advance(4);
+        c.finish_sole(0x0059);
+    });
+    wait_step(0x0059,k::conditional_at(0x0059),12,false,[](RoutineContext& c) {
+        c.expect_opcode(0x0059,OpcodePattern{0,0x20,0xFF});
+        (void)c.fetch_sole_opcode(0x0059);
+        const auto disp=static_cast<std::int8_t>(c.read(0x005A));
+        auto& cpu=c.cpu();
+        if (!(cpu.af.uint8_values.at_0&kit::zero_flag)) {
+            const auto target=static_cast<std::uint16_t>(0x005B+disp);
+            cpu.memptr.uint16_value=target;
+            c.advance(12);
+            c.finish_sole(target);
+        } else {
+            c.advance(7);
+            c.finish_sole(0x005B);
+        }
+    });
+    registry.set_idle_poll_loop({
+        {0,0x0055},
+        {0,0x0059},
+        {{0,0x0055},{0,0x0058},{0,0x0059}},
+        [](const Machine& m, std::uint64_t& iter_cycles, std::uint64_t& iter_fetches) -> bool {
+            const auto& mem=m.memory();
+            if (mem.memory_control()&0x50) return false;
+            const auto* rom=mem.rom_data();
+            if (!rom) return false;
+            const std::uint16_t flag_addr=static_cast<std::uint16_t>(rom[0x0056]|(rom[0x0057]<<8));
+            if (flag_addr<0xc000u || mem.ram()[flag_addr&0x1fffu]==0) return false;
+            iter_cycles=29;
+            iter_fetches=3;
+            return true;
+        }});
     auto spec=k::segment({0,0x00AF},{k::core_final_at(0x00B8)},{.scratch_stack=2});
     spec.observe_entry=true;
     add(registry,{0,0x00AF},std::move(spec),[](auto& z) { return select_game_mode(z); });

@@ -69,6 +69,7 @@
 // COMPLETE SAVE IMAGE an edit makes (for example the spell counts of a raised
 // level, which the allow-list keeps as link N left them; development.md,
 // "Playthrough chain", states the image-level limits).
+#include <charconv>
 #include "app/frame_driver.h"
 #include "app/save_store.h"
 #include "game/dungeon.h"
@@ -556,7 +557,7 @@ Image replay_end(const Game& game, const replay::Recording& recording, const Ima
     for (std::uint64_t n = 0; n < recording.frames; ++n) {
         const bool last = n + 1 == recording.frames;
         machine.run_frame(recording.input_at(n), routines, {}, {}, [&] {
-            (void)machine.take_psg_writes(); (void)machine.take_samples();
+            machine.discard_psg_output();
             if (last) end = machine.memory().cartridge_ram();
             if (!events) return;
             const auto frame = n + 1;
@@ -666,7 +667,7 @@ int chain(const Game& game, const std::filesystem::path& folder, const std::opti
         std::vector<std::thread> workers;
         std::vector<std::exception_ptr> errors(count + 1);
         std::atomic<unsigned> next{1};
-        const unsigned threads = std::max(1u, std::min(count, std::thread::hardware_concurrency()));
+        const unsigned threads = std::max(1u, std::min({count, 2u, std::thread::hardware_concurrency()}));
         for (unsigned t = 0; t < threads; ++t)
             workers.emplace_back([&] {
                 for (unsigned n; (n = next++) <= count;) {
@@ -720,20 +721,27 @@ int apply(const Game& game, const std::filesystem::path& link, const std::string
 // The seven components of the reference manifest's last frame, checking the
 // frame count; the checkpoint run (a) validates the whole manifest.
 replay::Manifest last_reference_frame(const std::filesystem::path& manifest_path, std::uint64_t frames) {
-    std::ifstream in(manifest_path, std::ios::binary);
-    check(bool(in), "The reference manifest is missing: " + manifest_path.string());
-    std::string line, last;
+    const auto text = read_text(manifest_path, "The reference manifest");
+    const std::string_view sv(text);
+    std::size_t pos = 0;
+    std::string_view last;
     std::uint64_t rows = 0;
-    for (unsigned number = 1; std::getline(in, line); ++number) {
+    unsigned number = 0;
+    while (pos < sv.size()) {
+        const auto nl = sv.find('\n', pos);
+        const auto end = nl == std::string_view::npos ? sv.size() : nl;
+        const auto line = sv.substr(pos, end - pos);
+        pos = nl == std::string_view::npos ? sv.size() : nl + 1;
+        ++number;
         if (number == 1) check(line == "frame picture ram vram cram cart-ram cpu psg", "Invalid manifest header");
         if (number <= 5) continue;   // the header and the four provenance lines
         ++rows;
         last = line;
     }
     check(rows == frames, "The reference manifest has " + std::to_string(rows) + " frames, the link " + std::to_string(frames));
-    std::istringstream row(last);
-    std::string number;
-    row >> number;
+    std::istringstream row{std::string(last)};
+    std::string frame_number;
+    row >> frame_number;
     replay::Manifest expected;
     for (auto& hash : expected) check(bool(row >> hash), "Invalid manifest row");
     return expected;
@@ -786,40 +794,66 @@ Extra read_extra(const std::string& rom_sha1, const std::filesystem::path& recor
 // link, or one left from an older version of the link, is refused here.
 std::string reference_end_sha1(const std::filesystem::path& manifest_path, const std::filesystem::path& link_path,
                                const replay::Recording& link) {
-    std::istringstream lines(read_text(manifest_path, "The reference manifest"));
+    const auto text = read_text(manifest_path, "The reference manifest");
+    const std::string_view sv(text);
     const auto name = manifest_path.string();
-    std::string line;
-    auto next = [&](const std::string& what) -> const std::string& {
-        check(bool(std::getline(lines, line)), name + ": " + what + " is missing");
+    std::size_t pos = 0;
+    auto next_line = [&](std::string_view& out) -> bool {
+        if (pos >= sv.size()) return false;
+        const auto nl = sv.find('\n', pos);
+        const auto end = nl == std::string_view::npos ? sv.size() : nl;
+        out = sv.substr(pos, end - pos);
+        pos = nl == std::string_view::npos ? sv.size() : nl + 1;
+        return true;
+    };
+    auto next = [&](const std::string& what) -> std::string_view {
+        std::string_view line;
+        check(next_line(line), name + ": " + what + " is missing");
         return line;
     };
     check(next("the header") == "frame picture ram vram cram cart-ram cpu psg", name + ": invalid header");
     check(next("line 2") == "reference mesence 1", name + ": not a reference manifest (line 2)");
     check(next("the build line") == std::string("build-sha256 ") + PSMODERN_REFERENCE_SHA256,
           name + ": not made by the pinned reference build");
-    check(next("the build label").starts_with("build-label \"") && line.back() == '"', name + ": invalid build label line");
+    const auto build_label = next("the build label");
+    check(build_label.starts_with("build-label \"") && build_label.back() == '"', name + ": invalid build label line");
     const auto bytes = read_text(link_path, "The link");
     const auto digest = psmodern::sha256(std::span<const std::uint8_t>(reinterpret_cast<const std::uint8_t*>(bytes.data()), bytes.size()));
     check(next("the recording line") == "recording-sha256 " + digest,
           name + ": made from another recording than " + link_path.filename().string() +
               " (the reference of another link, or of an older version of this one)");
-    auto lowercase_hash = [](const std::string& text) {
-        return text.size() == 40 && text.find_first_not_of("0123456789abcdef") == std::string::npos;
-    };
-    std::string cart_ram;
+    auto is_hex = [](char ch) { return (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f'); };
+    auto is_ws = [](char ch) { return ch == ' ' || ch == '\t' || ch == '\r' || ch == '\f' || ch == '\v'; };
+    std::string_view cart_ram;
     std::uint64_t rows = 0;
-    while (std::getline(lines, line)) {
-        std::istringstream row(line);
-        std::vector<std::string> fields;
-        for (std::string field; row >> field;) fields.push_back(field);
-        check(fields.size() == 8 && fields[0] == std::to_string(rows + 1) &&
-                  std::all_of(fields.begin() + 1, fields.end(), lowercase_hash),
-              name + ": invalid row for frame " + std::to_string(rows + 1));
-        cart_ram = fields[5];   // frame picture ram vram cram cart-ram cpu psg
+    std::string_view line;
+    while (next_line(line)) {
+        const std::uint64_t expected_frame = rows + 1;
+        std::size_t i = 0;
+        const std::size_t n = line.size();
+        auto skip_ws = [&] { while (i < n && is_ws(line[i])) ++i; };
+        skip_ws();
+        const std::size_t fstart = i;
+        while (i < n && !is_ws(line[i])) ++i;
+        char fbuf[24];
+        const auto [fptr, fec] = std::to_chars(fbuf, fbuf + sizeof(fbuf), expected_frame);
+        bool ok = fec == std::errc{} && line.substr(fstart, i - fstart) == std::string_view(fbuf, static_cast<std::size_t>(fptr - fbuf));
+        for (unsigned col = 1; ok && col <= 7; ++col) {
+            skip_ws();
+            if (i + 40 > n) { ok = false; break; }
+            const auto token = line.substr(i, 40);
+            for (unsigned k = 0; k < 40; ++k) if (!is_hex(token[k])) { ok = false; break; }
+            i += 40;
+            if (i < n && !is_ws(line[i])) { ok = false; break; }
+            if (col == 5) cart_ram = token;   // frame picture ram vram cram cart-ram cpu psg
+        }
+        skip_ws();
+        ok = ok && i == n;
+        check(ok, name + ": invalid row for frame " + std::to_string(expected_frame));
         ++rows;
     }
     check(rows == link.frames, name + ": " + std::to_string(rows) + " frames, the link " + std::to_string(link.frames));
-    return cart_ram;
+    return std::string(cart_ram);
 }
 
 // Every link end used below is checked against that hash first, whatever made

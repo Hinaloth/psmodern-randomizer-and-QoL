@@ -34,6 +34,8 @@ public:
     const auto& writes() const { return writes_; }
     std::vector<PsgWrite> take_writes();
     PsgSamples take_samples();
+    void discard_samples(std::uint64_t cycle);
+    void discard_output(std::uint64_t cycle);
     std::uint64_t cycle() const { return cycle_; }
     const auto& periods() const { return periods_; }
     const auto& timers() const { return timers_; }

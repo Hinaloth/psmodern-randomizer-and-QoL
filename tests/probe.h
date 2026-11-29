@@ -205,8 +205,12 @@ public:
         const auto scaffold=registry_.census().scaffold_steps;
         const auto cycle=machine.cycles(), fetches=machine.opcode_fetches();
         if (verified) {
-            oracle::Lockstep lockstep(machine,"probe "+describe(entry,machine),oracle::Mode::instructions);
-            lockstep.step(machine,&registry_);
+            if (!reusable_lockstep_) reusable_lockstep_.emplace(machine,"probe",oracle::Mode::instructions);
+            else reusable_lockstep_->reset(machine,"probe",oracle::Mode::instructions);
+            try { reusable_lockstep_->step(machine,&registry_); }
+            catch (const std::exception& error) {
+                throw std::runtime_error(std::string(error.what())+" ["+describe(entry,machine)+"]");
+            }
         } else machine.step(registry_);
         if (exit_sink) *exit_sink=routine(entry).last_exit;
         const auto& after=routine(entry).counters;
@@ -324,66 +328,87 @@ public:
             }
             std::sort(offsets.begin(),offsets.end());
             offsets.erase(std::unique(offsets.begin(),offsets.end()),offsets.end());
+            std::optional<Machine> irq_anchor;
+            std::uint64_t anchor_k=0;
+            if (kind==0 && offsets.size()>1) {
+                Machine anchored=base;
+                anchored.cpu().iff1=anchored.cpu().iff2=1;
+                const auto irq=anchored.next_irq();
+                anchor_k=offsets.back();
+                if (irq && *irq>anchored.cycles()+anchor_k) {
+                    anchored.advance(*irq-anchored.cycles()-anchor_k);
+                    irq_anchor.emplace(std::move(anchored));
+                }
+            }
             for (const auto k:offsets) {
                 last_sweep_run_={kind,k};
-                auto m=base;
+                auto m=(kind==0 && irq_anchor) ? *irq_anchor : base;
                 if (kind==0) {
-                    m.cpu().iff1=m.cpu().iff2=1;
-                    const auto irq=m.next_irq();
-                    check(irq && *irq>m.cycles()+k,"sweep needs the frame interrupt enabled and ahead");
-                    m.advance(*irq-m.cycles()-k);
+                    if (irq_anchor) {
+                        if (anchor_k>k) m.advance(anchor_k-k);
+                    } else {
+                        m.cpu().iff1=m.cpu().iff2=1;
+                        const auto irq=m.next_irq();
+                        check(irq && *irq>m.cycles()+k,"sweep needs the frame interrupt enabled and ahead");
+                        m.advance(*irq-m.cycles()-k);
+                    }
                 } else m.schedule_nmi(m.cycles()+k);
                 const auto before=routine(entry).counters;
-                oracle::Lockstep lockstep(m,"sweep "+describe(entry,m)+(kind ? " NMI +" : " IRQ +")+std::to_string(k),
-                                          oracle::Mode::instructions);
+                if (!reusable_lockstep_) reusable_lockstep_.emplace(m,"sweep",oracle::Mode::instructions);
+                else reusable_lockstep_->reset(m,"sweep",oracle::Mode::instructions);
+                auto& lockstep=*reusable_lockstep_;
                 SweepAcceptance evidence{kind,k};
                 const auto& census=registry_.census();
                 bool responded=false;
                 unsigned drain=0;
-                // One top-level step under lockstep; with evidence asked for,
-                // a response of the run's kind is recognized and checked.
-                auto step=[&] {
-                    const auto pc=m.cpu().pc.uint16_value, sp=m.cpu().sp.uint16_value;
-                    const auto top=kind ? census.top_nmi : census.top_irq;
-                    const auto word=static_cast<std::uint16_t>(m.peek(sp) | m.peek(static_cast<std::uint16_t>(sp+1))<<8);
-                    lockstep.step(m,&registry_);
-                    if (!accepted) return;
-                    if (++drain%256==0) {      // a long run (a whole handler) drains the sound queues as a frame would
-                        (void)m.take_psg_writes(); (void)m.take_samples();
-                        (void)lockstep.oracle().take_psg_writes(); (void)lockstep.oracle().take_samples();
-                    }
-                    if (responded) {
-                        if (!evidence.returned && m.depth()==0 && m.cpu().pc.uint16_value==evidence.resume &&
-                            m.cpu().sp.uint16_value==evidence.sp) evidence.returned=true;
-                        return;
-                    }
-                    if ((kind ? census.top_nmi : census.top_irq)==top) { ++evidence.boundary; return; }
-                    responded=true;
-                    evidence.resume=pc; evidence.sp=sp; evidence.vector=m.cpu().pc.uint16_value; evidence.top=word;
-                    const auto pushed=static_cast<std::uint16_t>(m.peek(static_cast<std::uint16_t>(sp-2)) |
-                                                                 m.peek(static_cast<std::uint16_t>(sp-1))<<8);
-                    check(m.cpu().sp.uint16_value==static_cast<std::uint16_t>(sp-2) && pushed==pc &&
-                          evidence.vector==(kind ? 0x0066 : 0x0038),
-                          "sweep: the response did not push the interrupted PC and jump to the vector: "+describe(entry,m));
-                };
-                for (unsigned steps=0;routine(entry).counters.cpp_calls==before.cpp_calls;++steps) {
-                    check(steps<200000 && routine(entry).counters.fallback_calls==before.fallback_calls,
-                          "sweep did not reach the segment in C++: "+describe(entry,m));
-                    step();
-                }
-                if (accepted) {
-                    const auto& body=routine(entry).counters;
-                    evidence.inside_body=(kind ? body.nmi_deliveries-before.nmi_deliveries : body.irq_deliveries-before.irq_deliveries)>0;
-                    for (unsigned steps=0;!evidence.inside_body && !responded;++steps) {
-                        check(steps<200000,"sweep: the interrupt was never taken (not injected?): "+describe(entry,m)+
-                                               (kind ? " NMI +" : " IRQ +")+std::to_string(k));
+                {
+                    oracle::Lockstep::Loop loop(lockstep,m);
+                    // One top-level step under lockstep; with evidence asked for,
+                    // a response of the run's kind is recognized and checked.
+                    auto step=[&] {
+                        const auto pc=m.cpu().pc.uint16_value, sp=m.cpu().sp.uint16_value;
+                        const auto top=kind ? census.top_nmi : census.top_irq;
+                        const auto word=static_cast<std::uint16_t>(m.peek(sp) | m.peek(static_cast<std::uint16_t>(sp+1))<<8);
+                        loop.step(&registry_);
+                        if (!accepted) return;
+                        if (++drain%256==0) {      // a long run (a whole handler) drains the sound queues as a frame would
+                            (void)m.take_psg_writes(); (void)m.take_samples();
+                            (void)lockstep.oracle().take_psg_writes(); (void)lockstep.oracle().take_samples();
+                        }
+                        if (responded) {
+                            if (!evidence.returned && m.depth()==0 && m.cpu().pc.uint16_value==evidence.resume &&
+                                m.cpu().sp.uint16_value==evidence.sp) evidence.returned=true;
+                            return;
+                        }
+                        if ((kind ? census.top_nmi : census.top_irq)==top) { ++evidence.boundary; return; }
+                        responded=true;
+                        evidence.resume=pc; evidence.sp=sp; evidence.vector=m.cpu().pc.uint16_value; evidence.top=word;
+                        const auto pushed=static_cast<std::uint16_t>(m.peek(static_cast<std::uint16_t>(sp-2)) |
+                                                                     m.peek(static_cast<std::uint16_t>(sp-1))<<8);
+                        check(m.cpu().sp.uint16_value==static_cast<std::uint16_t>(sp-2) && pushed==pc &&
+                              evidence.vector==(kind ? 0x0066 : 0x0038),
+                              "sweep: the response did not push the interrupted PC and jump to the vector: "+describe(entry,m));
+                    };
+                    for (unsigned steps=0;routine(entry).counters.cpp_calls==before.cpp_calls;++steps) {
+                        check(steps<200000 && routine(entry).counters.fallback_calls==before.fallback_calls,
+                              "sweep did not reach the segment in C++: "+describe(entry,m));
                         step();
                     }
-                    for (unsigned steps=0;responded && !evidence.returned;++steps) {
-                        check(steps<200000,"sweep: the handler never returned to the interrupted code: "+describe(entry,m));
-                        step();
+                    if (accepted) {
+                        const auto& body=routine(entry).counters;
+                        evidence.inside_body=(kind ? body.nmi_deliveries-before.nmi_deliveries : body.irq_deliveries-before.irq_deliveries)>0;
+                        for (unsigned steps=0;!evidence.inside_body && !responded;++steps) {
+                            check(steps<200000,"sweep: the interrupt was never taken (not injected?): "+describe(entry,m)+
+                                                   (kind ? " NMI +" : " IRQ +")+std::to_string(k));
+                            step();
+                        }
+                        for (unsigned steps=0;responded && !evidence.returned;++steps) {
+                            check(steps<200000,"sweep: the handler never returned to the interrupted code: "+describe(entry,m));
+                            step();
+                        }
+                        accepted->push_back(evidence);
                     }
-                    accepted->push_back(evidence);
+                    loop.synchronize();
                 }
                 const auto& after=routine(entry).counters;
                 check(registry_.census().scaffold_steps==0,"a sweep of the game ran test scaffolding: "+describe(entry,m));
@@ -417,6 +442,7 @@ private:
     RoutineRegistry registry_;
     unsigned exact_instead_=0;
     SweepRun last_sweep_run_;
+    std::optional<oracle::Lockstep> reusable_lockstep_;
 };
 inline unsigned long Harness::process_id() {
 #ifdef _WIN32

@@ -296,6 +296,49 @@ void observers() {
     for (int i=0;i<8;++i) m.step(registry);
     m.set_boundary_observer(nullptr);
     check(ordered && count>2000,"boundary observer once per boundary");
+    // Batched NativeMachine must preserve a sampled INT even if VDP status is cleared (#2),
+    // copying an active NativeMachine must reflect live session registers (#10), and
+    // run_until_cycle must report exact writer PC and cycle to write observers (#11).
+    {
+        auto rom=std::make_shared<Memory::Rom>(512*1024,0);
+        // 0000: NOP; LD (C000),A; JR 0000
+        (*rom)[0]=0x00; (*rom)[1]=0x32; (*rom)[2]=0x00; (*rom)[3]=0xC0; (*rom)[4]=0x18; (*rom)[5]=0xFA;
+        (*rom)[0x38]=0x3C; (*rom)[0x39]=0xC9; // 0038: INC A; RET
+        Console base(rom);
+        base.cpu().sp.uint16_value=0xDFF0;
+        base.cpu().iff1=base.cpu().iff2=1;
+        // Advance until VDP asserts frame IRQ and sampled_int() latches at E-1, then clear VDP status.
+        base.vdp().write_control(0x20); base.vdp().write_control(0x81);
+        base.advance(43987);
+        check(base.sampled_int(),"fixture latches sampled_int");
+        (void)base.vdp().read_status(base.cycles()); // clear live VDP IRQ while sampled_int stays set
+        check(!base.vdp().irq() && base.sampled_int(),"fixture has cleared VDP IRQ with latched sampled_int");
+        oracle::NativeMachine batched(base), stepped(base);
+        const auto target_cyc=base.cycles()+40;
+        batched.run_until_cycle(target_cyc);
+        while (stepped.cycles()<target_cyc || stepped.cpu().resume==Z80::resume_xy) stepped.step();
+        check(batched.cpu().pc.uint16_value==stepped.cpu().pc.uint16_value &&
+              batched.cpu().sp.uint16_value==stepped.cpu().sp.uint16_value &&
+              batched.cpu().af.uint16_value==stepped.cpu().af.uint16_value,
+              "batched NativeMachine must not drop a latched sampled_int");
+        // Copying an active session must capture live registers (#10).
+        oracle::NativeMachine live{Console(rom)};
+        live.begin_session();
+        live.step(); // NOP -> PC=1
+        const oracle::NativeMachine copy(live);
+        live.end_session();
+        check(copy.cpu().pc.uint16_value==1,"copy of active NativeMachine must keep live PC");
+        // Write observer on run_until_cycle must report exact store PC and cycle (#11).
+        oracle::NativeMachine watched{Console(rom)};
+        std::uint16_t observed_pc=0xffff; std::uint64_t observed_cyc=0;
+        const Console::WriteObserver wobs=[&](std::uint16_t addr, std::uint8_t) {
+            if (addr==0xc000) { observed_pc=watched.cpu().pc.uint16_value; observed_cyc=watched.cycles(); }
+        };
+        watched.set_write_observer(&wobs);
+        watched.run_until_cycle(17); // NOP (4) + LD (C000),A (13)
+        watched.set_write_observer(nullptr);
+        check(observed_pc==1 && observed_cyc==4,"run_until_cycle must report exact writer PC and cycle");
+    }
     std::cout<<"observers: 120 frames, "<<in_body<<" frame observers inside the body, maximum overshoot "
              <<max_overshoot<<" cycles\n";
 }

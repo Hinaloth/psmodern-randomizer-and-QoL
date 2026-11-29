@@ -24,6 +24,7 @@ std::uint64_t frame_number(std::string_view s) {
 }
 std::set<std::uint64_t> dumps(std::string_view spec,std::uint64_t total) {
     std::set<std::uint64_t> result;
+    if(spec=="none") return result;
     if(spec=="all") {for(std::uint64_t n=0;n<total;++n)result.insert(n+1);return result;}
     if(spec.empty())throw std::runtime_error("Empty --dump selection.");
     while(!spec.empty()) {
@@ -41,13 +42,23 @@ template<class Bytes>void binary(const std::filesystem::path& path,const Bytes& 
         throw std::runtime_error("Cannot write "+path.string());
     f.close();if(!f)throw std::runtime_error("Cannot close "+path.string());
 }
-std::string hexbyte(std::uint8_t b) {std::ostringstream s;s<<std::hex<<std::setw(2)<<std::setfill('0')<<unsigned(b);return s.str();}
+void append_u64(std::string& out, std::uint64_t value) {
+    char buf[24];
+    auto [ptr,ec]=std::to_chars(buf,buf+sizeof(buf),value);
+    (void)ec;
+    out.append(buf,static_cast<std::size_t>(ptr-buf));
+}
+void append_hexbyte(std::string& out, std::uint8_t b) {
+    static constexpr char digits[]="0123456789abcdef";
+    out.push_back(digits[b>>4]);
+    out.push_back(digits[b&15]);
+}
 int run(int argc,char** argv) {
     if(argc<7)throw std::runtime_error("Usage: psmodern_replay <rom> <recording> --dump <frames|ranges|all> --out <new-folder> [--cart-ram <file>] [--no-routines] [--lockstep] [--lockstep-strict] [--compare-recording] [--census <file>] "+game::OptionFlags::usage()+"\n--no-routines runs the original: the oracle machine on the pinned core, with no rewritten routine. --lockstep runs the oracle beside the game and compares them at every top-level segment boundary and every frame; --lockstep-strict at every instruction boundary (--lockstep-calls is the old name of --lockstep and is still accepted). --census writes the engine census (calls per exit, refusals, deliveries, maximum step and overshoot).\nThe rate flags change the game, so they cannot be combined with --no-routines, --lockstep or --compare-recording; a rate flag run writes manifests and the census without comparing to references.");
     if(std::string_view(argv[3])!="--dump"||std::string_view(argv[5])!="--out")throw std::runtime_error("Invalid replay arguments.");
     RoutineRegistry routines;
     std::optional<std::filesystem::path> cart_path;
-    bool lockstep_calls=false, lockstep_strict=false, compare_recording=false, original_only=false;
+    bool lockstep_calls=false, lockstep_strict=false, compare_recording=false, original_only=false, census_only=false;
     std::optional<std::filesystem::path> census_path;
     game::OptionFlags flags;
     for(int i=7;i<argc;++i) {
@@ -57,6 +68,7 @@ int run(int argc,char** argv) {
         else if((arg=="--lockstep-calls" || arg=="--lockstep") && !lockstep_calls) lockstep_calls=true;
         else if(arg=="--lockstep-strict" && !lockstep_strict) lockstep_strict=true;
         else if(arg=="--census" && !census_path && i+1<argc) census_path=argv[++i];
+        else if(arg=="--census-only" && !census_only) census_only=true;
         else if(arg=="--compare-recording" && !compare_recording) compare_recording=true;
         else if(arg=="--cart-ram" && !cart_path && i+1<argc) cart_path=argv[++i];
         else throw std::runtime_error("Invalid replay arguments.");
@@ -69,6 +81,12 @@ int run(int argc,char** argv) {
     // Review R3 L4: the original run has no rewritten code to compare or count.
     if(lockstep_calls && original_only) throw std::runtime_error("--lockstep requires routines enabled.");
     if(census_path && original_only) throw std::runtime_error("--census requires routines enabled.");
+    if(census_only && (original_only || lockstep_calls || compare_recording))
+        throw std::runtime_error("--census-only cannot be combined with --no-routines, --lockstep or --compare-recording.");
+    if(census_only && game::original_mode(flags.options))
+        throw std::runtime_error("--census-only requires a non-default option rate.");
+    if(census_only && std::string_view(argv[4])!="none")
+        throw std::runtime_error("--census-only requires --dump none.");
     const auto recording=replay::read(argv[2]);const auto selected=dumps(argv[4],recording.frames);
     std::ifstream rom_file(argv[1],std::ios::binary);
     if(!rom_file)throw std::runtime_error("Cannot open ROM.");
@@ -103,52 +121,75 @@ int run(int argc,char** argv) {
     std::optional<oracle::NativeMachine> original;
     if(compare_recording) original.emplace(rom,cart);
     replay::FrameWrites original_frame_writes;
-    std::ofstream manifest(out/"manifest.txt",std::ios::binary),log(out/"psg-writes.txt",std::ios::binary);
-    if(!manifest||!log)throw std::runtime_error("Cannot open replay outputs.");
-    manifest<<"frame picture ram vram cram cart-ram cpu psg\n";
+    std::ofstream manifest, log;
+    if(!census_only) {
+        manifest.open(out/"manifest.txt",std::ios::binary);
+        log.open(out/"psg-writes.txt",std::ios::binary);
+        if(!manifest||!log)throw std::runtime_error("Cannot open replay outputs.");
+        manifest<<"frame picture ram vram cram cart-ram cpu psg\n";
+    }
+    std::string manifest_buf, log_buf;
+    if(!census_only) { manifest_buf.reserve(65536); log_buf.reserve(65536); }
     std::size_t change=0;FrameInput input{}; replay::FrameWrites frame_writes;
+    replay::ManifestCache manifest_cache, original_manifest_cache;
     for(std::uint64_t n=0;n<recording.frames;++n) {
         if(change<recording.changes.size()&&recording.changes[change].frame==n)input=recording.changes[change++].input;
+        if(census_only) {
+            bool sampled=false;
+            machine.run_frame(input,routines,{},{},[&] {
+                sampled=true;
+                machine.discard_psg_output();
+            });
+            if(!sampled)throw std::logic_error("The frame observer did not run.");
+            continue;
+        }
         // Everything is taken at the frame observer: the first instruction
         // boundary at or after the frame end, where the reference was sampled.
         bool sampled=false;
         auto at_frame=[&](const Console& m,const std::vector<PsgWrite>& writes) {
             sampled=true;
-            auto psg=frame_writes.take(n+1,writes); auto cpu=replay::cpu_bytes(m.cpu());
-            for(const auto& w:writes)log<<w.cycle<<' '<<hexbyte(w.byte)<<'\n';
-            const auto components=replay::manifest(m,psg);
+            auto psg=frame_writes.take(n+1,writes);
+            for(const auto& w:writes) { append_u64(log_buf,w.cycle); log_buf.push_back(' '); append_hexbyte(log_buf,w.byte); log_buf.push_back('\n'); }
+            if(log_buf.size()>=60000) { log.write(log_buf.data(),static_cast<std::streamsize>(log_buf.size())); log_buf.clear(); }
+            const auto components=manifest_cache.compute(m,psg);
             if(original) {
                 original->run_frame(input);
                 auto original_writes=original->take_psg_writes();
-                original->take_samples();
+                original->discard_psg_samples();
                 replay::compare_manifests(label,n+1,
-                    replay::manifest(*original,original_frame_writes.take(n+1,std::move(original_writes))),components);
+                    original_manifest_cache.compute(*original,original_frame_writes.take(n+1,std::move(original_writes))),components);
             }
-            manifest<<n+1;
-            for(const auto& component:components) manifest<<' '<<component;
-            manifest<<'\n';
+            append_u64(manifest_buf,n+1);
+            for(const auto& component:components) { manifest_buf.push_back(' '); manifest_buf.append(component); }
+            manifest_buf.push_back('\n');
+            if(manifest_buf.size()>=60000) { manifest.write(manifest_buf.data(),static_cast<std::streamsize>(manifest_buf.size())); manifest_buf.clear(); }
             if(selected.contains(n+1)) {
+                auto cpu=replay::cpu_bytes(m.cpu());
                 std::ostringstream prefix;prefix<<"frame-"<<std::setw(6)<<std::setfill('0')<<n+1<<'.';
                 binary(out/(prefix.str()+"picture.bin"),m.picture());binary(out/(prefix.str()+"ram.bin"),m.memory().ram());
-                binary(out/(prefix.str()+"vram.bin"),m.vdp().vram());binary(out/(prefix.str()+"cram.bin"),m.vdp().cram());
+                binary(out/(prefix.str()+"vram.bin"),m.settled_vdp().vram());binary(out/(prefix.str()+"cram.bin"),m.settled_vdp().cram());
                 binary(out/(prefix.str()+"cart-ram.bin"),m.memory().cartridge_ram());
                 binary(out/(prefix.str()+"cpu.bin"),cpu); binary(out/(prefix.str()+"psg.bin"),psg);
             }
         };
         if(lockstep) lockstep->run_frame(machine,input,&routines,[&](const Machine& m,oracle::FrameSample& sample) {
             at_frame(m,sample.writes);
-        });
+        },{},{},false);
         else if(native_run) {
             native_run->run_frame(input);
-            const auto writes=native_run->take_psg_writes(); (void)native_run->take_samples();
+            const auto writes=native_run->take_psg_writes(); native_run->discard_psg_samples();
             at_frame(*native_run,writes);
         } else machine.run_frame(input,routines,{},{},[&] {
-            const auto writes=machine.take_psg_writes(); (void)machine.take_samples();
+            const auto writes=machine.take_psg_writes(); machine.discard_psg_samples();
             at_frame(machine,writes);
         });
         if(!sampled)throw std::logic_error("The frame observer did not run.");
     }
-    manifest.close();log.close();if(!manifest||!log)throw std::runtime_error("Cannot close replay outputs.");
+    if(!census_only) {
+        if(!manifest_buf.empty()) manifest.write(manifest_buf.data(),static_cast<std::streamsize>(manifest_buf.size()));
+        if(!log_buf.empty()) log.write(log_buf.data(),static_cast<std::streamsize>(log_buf.size()));
+        manifest.close();log.close();if(!manifest||!log)throw std::runtime_error("Cannot close replay outputs.");
+    }
     // The original run (--no-routines) ran no segment: it writes no census.
     if(!original_only) {
         std::ofstream census(out/"routine-census.tsv",std::ios::binary);
