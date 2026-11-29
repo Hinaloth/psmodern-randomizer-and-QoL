@@ -223,7 +223,9 @@ private:
     void cpu_slot();
     bool cpu_slot_available(unsigned line, unsigned dot) const;
     void fetch_background(unsigned line, unsigned dot);
-    void draw_pixel(unsigned line, unsigned x);
+    std::uint8_t pixel_color(unsigned x) const;
+    template<bool sample> void sync_display_span(unsigned line,unsigned dot,unsigned end,PaletteScan* scan);
+    void sync_hblank_span(unsigned line,unsigned dot,unsigned last);
     void evaluate_sprite(unsigned target_line);
     void evaluate_sprites(unsigned target_line, unsigned count);
     void fetch_sprites(unsigned dot);

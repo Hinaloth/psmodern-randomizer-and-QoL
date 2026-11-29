@@ -305,18 +305,27 @@ void register_sound_voice(RoutineRegistry& registry) {
         k::Guard{"HL points at the driver byte C00C",[](const Machine& machine) { return machine.cpu().hl.uint16_value==0xc00c; }},
         [](auto& z) { return mark_tone_update(z); });
     add_voice_tick(registry,tone,k::segment(tone,{k::core_final_at(0x877B)},{.scratch_stack=2}),[](auto& z) { return tick_tone_voice(z); });
-    k::add_segment(registry,{12,0x877E},k::segment(tone,{k::conditional_at(0x8783)}),[](auto& z) { return tone_note_result(z); });
-    k::add_segment(registry,{12,0x8786},k::segment(tone,{k::conditional_at(0x878A)}),[](auto& z) { return tone_pitch_enabled(z); });
+    k::add_segment(registry,{12,0x877E},k::segment(tone,{k::conditional_at(0x8783)}),
+                   map_kit::mapped_constant(13+7+10),[](auto& z) { return tone_note_result(z); });
+    k::add_segment(registry,{12,0x8786},k::segment(tone,{k::conditional_at(0x878A)}),
+                   map_kit::mapped_constant(20+10),[](auto& z) { return tone_pitch_enabled(z); });
     add_voice_tick(registry,{12,0x8791},k::segment(tone,{k::returned_at(0x87B1),k::returned_at(0x87B7),k::conditional_at(0x87B8)}),[](auto& z) { return tone_drift(z); });
     k::add_segment(registry,{12,0x87AD},k::segment(tone,{k::returned_at(0x87B1),k::returned_at(0x87B7),k::conditional_at(0x87B8)}),[](auto& z) { return tone_voice_active(z); });
-    k::add_segment(registry,{12,0x87BA},k::segment(tone,{k::conditional_at(0x87BF)}),[](auto& z) { return tone_envelope_marker(z); });
-    k::add_segment(registry,{12,0x87C2},k::segment(tone,{k::conditional_at(0x87C6)}),[](auto& z) { return tone_envelope_index(z); });
-    k::add_segment(registry,{12,0x87C9},k::segment(tone,{k::core_final_at(0x87CC)},{.scratch_stack=2}),[](auto& z) { return tone_envelope_lookup(z); });
-    k::add_segment(registry,{12,0x87D2},k::segment(tone,{k::core_final_at(0x87D9)}),[](auto& z) { return tone_envelope_output(z); });
-    k::add_segment(registry,{12,0x87DC},k::segment(tone,{k::conditional_at(0x87DD)}),[](auto& z) { return tone_note_sign(z); });
+    k::add_segment(registry,{12,0x87BA},k::segment(tone,{k::conditional_at(0x87BF)}),
+                   map_kit::mapped_constant(19+7+10),[](auto& z) { return tone_envelope_marker(z); });
+    k::add_segment(registry,{12,0x87C2},k::segment(tone,{k::conditional_at(0x87C6)}),
+                   map_kit::mapped_constant(19+4+10),[](auto& z) { return tone_envelope_index(z); });
+    k::add_segment(registry,{12,0x87C9},k::segment(tone,{k::core_final_at(0x87CC)},{.scratch_stack=2}),
+                   map_kit::mapped_constant(10+17),[](auto& z) { return tone_envelope_lookup(z); });
+    k::add_segment(registry,{12,0x87D2},k::segment(tone,{k::core_final_at(0x87D9)}),
+                   map_kit::mapped_constant(19+7+11+13),[](auto& z) { return tone_envelope_output(z); });
+    k::add_segment(registry,{12,0x87DC},k::segment(tone,{k::conditional_at(0x87DD)}),
+                   map_kit::mapped_constant(4+10),[](auto& z) { return tone_note_sign(z); });
     k::add_segment(registry,{12,0x87E0},k::segment(tone,{k::returned_at(0x87E4),k::conditional_at(0x87E9)}),[](auto& z) { return tone_pitch_index(z); });
-    k::add_segment(registry,{12,0x87ED},k::segment(tone,{k::conditional_at(0x87F7)}),[](auto& z) { return tone_pitch_from_note(z); });
-    k::add_segment(registry,{12,0x87F1},k::segment(tone,{k::conditional_at(0x87F7)}),[](auto& z) { return tone_pitch_value(z); });
+    k::add_segment(registry,{12,0x87ED},k::segment(tone,{k::conditional_at(0x87F7)}),
+                   map_kit::mapped_constant(19+4+19+19+10),[](auto& z) { return tone_pitch_from_note(z); });
+    k::add_segment(registry,{12,0x87F1},k::segment(tone,{k::conditional_at(0x87F7)}),
+                   map_kit::mapped_constant(19+19+10),[](auto& z) { return tone_pitch_value(z); });
     k::add_segment(registry,{12,0x87FA},k::segment(tone,{k::core_final_at(0x87FE)},{.scratch_stack=2}),[](auto& z) { return tone_apply_pitch_lookup(z); });
     k::add_segment(registry,{12,0x8804},k::segment(tone,{k::returned_at(0x8808),k::conditional_at(0x880E)}),[](auto& z) { return tone_choose_channel(z); });
     const RoutineEntry voice{12,0x86D0};

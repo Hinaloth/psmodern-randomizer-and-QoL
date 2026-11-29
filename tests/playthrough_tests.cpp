@@ -84,6 +84,7 @@
 #include <cstdio>
 #include <exception>
 #include <functional>
+#include <future>
 #include <thread>
 #include <filesystem>
 #include <fstream>
@@ -91,6 +92,7 @@
 #include <iostream>
 #include <map>
 #include <optional>
+#include <numeric>
 #include <regex>
 #include <set>
 #include <span>
@@ -664,18 +666,25 @@ int chain(const Game& game, const std::filesystem::path& folder, const std::opti
             std::snprintf(stem, sizeof stem, "link-%02u", n);
             starts[n] = start_image_of(recordings[n], read_image(*reference / stem / "cart-ram.bin"));
         }
-        std::vector<std::thread> workers;
+        // Assign the longest recordings first so the last workers finish together.
+        std::vector<unsigned> order(count);
+        std::iota(order.begin(),order.end(),1u);
+        std::stable_sort(order.begin(),order.end(),[&](unsigned a,unsigned b) {
+            return recordings[a].frames>recordings[b].frames;
+        });
         std::vector<std::exception_ptr> errors(count + 1);
-        std::atomic<unsigned> next{1};
-        const unsigned threads = std::max(1u, std::min({count, 2u, std::thread::hardware_concurrency()}));
+        std::atomic<unsigned> next{0};
+        const unsigned threads = std::max(1u, std::min({count, 4u, std::thread::hardware_concurrency()}));
+        std::vector<std::future<void>> workers;
         for (unsigned t = 0; t < threads; ++t)
-            workers.emplace_back([&] {
-                for (unsigned n; (n = next++) <= count;) {
+            workers.push_back(std::async(std::launch::async,[&] {
+                for (unsigned i; (i = next++) < count;) {
+                    const auto n=order[i];
                     try { ends[n] = replay_end(game, recordings[n], starts[n], &events[n]); }
                     catch (...) { errors[n] = std::current_exception(); }
                 }
-            });
-        for (auto& worker : workers) worker.join();
+            }));
+        for (auto& worker : workers) worker.get();
         for (const auto& error : errors) if (error) std::rethrow_exception(error);
     }
     const Levels levels(*game.rom);
@@ -696,7 +705,8 @@ int chain(const Game& game, const std::filesystem::path& folder, const std::opti
               links[n + 1].filename().string() + ": its cart-ram header " + recordings[n + 1].cart_ram_sha1 +
                   " is not link " + std::to_string(n) + "'s end with its edits, " + psmodern::sha1(next));
         std::cout << "  " << edit_files[n + 1].filename().string() << ": " << edits[n + 1].size() << " bytes edited\n";
-        if (!reference) starts[n + 1] = next;
+        if (reference) check(next==starts[n+1],label+": edited end differs from the next reference start");
+        else starts[n + 1] = next;
     }
     std::cout << "The chain of " << count << " links holds.\n";
     if (assert_route) route_assertions(events, labels);

@@ -24,6 +24,9 @@ namespace psmodern::oracle {
 // PSMODERN_ROM_BR), at the same bank and offset in both game images. A
 // mismatch throws. The program never installs it.
 void check_opcode(const Machine& engine, std::uint16_t address, OpcodePattern pattern);
+// Exhaustive probes can use the configured immutable image after a full
+// byte comparison. Unrecognized images keep their own backing.
+std::shared_ptr<const Memory::Rom> share_opcode_image(std::shared_ptr<const Memory::Rom> image);
 // Checks made in this process (tests assert the check ran).
 std::uint64_t opcode_checks();
 // Instruction addresses reached at boundaries under lockstep (the run-time
@@ -82,6 +85,7 @@ public:
         std::unique_ptr<Session> session_;
     };
     void reset(const Machine& engine, std::string label, Mode mode);
+    void reset_probe(const Machine& engine, std::string label);
     NativeMachine& oracle() { return oracle_; }
     const NativeMachine& oracle() const { return oracle_; }
     std::uint64_t comparisons() const { return comparisons_; }

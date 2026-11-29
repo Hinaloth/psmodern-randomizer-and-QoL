@@ -345,6 +345,22 @@ template<class Logic> std::uint64_t cost(const Machine& machine, const Logic& lo
     const auto exit=logic(instructions);
     return bus.uncertain ? maximum : bus.cycles()+exit.cycles;
 }
+// A closed-form timing applies only to the segment that declares it. If any
+// address can be unmapped, run the original estimate, including its maximum.
+template<class Formula> struct MappedTiming {
+    Formula cycles;
+    std::uint64_t maximum=uncertain_maximum;
+    template<class Fallback> auto bound(Fallback fallback) const {
+        return [timing=*this,fallback](const Machine& m) -> std::uint64_t {
+            const auto& mem=m.memory();
+            if (!(mem.memory_control()&0x50) && mem.rom_data()) return timing.cycles(m);
+            return fallback(m,timing.maximum);
+        };
+    }
+};
+inline auto mapped_constant(unsigned cycles, std::uint64_t maximum=uncertain_maximum) {
+    return MappedTiming{[cycles](const Machine&) { return cycles; },maximum};
+}
 template<class Logic> void run(RoutineContext& context, const Logic& logic) {
     auto& cpu=context.cpu();
     Live bus(context);
@@ -384,6 +400,15 @@ template<class Logic> void add_segment(RoutineRegistry& registry, RoutineEntry e
                                        RegisteredRoutine::Bound bound, Logic logic,
                                        std::source_location where=std::source_location::current()) {
     registry.add_exact(entry,std::move(spec),std::move(bound),make_body(std::move(logic)),where);
+}
+template<class Formula, class Logic>
+void add_segment(RoutineRegistry& registry, RoutineEntry entry, SegmentSpec spec,
+                 map_kit::MappedTiming<Formula> timing, Logic logic,
+                 std::source_location where=std::source_location::current()) {
+    auto bound=timing.bound([logic](const Machine& m, std::uint64_t maximum) {
+        return map_kit::cost(m,logic,maximum);
+    });
+    registry.add_exact(entry,std::move(spec),std::move(bound),make_body(logic),where);
 }
 // With an explicit entry guard (see kit::Guard).
 template<class Logic> void add_segment(RoutineRegistry& registry, RoutineEntry entry, SegmentSpec spec,

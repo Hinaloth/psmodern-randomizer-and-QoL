@@ -119,7 +119,8 @@ void register_packets(RoutineRegistry& registry) {
                       [=](auto& z) { return z.final_restart(address,0x08); });
         auto written=masked ? k::core_final_at(data+3) : k::conditional_at(data+3);
         if (masked) written.interrupt_mask=InterruptMask::enable;
-        add(registry,data,unit,{written},{},[=](auto& z) {
+        k::add_segment(registry,{0,data},k::segment({0,unit},{written}),
+                       k::mapped_constant(7+11+(masked ? 4 : 10),segment_maximum),[=](auto& z) {
             z.load_from_hl(data,z.r.a);
             z.output(data+1);
             return masked ? z.final_enable_interrupts(data+3) : z.final_jump_if(data+3,k::Condition::z);
@@ -132,7 +133,12 @@ void register_packets(RoutineRegistry& registry) {
         // The conditional jump after EI executes in its original protected
         // instruction slot. A literal consumes its byte immediately.
         for (const std::uint16_t pc:{static_cast<std::uint16_t>(stride-1),stride}) {
-            add(registry,pc,unit,{k::conditional_at(stride+4)},{},[=](auto& z) {
+            const auto cycles=[pc,stride](const Machine& m) {
+                // Optional INC HL, four INC DE, then DJNZ (B wraps at zero).
+                return (pc==stride ? 0 : 6)+4*6+(m.cpu().bc.uint8_values.at_1==1 ? 8 : 13);
+            };
+            k::add_segment(registry,{0,pc},k::segment({0,unit},{k::conditional_at(stride+4)}),
+                           k::MappedTiming{cycles,segment_maximum},[=](auto& z) {
                 if (pc!=stride) z.increment_hl(pc);
                 for (unsigned i=0;i<4;++i) z.increment_pair(stride+i,z.r.d,z.r.e);
                 return z.final_decrement_jump(stride+4);

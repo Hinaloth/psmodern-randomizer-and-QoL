@@ -202,7 +202,7 @@ void render_line_bg_sprites_sse41(const std::uint8_t* vram, const std::uint8_t* 
 __attribute__((target("ssse3,sse4.1")))
 void composite_sprites_sse41(const std::uint8_t* background, const std::uint8_t* sprites,
                              const std::uint8_t* cram, std::uint8_t* row_out,
-                             std::uint8_t backdrop, bool left_mask) {
+                             std::uint8_t backdrop, unsigned masked, unsigned count) {
     const __m128i c0=_mm_loadu_si128(reinterpret_cast<const __m128i*>(cram));
     const __m128i c1=_mm_loadu_si128(reinterpret_cast<const __m128i*>(cram+16));
     const __m128i v_zero=_mm_setzero_si128();
@@ -211,7 +211,7 @@ void composite_sprites_sse41(const std::uint8_t* background, const std::uint8_t*
     const __m128i v_bit5=_mm_set1_epi8(0x20);
     const __m128i v_64=_mm_set1_epi8(64);
     const __m128i v_backdrop=_mm_set1_epi8(static_cast<char>(backdrop));
-    for (unsigned x=0;x<256;x+=16) {
+    for (unsigned x=0;x<count;x+=16) {
         const __m128i bg=_mm_loadu_si128(reinterpret_cast<const __m128i*>(background+x));
         const __m128i sp=_mm_loadu_si128(reinterpret_cast<const __m128i*>(sprites+x));
         const __m128i bg_lo=_mm_and_si128(bg,v_mask15);
@@ -228,7 +228,7 @@ void composite_sprites_sse41(const std::uint8_t* background, const std::uint8_t*
         const __m128i out=_mm_blendv_epi8(bg_col,sp_col,use_sp);
         _mm_storeu_si128(reinterpret_cast<__m128i*>(row_out+x),out);
     }
-    if (left_mask) std::memset(row_out,backdrop,8);
+    if (masked) std::memset(row_out,backdrop,masked);
 }
 #endif
 }
@@ -273,7 +273,10 @@ bool Vdp::cpu_slot_available(unsigned line, unsigned dot) const {
     if (bus<264) return true;
     return (bus>=288 && bus<=296) || bus==322 || bus==324;
 }
-void Vdp::fetch_background(unsigned line, unsigned dot) {
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((always_inline))
+#endif
+inline void Vdp::fetch_background(unsigned line, unsigned dot) {
     const unsigned bus=dot-1, column=bus/8;
     switch (bus&7) {
     case 0: {
@@ -325,14 +328,99 @@ void Vdp::fetch_background(unsigned line, unsigned dot) {
     }
     }
 }
-void Vdp::draw_pixel(unsigned line, unsigned x) {
+std::uint8_t Vdp::pixel_color(unsigned x) const {
     unsigned color=16+(regs_[7]&15);
     if ((regs_[1]&0x40) && !((regs_[0]&0x20) && x<8)) {
         const auto bg=background_[x];
         if (bg!=64) color=bg&31;
         if (sprites_[x] && !(bg&32)) color=16+sprites_[x];
     }
-    drawing_picture_.write()[line*256+x]=cram_[color];
+    return cram_[color];
+}
+// Process dots [dot,end) inside the first 264 dots, before the next CPU
+// transfer. Each tile is fetched before its first output pixel, and sprite
+// Y evaluation feeds the following line, so the walks are independent.
+template<bool sample>
+void Vdp::sync_display_span(unsigned line,unsigned dot,unsigned end,PaletteScan* scan) {
+    const bool display=(regs_[1]&0x40)!=0;
+    const unsigned fetch_end=std::min(end,256u);
+    if (dot<fetch_end) {
+        const auto count_phase=[&](unsigned period,unsigned phase) {
+            return (fetch_end+period-1-phase)/period-(dot+period-1-phase)/period;
+        };
+        if ((line<192 || line==261) && display) {
+            evaluate_sprites((line+1)%262,2*(count_phase(8,3)-count_phase(32,3)));
+            if (line<192) {
+                for (unsigned tile=dot&~7u;tile<fetch_end;tile+=8) {
+                    if (tile+1>=dot && tile+1<fetch_end) fetch_background(line,tile+1);
+                    if (tile+5>=dot && tile+5<fetch_end) fetch_background(line,tile+5);
+                    if (tile+7>=dot && tile+7<fetch_end) fetch_background(line,tile+7);
+                }
+            }
+        } else {
+            if (dot==1) { evaluation_index_=evaluation_count_=0; evaluation_done_=false; }
+            evaluate_sprites((line+1)%262,2*count_phase(4,1));
+        }
+    }
+    if (end<=pixel_dot) return;
+    const unsigned first=std::max<unsigned>(dot,pixel_dot)-pixel_dot;
+    const unsigned count=end-pixel_dot-first;
+    if (render_cache_.line_has_collision &&
+        std::find(collisions_.begin()+first,collisions_.begin()+first+count,true)!=collisions_.begin()+first+count)
+        collision_=true;
+    if (line>=192) return;
+    if (line==0 && dot<=pixel_dot) {
+        render_cache_.clean_frame_valid=false;
+        render_cache_.line0_clean_dot0=false;
+    }
+    std::array<std::uint8_t,256> colors;
+    const auto backdrop=cram_[16+(regs_[7]&15)];
+    if (display) {
+        unsigned i=0;
+#if defined(PSMODERN_VDP_X86_SIMD)
+        if (count>=16 && has_sse41()) {
+            i=count&~15u;
+            const unsigned masked=(regs_[0]&0x20) && first<8 ? 8-first : 0;
+            composite_sprites_sse41(background_.data()+first,sprites_.data()+first,cram_.data(),
+                                    colors.data(),backdrop,masked,i);
+        }
+#endif
+        for (;i<count;++i) colors[i]=pixel_color(first+i);
+    } else std::fill_n(colors.begin(),count,backdrop);
+    const unsigned offset=line*256+first;
+    if (std::memcmp(drawing_picture_.read().data()+offset,colors.data(),count))
+        std::memcpy(drawing_picture_.write().data()+offset,colors.data(),count);
+    if constexpr (sample) {
+        const std::uint16_t ink=display ? cram_[1] | (cram_[2]<<6) : backdrop | (backdrop<<6);
+        std::fill_n(scan->drawing.data()+offset,count,ink);
+    }
+}
+void Vdp::sync_hblank_span(unsigned line,unsigned dot,unsigned last) {
+    const bool active=line<192 || line==261;
+    const bool display=(regs_[1]&0x40)!=0;
+    if (display && evaluation_count_) {
+        for (unsigned d=dot|1u;d<=std::min(last,321u);d+=2) fetch_sprites(d);
+    }
+    if (dot<=scroll_dot && last>=scroll_dot) horizontal_scroll_=regs_[8];
+    if (dot<=visible_dot && last>=visible_dot) {
+        if (overflow_pending_ && active) overflow_=true;
+        overflow_pending_=false;
+        if (line==192) { frame_flag_=frame_visible_=true; irq_cache_.valid=false; }
+    }
+    if (dot<=line_dot && last>=line_dot) {
+        irq_cache_.valid=false;
+        if (active && line_counter_) --line_counter_;
+        else { line_counter_=regs_[10]; if (active) line_flag_=true; }
+    }
+    if (dot<=321 && last>=321) {
+        prepared_sprites_=preparing_sprites_;
+        prepared_count_=display ? evaluation_count_ : 0;
+    }
+    if ((active || line==260) && display && last>=327) {
+        if (dot<=327) { evaluation_index_=evaluation_count_=0; evaluation_done_=false; }
+        const auto first=std::max(dot,327u)|1u;
+        if (first<=last) evaluate_sprites((line+2)%262,2*((last-first)/2+1));
+    }
 }
 void Vdp::evaluate_sprite(unsigned target_line) {
     if (evaluation_done_ || evaluation_index_==64) return;
@@ -495,7 +583,8 @@ template<bool sample> void Vdp::sync_full_line(unsigned line,bool keep_bg,Palett
 
     // Active scanline background fetch + pixel draw (dots 1..264).
     if (line<192) {
-        auto* row_out=drawing_picture_.write().data()+line*256;
+        std::array<std::uint8_t,256> row;
+        auto* row_out=row.data();
         const unsigned backdrop_idx=16+(regs_[7]&15);
         const auto backdrop=cram_[backdrop_idx];
         if (display) {
@@ -565,7 +654,7 @@ template<bool sample> void Vdp::sync_full_line(unsigned line,bool keep_bg,Palett
 
 #if defined(PSMODERN_VDP_X86_SIMD)
                 if (prepared_count_>0 && has_sse41()) {
-                    composite_sprites_sse41(background_.data(),sprites_.data(),cram_.data(),row_out,backdrop,left_mask_on);
+                    composite_sprites_sse41(background_.data(),sprites_.data(),cram_.data(),row_out,backdrop,left_mask_on ? 8u : 0u,256);
                 } else
 #endif
                 {
@@ -596,6 +685,9 @@ template<bool sample> void Vdp::sync_full_line(unsigned line,bool keep_bg,Palett
                 std::fill_n(scan->drawing.data()+line*256,256,ink);
             }
         }
+        const auto offset=line*256;
+        if (std::memcmp(drawing_picture_.read().data()+offset,row_out,row.size()))
+            std::memcpy(drawing_picture_.write().data()+offset,row_out,row.size());
     }
 
     // Sprite collision reassertion during dots 9..264 (all lines).
@@ -738,10 +830,41 @@ template<bool sample> void Vdp::sync_to(std::uint64_t target,PaletteScan* scan) 
             if (dot==0 && absolute+dots_per_line-1<=target_dot &&
                 write_pending_==Write::none && !read_pending_) {
                 if (line<192) { render_cache_.clean_frame_valid=false; render_cache_.line0_clean_dot0=false; }
-                const bool keep_bg=(line<192) && (absolute+static_cast<std::uint64_t>(192-line)*dots_per_line>target_dot);
+                // The next dot zero clears or replaces the background scratch.
+                // Only an observable end-of-line state needs it materialized.
+                const bool keep_bg=line<192 && target_dot-absolute==dots_per_line-1;
                 sync_full_line<sample>(line,keep_bg,scan);
                 absolute+=dots_per_line;
                 if (++line==262) line=0;
+                continue;
+            }
+            if (dot>=1 && dot<=264 && absolute!=1 && target_dot-absolute>=7) {
+                const unsigned last=dot+static_cast<unsigned>(std::min<std::uint64_t>(
+                    264-dot,target_dot-absolute));
+                unsigned end=last+1;
+                bool transfer=false;
+                if (write_pending_!=Write::none || read_pending_) {
+                    for (unsigned d=dot|1u;d<=last;d+=2) {
+                        if (cpu_slot_available(line,d)) { end=d+1; transfer=true; break; }
+                    }
+                }
+                sync_display_span<sample>(line,dot,end,scan);
+                // Fetch, evaluation and output at the slot precede the transfer.
+                if (transfer) cpu_slot();
+                absolute+=end-dot;
+                dot=end;
+                continue;
+            }
+            // With the CPU bus idle, the remaining hblank events can be
+            // delivered directly up to the requested dot, in hardware order.
+            if (dot>=265 && target_dot-absolute>=7 &&
+                write_pending_==Write::none && !read_pending_) {
+                const auto last=dot+static_cast<unsigned>(std::min<std::uint64_t>(
+                    dots_per_line-1-dot,target_dot-absolute));
+                sync_hblank_span(line,dot,last);
+                absolute+=last-dot+1;
+                dot=last+1;
+                if (dot==dots_per_line) { dot=0; if (++line==262) line=0; }
                 continue;
             }
             if (dot==0) {
@@ -792,7 +915,9 @@ template<bool sample> void Vdp::sync_to(std::uint64_t target,PaletteScan* scan) 
                 if (dot<256 && (dot&1) && (regs_[1]&0x40)) fetch_background(line,dot);
                 if (dot>=pixel_dot && dot<pixel_dot+256) {
                     const auto x=dot-pixel_dot;
-                    draw_pixel(line,x);
+                    const auto color=pixel_color(x);
+                    const auto offset=line*256+x;
+                    if (drawing_picture_.read()[offset]!=color) drawing_picture_.write()[offset]=color;
                     if constexpr (sample) {
                         const auto backdrop=cram_[16+(regs_[7]&15)];
                         scan->drawing[line*256+x]=(regs_[1]&0x40) ?

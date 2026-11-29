@@ -10,7 +10,7 @@ int main(int argc,char** argv) {
     oracle::Scaffold scaffold(oracle::Scaffold::originals);
     try {
         if(argc!=3) return 77;
-        auto rom=probe::load(argv[1],argv[2]); if(!rom) return 77;
+        auto rom=probe::load_for_lockstep(argv[1],argv[2]); if(!rom) return 77;
         probe::Harness harness(*rom);
         {
             probe::Harness sweeping(*rom);

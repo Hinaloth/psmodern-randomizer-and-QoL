@@ -249,7 +249,8 @@ void Console::write_port(std::uint16_t raw,std::uint8_t value,std::uint64_t cycl
         psg_.write(value,cycle);
     } else if (port<0xc0) {
         if (video_observer_) video_observer_->video_access(*this,{cycle,port,value,true},writer,entry_sp);
-        if (port&1) { vdp_.write_control(value); sync_deadline_=0; } else vdp_.write_data(value);
+        // The VDP invalidates the deadline when an IRQ-affecting register changes.
+        if (port&1) vdp_.write_control(value); else vdp_.write_data(value);
     }
     record_access({cycle,port,value,true});
 }

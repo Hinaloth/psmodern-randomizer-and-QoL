@@ -721,9 +721,9 @@ std::uint64_t fingerprint(const Machine& m) {
     const auto cycles=m.cycles();h=fnv(&cycles,sizeof cycles,h);
     h=fnv(m.memory().ram().data(),m.memory().ram().size(),h);
     h=fnv(m.memory().cartridge_ram().data(),m.memory().cartridge_ram().size(),h);
-    h=fnv(m.vdp().vram().data(),m.vdp().vram().size(),h);
-    h=fnv(m.vdp().cram().data(),m.vdp().cram().size(),h);
-    h=fnv(m.vdp().registers().data(),m.vdp().registers().size(),h);
+    h=fnv(m.settled_vdp().vram().data(),m.settled_vdp().vram().size(),h);
+    h=fnv(m.settled_vdp().cram().data(),m.settled_vdp().cram().size(),h);
+    h=fnv(m.settled_vdp().registers().data(),m.settled_vdp().registers().size(),h);
     return fnv(m.picture().data(),m.picture().size(),h);
 }
 std::uint64_t writes_hash(const std::vector<PsgWrite>& writes) {
@@ -755,7 +755,7 @@ bool background_changes_before_192(const Machine& before,const FrameInput& input
     copy.set_input(input);
     const auto target=(copy.cycles()/frame_cycles)*frame_cycles+192*228+4;
     copy.run_until_cycle(target);
-    return background_vram_differs(frame_start,copy.vdp().vram(),before.vdp().registers()[2]);
+    return background_vram_differs(frame_start,copy.settled_vdp().vram(),before.settled_vdp().registers()[2]);
 }
 bool family(std::uint8_t mode) {
     return mode==0x08 || mode==0x09 || mode==0x0A || mode==0x0B || mode==0x0C || mode==0x0E || mode==0x0F;
@@ -896,13 +896,13 @@ void recording_part(const Setup& s,const std::string& stem) {
     });
     Counts c;
     // VRAM at the frame observer of the current and of the previous run.
-    std::array<std::uint8_t,0x4000> frame_vram=on.machine().vdp().vram(),previous_frame_vram=frame_vram;
+    std::array<std::uint8_t,0x4000> frame_vram=on.machine().settled_vdp().vram(),previous_frame_vram=frame_vram;
     // The state the pairing rule reads, also at the frame observer (where
     // the wide view captures): mode, registers 0, 1, 8, 9 and the camera bytes.
     std::array<std::uint8_t,11> frame_state{};
     on.set_frame_probe([&](const Machine& m) {
-        frame_vram=m.vdp().vram();
-        const auto& regs=m.vdp().registers();
+        frame_vram=m.settled_vdp().vram();
+        const auto& regs=m.settled_vdp().registers();
         frame_state={m.peek(0xC202),regs[0],regs[1],regs[8],regs[9],m.peek(0xC300),m.peek(0xC301),m.peek(0xC302),
                      m.peek(0xC304),m.peek(0xC305),m.peek(0xC306)};
     });
@@ -953,7 +953,7 @@ void recording_part(const Setup& s,const std::string& stem) {
             previous_frame_vram=frame_vram;
             const Machine* before=nullptr;std::optional<Machine> saved;
             const auto& m0=on.machine();
-            const bool candidate=family(m0.peek(0xC202)) && m0.vdp().registers()[0]==0x26 && (m0.vdp().registers()[1]&0x40);
+            const bool candidate=family(m0.peek(0xC202)) && m0.settled_vdp().registers()[0]==0x26 && (m0.settled_vdp().registers()[1]&0x40);
             if(candidate) { saved.emplace(m0);before=&*saved; }
             auto out=on.run(input);
             check(!out.save_error,stem+": save error");
@@ -1052,7 +1052,7 @@ void recording_part(const Setup& s,const std::string& stem) {
                 if(!was_anchored)++stay;
                 // Centre agreement, unless pattern VRAM changed before line 192.
                 const auto mask=sprite_mask(shown.vdp);
-                const bool late=before && background_vram_differs(shown.vdp.vram,on.machine().vdp().vram(),shown.vdp.registers[2]) &&
+                const bool late=before && background_vram_differs(shown.vdp.vram,on.machine().settled_vdp().vram(),shown.vdp.registers[2]) &&
                                 background_changes_before_192(*before,input,previous_frame_vram);
                 if(late)++c.late_patterns;
                 else { c.centre_pixels+=centre_agrees(*view,on.machine().picture(),&mask,stem+" frame "+std::to_string(n));++c.centre_frames; }
@@ -1126,7 +1126,7 @@ void recording_part(const Setup& s,const std::string& stem) {
             // the window (checked by the centre agreement above).
             const auto& m=on.machine();
             const std::array<std::uint8_t,2> page{m.peek(0xC302),m.peek(0xC306)};
-            if(m.peek(0xC202)==0x09 && prev_c202_after==0x09 && prev.valid && prev.page==page && (m.vdp().registers()[1]&0x40)) {
+            if(m.peek(0xC202)==0x09 && prev_c202_after==0x09 && prev.valid && prev.page==page && (m.settled_vdp().registers()[1]&0x40)) {
                 const game::MapArea area{static_cast<std::uint16_t>(m.peek(0xC260)|(m.peek(0xC261)<<8)),m.peek(0xC262),m.peek(0xC263)};
                 std::uint64_t edited=0;
                 for(unsigned k=0;k<4;++k) {
@@ -1209,7 +1209,7 @@ std::optional<std::uint64_t> play_until(app::FrameDriver& d,const replay::Record
     return std::nullopt;
 }
 bool map_state(const Machine& m,std::uint8_t mode) {
-    return m.peek(0xC202)==mode && m.vdp().registers()[0]==0x26 && (m.vdp().registers()[1]&0x40);
+    return m.peek(0xC202)==mode && m.settled_vdp().registers()[0]==0x26 && (m.settled_vdp().registers()[1]&0x40);
 }
 void centre_check(app::FrameDriver& d,const std::string& what) {
     const auto* view=d.wide_view();

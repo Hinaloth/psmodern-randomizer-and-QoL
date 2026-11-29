@@ -68,7 +68,7 @@ int main(int argc, char** argv) {
     oracle::Scaffold scaffold(oracle::Scaffold::originals);
     try {
     if (argc!=3) return 1;
-    const auto rom=probe::load(argv[1],argv[2]);
+    const auto rom=probe::load_for_lockstep(argv[1],argv[2]);
     if (!rom) { std::cout<<"ROM path missing; skipping.\n"; return 77; }
     const auto start=std::chrono::steady_clock::now();
     probe::Harness harness(*rom);

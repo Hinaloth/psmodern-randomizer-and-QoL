@@ -8,7 +8,7 @@ int main(int argc,char** argv) {
     oracle::Scaffold scaffold(oracle::Scaffold::originals);
     try {
         if (argc!=3) return 1;
-        auto rom=probe::load(argv[1],argv[2]);
+        auto rom=probe::load_for_lockstep(argv[1],argv[2]);
         if (!rom) return 77;
         probe::Harness h(*rom);
         constexpr std::array<unsigned,12> words{0,1,2,0x7F,0x80,0xFF,0x100,0x7FFF,0x8000,0xABCD,0xFFFE,0xFFFF};

@@ -74,6 +74,57 @@ void background() {
     auto off=setup();name(off,0,0,1);reg(off,1,0);finish(off);
     check(at(off,0,0)==0x3f,"display off uses backdrop");
 }
+// Every grouped advance ends at the same dot as the scalar, single-cycle
+// machine. Include the fetch pipeline and pending flags as well as the image.
+void partial_scanlines() {
+    auto grouped=setup();
+    bytes(grouped,0x3f00,{0,0,0,0,0xd0});
+    bytes(grouped,0x3f80,{32,2,32,2,160,2,160,2});
+    name(grouped,0,0,1);name(grouped,1,1,2);
+    auto scalar=grouped;
+    Vdp::PaletteScan a{},b{};
+    unsigned iteration=0;
+    for (std::uint64_t cycle=0;cycle<frame+228;++iteration) {
+        const auto end=cycle+1+(iteration*31)%141;
+        for (auto* v:{&grouped,&scalar}) {
+            if (iteration%17==0) reg(*v,1,(iteration&4) ? 0x40 : 0);
+            if (iteration%7==0) reg(*v,8,iteration&255);
+            if (iteration%11==0) reg(*v,0,iteration&255);
+            if (iteration%5==0) timed_byte(*v,0x3800+(iteration&63),iteration);
+            if (iteration%19==0) (void)v->read_data();
+            if (iteration%13==0) (void)v->read_status(0);
+        }
+        grouped.sync(end,a);
+        while (cycle<end) scalar.sync(++cycle,b);
+        check(grouped==scalar,"partial scanline differs from single-cycle advancement");
+        check(a.drawing==b.drawing && a.completed==b.completed,"partial scanline palette differs");
+    }
+}
+// End exactly at dot 341 and just into the next line. The exposed
+// pipeline and the drawn picture must agree at both kinds of boundary.
+void full_scanlines(bool sample) {
+    auto grouped=setup();
+    bytes(grouped,0x3f00,{0,0,0xd0});
+    bytes(grouped,0x3f80,{32,2,32,2});
+    name(grouped,0,0,1);name(grouped,1,1,2);
+    auto scalar=grouped;
+    Vdp::PaletteScan a{},b{};
+    std::uint64_t cycle=0;
+    for (unsigned n=1;n<=160;++n) {
+        const auto end=3*n*228u-(n%3==0);
+        for (auto* v:{&grouped,&scalar}) {
+            reg(*v,8,n%8);
+            reg(*v,1,(n%9) ? 0x40 : 0);
+        }
+        if (sample) grouped.sync(end,a); else grouped.sync(end);
+        while (cycle<end) {
+            ++cycle;
+            if (sample) scalar.sync(cycle,b); else scalar.sync(cycle);
+        }
+        check(grouped==scalar,"full scanlines differ from single-cycle advancement");
+        if (sample) check(a.drawing==b.drawing && a.completed==b.completed,"full scanline palette differs");
+    }
+}
 void background_color_zero() {
     auto v=setup();
     bytes(v,0xc000,{0x10},3);
@@ -344,7 +395,7 @@ void regression(unsigned finding) {
     } else throw std::runtime_error("Unknown regression");
 }
 }
-int main() { try { background();background_color_zero();timed_background();sprites();sprite_flags();scroll();register_masks();
+int main() { try { full_scanlines(false);full_scanlines(true);partial_scanlines();background();background_color_zero();timed_background();sprites();sprite_flags();scroll();register_masks();
     for(unsigned finding=1;finding<=7;++finding) regression(finding);
     std::cout<<"VDP picture tests passed.\n";return 0;
 } catch(const std::exception& e) { std::cerr<<e.what()<<'\n';return 1; } }

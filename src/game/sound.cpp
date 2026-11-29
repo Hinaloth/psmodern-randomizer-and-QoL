@@ -387,7 +387,8 @@ void register_sound(RoutineRegistry& registry) {
     k::add_segment(registry,{12,0x837A},k::segment(dispatch,{k::core_final_at(0x837D)},{.inherited_stack=2}),[](auto& z) { return set_voice_bank(z); });
     k::add_segment(registry,sound::ack,k::segment(sound::ack,{k::returned_at(0x8425)}),[](auto& z) { return acknowledge(z); });
     k::add_segment(registry,sound::pair,k::segment(sound::pair,{k::returned_at(0x842E)}),[](auto& z) { return lookup_pair(z); });
-    k::add_segment(registry,sound::address,k::segment(sound::address,{k::returned_at(0x8438)}),[](auto& z) { return lookup_address(z); });
+    k::add_segment(registry,sound::address,k::segment(sound::address,{k::returned_at(0x8438)}),
+                   map_kit::mapped_constant(4+7+11+11+7+6+7+4+10),[](auto& z) { return lookup_address(z); });
     k::add_segment(registry,clear,k::segment(clear,{k::returned_at(0x803A)}),[](auto& z) { return clear_controls(z); });
     k::add_segment(registry,silence,k::segment(silence,{k::core_final_at(0x8026,-4)},{.scratch_stack=4}),[](auto& z) { return prepare_silence(z); });
     // Other port numbers can control mapping or interrupts. The game enters

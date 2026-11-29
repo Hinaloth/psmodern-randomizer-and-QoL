@@ -47,6 +47,29 @@ void run() {
     saved_memory.set_memory_control(0);
     check(saved_memory.read(0xc000)==0xab && saved_memory.read(0x9fff)==0x71,"re-enable memory");
 
+    // Check the actual 1 KiB page offsets, including bank changes hidden
+    // behind cartridge RAM. The first page always belongs to bank zero.
+    psmodern::Memory paged(rom);
+    for (unsigned bank=0;bank<32;++bank) {
+        const std::array<unsigned,3> banks{bank,31-bank,bank^15};
+        paged.write(0xfffc,8);
+        for (unsigned slot=0;slot<3;++slot)
+            paged.write(static_cast<std::uint16_t>(0xfffd+slot),static_cast<std::uint8_t>(banks[slot]));
+        paged.set_memory_control(0x40);
+        check(!paged.read_page(0) && !paged.read_page(0xbfff),"disabled cartridge exposes no pages");
+        paged.set_memory_control(0);
+        check(paged.read_page(0xa000)==paged.cartridge_ram().data(),"slot two still mirrors cartridge RAM");
+        paged.write(0xfffc,0);
+        const auto copy=paged;
+        for (unsigned page=0;page<48;++page) {
+            const unsigned mapped_bank=page==0 ? 0 : banks[page/16];
+            const auto* expected=rom->data()+mapped_bank*0x4000+(page%16)*0x400;
+            const auto address=static_cast<std::uint16_t>(page*0x400+0x3ff);
+            check(paged.read_page(address)==expected && copy.read_page(address)==expected,
+                  "all ROM pages retain the selected bank and in-bank offset");
+        }
+    }
+
     psmodern::Memory moved(std::move(saved_memory));
     using Kind=psmodern::Memory::Kind;
     check(saved_memory.mapping(0).kind==Kind::unmapped && saved_memory.read(0)==0xff,

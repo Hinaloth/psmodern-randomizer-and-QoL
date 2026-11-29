@@ -79,16 +79,21 @@ void add_tick_next_voice(RoutineRegistry& registry,std::uint16_t at) {
 }
 }
 void register_sound_tick(RoutineRegistry& registry) {
+    // LD DE, ADD IX,DE, POP BC and DJNZ on the restored B.
+    const map_kit::MappedTiming next_voice{[](const Machine& m) {
+        const auto high=static_cast<std::uint16_t>(m.cpu().sp.uint16_value+1);
+        return 10+15+10+(m.memory().read(high)==1 ? 8 : 13);
+    }};
     k::add_segment(registry,{12,0x8053},k::segment(unit,{k::conditional_at(0x8057)}),[](auto& z) { return choose_voice_group(z); });
     k::add_segment(registry,{12,0x805A},k::segment(unit,{k::conditional_at(0x8064,-2)},{.scratch_stack=2}),[](auto& z) { return begin_first_group(z); });
     k::add_segment(registry,{12,0x8060},k::segment(unit,{k::conditional_at(0x8064,-2)},{.scratch_stack=2}),[](auto& z) { return first_group_iteration(z); });
     k::add_segment(registry,{12,0x8066},k::segment(unit,{k::core_final_at(0x806A)},{.scratch_stack=2,.inherited_stack=2}),[](auto& z) { return call_first_tone(z); });
-    k::add_segment(registry,{12,0x806D},k::segment(unit,{k::conditional_at(0x8073,2)},{.inherited_stack=2}),[](auto& z) { return next_first_voice(z); });
+    k::add_segment(registry,{12,0x806D},k::segment(unit,{k::conditional_at(0x8073,2)},{.inherited_stack=2}),next_voice,[](auto& z) { return next_first_voice(z); });
     k::add_segment(registry,{12,0x8076},k::segment(unit,{k::core_final_at(0x807A)},{.scratch_stack=2,.inherited_stack=2}),[](auto& z) { return call_first_noise(z); });
     k::add_segment(registry,{12,0x807F},k::segment(unit,{k::conditional_at(0x8089,-2)},{.scratch_stack=2}),[](auto& z) { return begin_second_group(z); });
     k::add_segment(registry,{12,0x8085},k::segment(unit,{k::conditional_at(0x8089,-2)},{.scratch_stack=2}),[](auto& z) { return second_group_iteration(z); });
     k::add_segment(registry,{12,0x808B},k::segment(unit,{k::core_final_at(0x808F)},{.scratch_stack=2,.inherited_stack=2}),[](auto& z) { return call_second_tone(z); });
-    k::add_segment(registry,{12,0x8092},k::segment(unit,{k::conditional_at(0x8098,2)},{.inherited_stack=2}),[](auto& z) { return next_second_voice(z); });
+    k::add_segment(registry,{12,0x8092},k::segment(unit,{k::conditional_at(0x8098,2)},{.inherited_stack=2}),next_voice,[](auto& z) { return next_second_voice(z); });
     k::add_segment(registry,{12,0x809B},k::segment(unit,{k::core_final_at(0x809F)},{.scratch_stack=2,.inherited_stack=2}),[](auto& z) { return call_second_noise(z); });
     add_tick_return(registry,0x8075);
     add_tick_next_voice(registry,0x807D);

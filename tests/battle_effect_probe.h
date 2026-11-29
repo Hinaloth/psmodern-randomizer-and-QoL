@@ -39,7 +39,7 @@ void compare_call(Machine &machine, RoutineRegistry &registry, Controls controls
     original.begin_session();
     auto compare = [&](bool final) {
         const auto expected = original.take_psg_writes(), actual = machine.take_psg_writes();
-        probe::check(expected == actual, "effect ordered sound writes/cycles: " + context);
+        if (expected != actual) throw std::runtime_error("effect ordered sound writes/cycles: " + context);
         (void)original.take_samples();
         (void)machine.take_samples();
         // Prefix and HALT continuations are not instruction boundaries.
@@ -58,7 +58,7 @@ void compare_call(Machine &machine, RoutineRegistry &registry, Controls controls
         }
     };
     for (unsigned steps = 0; machine.cpu().pc.uint16_value != stop; ++steps) {
-        probe::check(steps < 30000000, "effect failed to return: " + context);
+        if (steps >= 30000000) throw std::runtime_error("effect failed to return: " + context);
         const Pad input = controls(machine);
         machine.set_pad(0, input);
         original.set_pad(0, input);
@@ -70,8 +70,8 @@ void compare_call(Machine &machine, RoutineRegistry &registry, Controls controls
         }
         while (original.cycles() < machine.cycles())
             original.step_in_session();
-        probe::check(original.cycles() == machine.cycles(),
-                     "effect instruction boundary differs: " + context);
+        if (original.cycles() != machine.cycles())
+            throw std::runtime_error("effect instruction boundary differs: " + context);
         if (steps % 256 == 0)
             compare(false);
     }

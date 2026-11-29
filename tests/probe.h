@@ -37,12 +37,13 @@
 #endif
 
 namespace psmodern::probe {
-inline void check(bool condition, const std::string& message) { if (!condition) throw std::runtime_error(message); }
+inline void check(bool condition, std::string_view message) { if (!condition) throw std::runtime_error(std::string(message)); }
 
 struct Rom {
     std::shared_ptr<const Memory::Rom> image;
     std::string sha1;
     RomVersion version;
+    bool shared_for_lockstep=false;
     // The byte at a bank:address of the image, for expectations read from the
     // player's ROM rather than written into the tests.
     std::uint8_t byte(unsigned bank, std::uint16_t address) const { return image->at(bank*0x4000u+(address&0x3fffu)); }
@@ -59,6 +60,18 @@ inline std::optional<Rom> load(const char* path, std::string_view region) {
     auto image=std::make_shared<Memory::Rom>(std::istreambuf_iterator<char>(file),std::istreambuf_iterator<char>());
     auto digest=sha1(*image);
     return Rom{std::move(image),std::move(digest),version};
+}
+
+// Some exhaustive suites reset the verifier hundreds of thousands of times
+// on the same cartridge. Match the independently loaded file once.
+inline std::optional<Rom> load_for_lockstep(const char* path, std::string_view region) {
+    auto rom=load(path,region);
+    if (rom) {
+        auto shared=oracle::share_opcode_image(rom->image);
+        rom->shared_for_lockstep=shared!=rom->image;
+        rom->image=std::move(shared);
+    }
+    return rom;
 }
 
 // The entry state of one probe. Everything not named here comes from the
@@ -205,18 +218,18 @@ public:
         const auto scaffold=registry_.census().scaffold_steps;
         const auto cycle=machine.cycles(), fetches=machine.opcode_fetches();
         if (verified) {
-            if (!reusable_lockstep_) reusable_lockstep_.emplace(machine,"probe",oracle::Mode::instructions);
-            else reusable_lockstep_->reset(machine,"probe",oracle::Mode::instructions);
-            try { reusable_lockstep_->step(machine,&registry_); }
+            auto& lockstep=start_lockstep(machine,"probe");
+            try { lockstep.step(machine,&registry_); }
             catch (const std::exception& error) {
                 throw std::runtime_error(std::string(error.what())+" ["+describe(entry,machine)+"]");
             }
         } else machine.step(registry_);
         if (exit_sink) *exit_sink=routine(entry).last_exit;
         const auto& after=routine(entry).counters;
-        check(after.cpp_calls==before.cpp_calls+1 && after.fallback_calls==before.fallback_calls,
-              "probe did not run in C++: "+describe(entry,machine)+reasons(before,after));
-        check(registry_.census().scaffold_steps==scaffold,"a probe of the game ran test scaffolding: "+describe(entry,machine));
+        if (after.cpp_calls!=before.cpp_calls+1 || after.fallback_calls!=before.fallback_calls)
+            throw std::runtime_error("probe did not run in C++: "+describe(entry,machine)+reasons(before,after));
+        if (registry_.census().scaffold_steps!=scaffold)
+            throw std::runtime_error("a probe of the game ran test scaffolding: "+describe(entry,machine));
         return {machine.cycles()-cycle,machine.opcode_fetches()-fetches};
     }
     // For a state the lockstep cannot stop on as one step: the original runs
@@ -230,9 +243,10 @@ public:
         const auto cycle=machine.cycles(), fetches=machine.opcode_fetches();
         machine.step(registry_);
         const auto& after=routine(entry).counters;
-        check(after.cpp_calls==before.cpp_calls+1 && after.fallback_calls==before.fallback_calls,
-              "probe did not run in C++: "+describe(entry,machine)+reasons(before,after));
-        check(registry_.census().scaffold_steps==scaffold,"a probe of the game ran test scaffolding: "+describe(entry,machine));
+        if (after.cpp_calls!=before.cpp_calls+1 || after.fallback_calls!=before.fallback_calls)
+            throw std::runtime_error("probe did not run in C++: "+describe(entry,machine)+reasons(before,after));
+        if (registry_.census().scaffold_steps!=scaffold)
+            throw std::runtime_error("a probe of the game ran test scaffolding: "+describe(entry,machine));
         std::string fields;
         for (const auto& difference:oracle::differences(machine,original,oracle::Scope::whole)) fields+=" "+difference;
         for (const auto& difference:oracle::queue_differences(machine,original)) fields+=" "+difference;
@@ -354,9 +368,7 @@ public:
                     }
                 } else m.schedule_nmi(m.cycles()+k);
                 const auto before=routine(entry).counters;
-                if (!reusable_lockstep_) reusable_lockstep_.emplace(m,"sweep",oracle::Mode::instructions);
-                else reusable_lockstep_->reset(m,"sweep",oracle::Mode::instructions);
-                auto& lockstep=*reusable_lockstep_;
+                auto& lockstep=start_lockstep(m,"sweep");
                 SweepAcceptance evidence{kind,k};
                 const auto& census=registry_.census();
                 bool responded=false;
@@ -390,20 +402,22 @@ public:
                               "sweep: the response did not push the interrupted PC and jump to the vector: "+describe(entry,m));
                     };
                     for (unsigned steps=0;routine(entry).counters.cpp_calls==before.cpp_calls;++steps) {
-                        check(steps<200000 && routine(entry).counters.fallback_calls==before.fallback_calls,
-                              "sweep did not reach the segment in C++: "+describe(entry,m));
+                        if (steps>=200000 || routine(entry).counters.fallback_calls!=before.fallback_calls)
+                            throw std::runtime_error("sweep did not reach the segment in C++: "+describe(entry,m));
                         step();
                     }
                     if (accepted) {
                         const auto& body=routine(entry).counters;
                         evidence.inside_body=(kind ? body.nmi_deliveries-before.nmi_deliveries : body.irq_deliveries-before.irq_deliveries)>0;
                         for (unsigned steps=0;!evidence.inside_body && !responded;++steps) {
-                            check(steps<200000,"sweep: the interrupt was never taken (not injected?): "+describe(entry,m)+
-                                                   (kind ? " NMI +" : " IRQ +")+std::to_string(k));
+                            if (steps>=200000)
+                                throw std::runtime_error("sweep: the interrupt was never taken (not injected?): "+describe(entry,m)+
+                                                         (kind ? " NMI +" : " IRQ +")+std::to_string(k));
                             step();
                         }
                         for (unsigned steps=0;responded && !evidence.returned;++steps) {
-                            check(steps<200000,"sweep: the handler never returned to the interrupted code: "+describe(entry,m));
+                            if (steps>=200000)
+                                throw std::runtime_error("sweep: the handler never returned to the interrupted code: "+describe(entry,m));
                             step();
                         }
                         accepted->push_back(evidence);
@@ -411,7 +425,8 @@ public:
                     loop.synchronize();
                 }
                 const auto& after=routine(entry).counters;
-                check(registry_.census().scaffold_steps==0,"a sweep of the game ran test scaffolding: "+describe(entry,m));
+                if (registry_.census().scaffold_steps!=0)
+                    throw std::runtime_error("a sweep of the game ran test scaffolding: "+describe(entry,m));
                 ++result.runs;
                 result.irq_deliveries+=static_cast<unsigned>(after.irq_deliveries-before.irq_deliveries);
                 result.nmi_deliveries+=static_cast<unsigned>(after.nmi_deliveries-before.nmi_deliveries);
@@ -426,6 +441,12 @@ public:
     SweepRun last_sweep_run() const { return last_sweep_run_; }
 
 private:
+    oracle::Lockstep& start_lockstep(const Machine& machine, const char* label) {
+        if (!reusable_lockstep_) reusable_lockstep_.emplace(machine,label,oracle::Mode::instructions);
+        else if (rom_.shared_for_lockstep) reusable_lockstep_->reset_probe(machine,label);
+        else reusable_lockstep_->reset(machine,label,oracle::Mode::instructions);
+        return *reusable_lockstep_;
+    }
     static unsigned long process_id();
     static std::string describe(RoutineEntry entry, const Machine& machine) {
         return "entry "+std::to_string(entry.bank)+":"+std::to_string(entry.address)+

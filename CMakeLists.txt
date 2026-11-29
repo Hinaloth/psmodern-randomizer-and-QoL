@@ -230,11 +230,15 @@ if(BUILD_TESTING)
         get_filename_component(stem "${rec}" NAME_WE)
         set(test_name "rom_${region}_fm_${stem}")
         add_test(NAME "${test_name}" COMMAND psmodern_fm_session_tests "${game_path}" "${PSMODERN_ROM_JP}" "${rec}" "${PSMODERN_REFERENCE_DIR}")
-        set_tests_properties("${test_name}" PROPERTIES SKIP_RETURN_CODE 77 LABELS "rom;fm_replay")
+        set_tests_properties("${test_name}" PROPERTIES SKIP_RETURN_CODE 77 LABELS "rom;fm_replay" PROCESSORS 2)
+        # These long replays otherwise move to the end after isolated profiling.
+        if(stem MATCHES "^(boss|ending|dungeon-walk-[12])$")
+          set_property(TEST "${test_name}" PROPERTY COST 30)
+        endif()
       endforeach()
       add_test(NAME rom_${region}_fm_speed COMMAND psmodern_fm_session_tests "${game_path}" "${PSMODERN_ROM_JP}"
         "${CMAKE_CURRENT_SOURCE_DIR}/recordings/${region}/first-battle.psrec" "${PSMODERN_REFERENCE_DIR}" speed)
-      set_tests_properties(rom_${region}_fm_speed PROPERTIES SKIP_RETURN_CODE 77 LABELS "rom;fast")
+      set_tests_properties(rom_${region}_fm_speed PROPERTIES SKIP_RETURN_CODE 77 LABELS "rom;fast" PROCESSORS 2)
     endforeach()
     add_test(NAME rom_sound_storage COMMAND psmodern_sound_storage_tests "${PSMODERN_ROM_US}" "${PSMODERN_ROM_BR}" "${PSMODERN_ROM_JP}")
     set_tests_properties(rom_sound_storage PROPERTIES SKIP_RETURN_CODE 77 LABELS "fast;rom")
@@ -645,7 +649,9 @@ if(BUILD_TESTING)
       set(_z80_test_file "")
     endif()
     add_test(NAME ${suite} COMMAND psmodern_z80_conformance "${_z80_test_file}" cpm)
-    set_tests_properties(${suite} PROPERTIES SKIP_RETURN_CODE 77 LABELS conformance)
+    # Both exhaustive runs occupy a core for tens of seconds. Start them
+    # early even when isolated measurements have lowered their learned cost.
+    set_tests_properties(${suite} PROPERTIES SKIP_RETURN_CODE 77 LABELS conformance COST 40)
   endforeach()
   foreach(suite z80flags z80memptr z80ccf)
     if(_z80_test_prefix)
@@ -1083,7 +1089,7 @@ if(BUILD_TESTING)
       # Four recordings (five with the US field-menu one) on two threads each, then two holds with two drivers.
       psmodern_add_test(rom_${_menu_region}_menu_observed psmodern_menu_base_tests "${_menu_inputs}"
         "${CMAKE_CURRENT_BINARY_DIR}/menu-${_menu_region}/hold")
-      set_tests_properties(rom_${_menu_region}_menu_observed PROPERTIES SKIP_RETURN_CODE 77 LABELS "rom;menu" PROCESSORS 2)
+      set_tests_properties(rom_${_menu_region}_menu_observed PROPERTIES SKIP_RETURN_CODE 77 LABELS "rom;menu" PROCESSORS 2 COST 30)
     endforeach()
   endif()
   # ---- End of the milestone 12 block.
@@ -1142,7 +1148,9 @@ if(BUILD_TESTING)
       set(_links_dir "${CMAKE_CURRENT_SOURCE_DIR}/recordings/${_region}/playthrough")
       set(_reference "${PSMODERN_REFERENCE_DIR}/${_region}/playthrough")
       add_test(NAME rom_${_region}_playthrough_chain COMMAND psmodern_playthrough_tests chain "${_rom}" "${_links_dir}" "${_reference}")
-      set_tests_properties(rom_${_region}_playthrough_chain PROPERTIES LABELS "playthrough;rom" PROCESSORS 2)
+      # Reserve the four slots for each long chain at the start. An isolated
+      # chain run can otherwise leave its CTest cost below a single link's.
+      set_tests_properties(rom_${_region}_playthrough_chain PROPERTIES LABELS "playthrough;rom" PROCESSORS 4 COST 1000)
       file(GLOB _links CONFIGURE_DEPENDS "${_links_dir}/link-*.psrec")
       foreach(_link IN LISTS _links)
         get_filename_component(_stem "${_link}" NAME_WE)
@@ -1151,6 +1159,9 @@ if(BUILD_TESTING)
           "${CMAKE_CURRENT_BINARY_DIR}/playthrough-census/${_region}/${_stem}.tsv")
         add_test(NAME rom_${_region}_playthrough_${_stem}_plain COMMAND psmodern_playthrough_tests plain
           "${_rom}" "${_link}" "${_reference}/${_stem}" "${CMAKE_CURRENT_BINARY_DIR}/playthrough-work/${_region}/${_stem}")
+        # Run strict links before the shorter plain replays even after an
+        # isolated timing has reset CTest's learned cost for one link.
+        set_tests_properties(rom_${_region}_playthrough_${_stem} PROPERTIES COST 500)
         # A 40,000-frame link under strict lockstep takes several minutes.
         set_tests_properties(rom_${_region}_playthrough_${_stem} rom_${_region}_playthrough_${_stem}_plain PROPERTIES
           LABELS "playthrough;rom" TIMEOUT 7200)

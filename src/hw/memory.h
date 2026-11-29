@@ -22,7 +22,7 @@ public:
         : rom_(o.rom_), ram_(o.ram_), cartridge_ram_(o.cartridge_ram_),
           cart_ram_data_(o.cart_ram_data_), banks_(o.banks_), mapper_control_(o.mapper_control_),
           memory_control_(o.memory_control_), cartridge_ram_dirty_(o.cartridge_ram_dirty_),
-          cart_ram_version_(o.cart_ram_version_), ram_pages_(o.ram_pages_) {
+          cart_ram_version_(o.cart_ram_version_), rom_page_offsets_(o.rom_page_offsets_) {
         update_ram_pages();
     }
     Memory& operator=(const Memory& o) {
@@ -31,7 +31,7 @@ public:
             cartridge_ram_ = o.cartridge_ram_; cart_ram_data_ = o.cart_ram_data_;
             banks_ = o.banks_; mapper_control_ = o.mapper_control_;
             memory_control_ = o.memory_control_; cartridge_ram_dirty_ = o.cartridge_ram_dirty_;
-            cart_ram_version_ = o.cart_ram_version_; ram_pages_ = o.ram_pages_;
+            cart_ram_version_ = o.cart_ram_version_; rom_page_offsets_ = o.rom_page_offsets_;
             update_ram_pages();
         }
         return *this;
@@ -41,7 +41,7 @@ public:
           cartridge_ram_(std::move(o.cartridge_ram_)), cart_ram_data_(o.cart_ram_data_),
           banks_(o.banks_), mapper_control_(o.mapper_control_),
           memory_control_(o.memory_control_), cartridge_ram_dirty_(o.cartridge_ram_dirty_),
-          cart_ram_version_(o.cart_ram_version_), ram_pages_(o.ram_pages_) {
+          cart_ram_version_(o.cart_ram_version_), rom_page_offsets_(o.rom_page_offsets_) {
         update_ram_pages();
         o.reset_moved_from();
     }
@@ -51,7 +51,7 @@ public:
             cartridge_ram_ = std::move(o.cartridge_ram_); cart_ram_data_ = o.cart_ram_data_;
             banks_ = o.banks_; mapper_control_ = o.mapper_control_;
             memory_control_ = o.memory_control_; cartridge_ram_dirty_ = o.cartridge_ram_dirty_;
-            cart_ram_version_ = o.cart_ram_version_; ram_pages_ = o.ram_pages_;
+            cart_ram_version_ = o.cart_ram_version_; rom_page_offsets_ = o.rom_page_offsets_;
             update_ram_pages();
             o.reset_moved_from();
         }
@@ -59,16 +59,16 @@ public:
     }
 
     const std::uint8_t* read_page(std::uint16_t address) const noexcept {
+        const auto offset = rom_page_offsets_[address >> 10];
+        if (offset >= 0) {
+            // A mutable alias may replace or resize the vector between reads.
+            const auto* base = rom_data();
+            return base ? base + offset : nullptr;
+        }
         if (address >= 0xc000) return ram_pages_[(address >> 10) & 15u];
-        if (memory_control_ & 0x40) return nullptr;
-        if (address >= 0x8000 && (mapper_control_ & 0x08))
+        if (address >= 0x8000 && !(memory_control_ & 0x40) && (mapper_control_ & 0x08))
             return cart_ram_data_ + (address & 0x1c00u);
-        // Read the vector's current storage. A const shared pointer may have
-        // been converted from a shared pointer with mutable aliases.
-        const auto* rom=rom_data();
-        if (!rom) return nullptr;
-        const unsigned bank=address < 0x0400 ? 0u : banks_[address >> 14];
-        return rom + bank * 0x4000u + (address & 0x3c00u);
+        return nullptr;
     }
     std::uint8_t read(std::uint16_t address) const {
         if (const auto* page = read_page(address)) [[likely]]
@@ -91,10 +91,16 @@ public:
                 // absent on the 8 KiB chip; the remaining features are outside
                 // this cartridge's observed use. All bits still write through.
                 if (address == 0xfffc) {
+                    const auto changed = mapper_control_ ^ value;
                     mapper_control_ = value;
+                    if (changed & 8) update_rom_slot(2);
                 } else {
                     const unsigned slot = address - 0xfffd;
-                    banks_[slot] = static_cast<std::uint8_t>(value & 31);
+                    const auto bank = static_cast<std::uint8_t>(value & 31);
+                    if (banks_[slot] != bank) {
+                        banks_[slot] = bank;
+                        update_rom_slot(slot);
+                    }
                 }
             }
         } else if (address >= 0x8000 && !(memory_control_ & 0x40) && (mapper_control_ & 0x08)) {
@@ -119,6 +125,8 @@ public:
         const auto changed = static_cast<std::uint8_t>(memory_control_ ^ value);
         memory_control_ = value;
         if (changed & 0x10) update_ram_pages();
+        if (changed & 0x40)
+            for (unsigned slot = 0; slot < 3; ++slot) update_rom_slot(slot);
     }
     std::uint8_t memory_control() const { return memory_control_; }
     bool io_enabled() const { return !(memory_control_ & 0x04); }
@@ -170,6 +178,7 @@ private:
     void replace_rom_image(std::shared_ptr<const Rom> image) noexcept {
         rom_ = std::move(image);
     }
+    void update_rom_slot(unsigned slot) noexcept;
     void update_ram_pages() noexcept {
         if (memory_control_ & 0x10) {
             for (unsigned p = 48; p < 64; ++p) ram_pages_[p-48] = nullptr;
@@ -186,6 +195,7 @@ private:
     std::uint8_t memory_control_ = initial_state::memory_control;
     bool cartridge_ram_dirty_ = false;
     std::uint64_t cart_ram_version_ = 1;
+    std::array<std::int32_t, 64> rom_page_offsets_{};
     std::array<const std::uint8_t*, 16> ram_pages_{};
 };
 }

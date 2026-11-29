@@ -111,6 +111,13 @@ inline void check_opcode_impl(const Machine& engine, std::uint16_t address, Opco
     }
 }
 }
+std::shared_ptr<const Memory::Rom> share_opcode_image(std::shared_ptr<const Memory::Rom> image) {
+    if (image) {
+        for (const auto& reference:images())
+            if (*reference.owner==*image) return reference.owner;
+    }
+    return image;
+}
 void check_opcode(const Machine& engine, std::uint16_t address, OpcodePattern pattern) {
     checks.fetch_add(1,std::memory_order_relaxed);
     static thread_local ImageMatch cache;
@@ -373,6 +380,19 @@ void Lockstep::reset(const Machine& engine, std::string label, Mode mode) {
     image_cache_={};
     opcode_cache_.fill(0);
     proven_={};
+}
+void Lockstep::reset_probe(const Machine& engine, std::string label) {
+    reset(engine,std::move(label),Mode::instructions);
+    // Only the private, immutable objects returned by share_opcode_image
+    // prove image identity. Copies and modified fixtures use the usual scan.
+    const auto& image=engine.memory().image();
+    const auto& list=images();
+    for (std::size_t i=0;i<list.size();++i) {
+        if (list[i].owner!=image) continue;
+        const auto* other=list.size()==2 ? &list[1-i] : nullptr;
+        image_cache_={image,image.get(),list[i].data,other ? other->data : nullptr,other ? other->size : 0};
+        break;
+    }
 }
 Lockstep::Loop::Loop(Lockstep& lockstep, Machine& engine)
     : session_(std::make_unique<Session>(lockstep,engine)) {}

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "oracle/native_machine.h"
 #include <Z80.h>
+#include <cstddef>
+#include <cstring>
 #include <iostream>
 #include <tuple>
 
@@ -320,28 +322,25 @@ std::uint64_t NativeMachine::step_in_session() {
 bool NativeMachine::equal_boundary_core(const Console& engine) const {
     const auto& ca=engine.cpu();
     const auto& cb=core_bus_->core;
-    const std::uint32_t diff1=
-        (ca.pc.uint16_value ^ cb.pc.uint16_value) |
-        (ca.af.uint16_value ^ cb.af.uint16_value) |
-        (ca.sp.uint16_value ^ cb.sp.uint16_value) |
-        (ca.bc.uint16_value ^ cb.bc.uint16_value) |
-        (ca.de.uint16_value ^ cb.de.uint16_value) |
-        (ca.hl.uint16_value ^ cb.hl.uint16_value) |
-        (ca.memptr.uint16_value ^ cb.memptr.uint16_value) |
-        (ca.af_.uint16_value ^ cb.af_.uint16_value) |
-        (ca.bc_.uint16_value ^ cb.bc_.uint16_value) |
-        (ca.de_.uint16_value ^ cb.de_.uint16_value) |
-        (ca.hl_.uint16_value ^ cb.hl_.uint16_value) |
-        (ca.ix_iy[0].uint16_value ^ cb.ix_iy[0].uint16_value) |
-        (ca.ix_iy[1].uint16_value ^ cb.ix_iy[1].uint16_value);
+    // Both register files lay out IX/IY, PC and SP in one block, and
+    // MEMPTR through I in another. XY and the core's saved R7 are scratch.
+    // Check for padding at compile time before comparing object bytes.
+    static_assert(offsetof(Z80,xy)-offsetof(Z80,ix_iy)==8 &&
+                  offsetof(::Z80,xy)-offsetof(::Z80,ix_iy)==8);
+    static_assert(offsetof(Z80,im)-offsetof(Z80,memptr)==20 &&
+                  offsetof(::Z80,r7)-offsetof(::Z80,memptr)==20);
+    const auto* a=reinterpret_cast<const unsigned char*>(&ca);
+    const auto* b=reinterpret_cast<const unsigned char*>(&cb);
+    if (std::memcmp(a+offsetof(Z80,ix_iy),b+offsetof(::Z80,ix_iy),8) ||
+        std::memcmp(a+offsetof(Z80,memptr),b+offsetof(::Z80,memptr),20)) return false;
     const std::uint32_t diff2=
-        (ca.r ^ cb.r) | (ca.q ^ cb.q) | (ca.i ^ cb.i) |
+        (ca.q ^ cb.q) |
         (ca.iff1 ^ cb.iff1) | (ca.iff2 ^ cb.iff2) | (ca.im ^ cb.im) |
         (ca.halt_line ^ cb.halt_line) | (ca.resume ^ cb.resume) |
         (engine.open_bus() ^ open_bus_) | (engine.io_control() ^ io_control_) |
         (engine.pause_nmi_level() ^ pause_nmi_level_) |
         (engine.sampled_int() ^ sampled_int_) | (engine.sampled_nmi() ^ sampled_nmi_);
-    if ((diff1 | diff2) || engine.opcode_fetches()!=opcode_fetches_ || engine.cycles()!=cycle_) [[unlikely]]
+    if (diff2 || engine.opcode_fetches()!=opcode_fetches_ || engine.cycles()!=cycle_) [[unlikely]]
         return false;
     if (ca.request | cb.request | static_cast<unsigned>(engine.sampled_int()) | static_cast<unsigned>(sampled_int_)) [[unlikely]] {
         auto ra=ca.request;

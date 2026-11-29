@@ -670,7 +670,7 @@ int main(int argc, char** argv) {
     registration();
     if (argc==1) { std::cout<<"Encounter registration checks passed.\n"; return 0; }
     if (argc!=3) return 1;
-    const auto rom=probe::load(argv[1],argv[2]);
+    const auto rom=probe::load_for_lockstep(argv[1],argv[2]);
     if (!rom) { std::cout<<"ROM path missing; skipping.\n"; return 77; }
     const auto start=std::chrono::steady_clock::now();
     auto seconds=[&] { return std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count(); };

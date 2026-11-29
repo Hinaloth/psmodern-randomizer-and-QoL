@@ -171,6 +171,15 @@ template<class Logic> void add_segment(RoutineRegistry& registry, RoutineEntry e
                                        std::source_location where=std::source_location::current()) {
     registry.add_exact(entry,std::move(spec),std::move(bound),make_body(std::move(logic)),where);
 }
+template<class Formula, class Logic>
+void add_segment(RoutineRegistry& registry, RoutineEntry entry, SegmentSpec spec,
+                 map_kit::MappedTiming<Formula> timing, Logic logic,
+                 std::source_location where=std::source_location::current()) {
+    auto bound=timing.bound([logic](const Machine& m, std::uint64_t maximum) {
+        return menu_kit::cost(m,logic,maximum);
+    });
+    registry.add_exact(entry,std::move(spec),std::move(bound),make_body(logic),where);
+}
 // With an explicit entry guard (see kit::Guard).
 template<class Logic> void add_segment(RoutineRegistry& registry, RoutineEntry entry, SegmentSpec spec,
                                        kit::Guard guard, Logic logic,

@@ -135,7 +135,7 @@ void run_native(Machine& machine, RoutineEntry entry, std::uint8_t a) {
 }
 constexpr std::uint16_t view_buffer=0xD000, view_buffer_end=0xD600;   // 32 x 24 name-table entries
 bool picture_differs(const Machine& a, const Machine& b) {
-    if (a.vdp().vram()!=b.vdp().vram() || a.vdp().cram()!=b.vdp().cram()) return true;
+    if (a.settled_vdp().vram()!=b.settled_vdp().vram() || a.settled_vdp().cram()!=b.settled_vdp().cram()) return true;
     for (std::uint16_t at=view_buffer;at<view_buffer_end;++at) if (a.peek(at)!=b.peek(at)) return true;
     return false;
 }

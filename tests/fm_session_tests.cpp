@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <chrono>
 #include <iostream>
+#include <future>
 
 using namespace psmodern;
 using namespace psmodern::app;
@@ -68,25 +69,66 @@ int replay_session(const fs::path& game,const fs::path& jp,const fs::path& path,
     auto compare=[&](const Machine& m){
         check(snapshot && snapshot->equivalent(m),"FM changed the machine at a frame boundary");
     };
-    psg->set_frame_probe(compare);fm->set_frame_probe(compare);
+    fm->set_frame_probe(compare);
     bool audible=false;
     Resampler host(48000);
     const auto frames=speed_test ? std::min(recording.frames,std::uint64_t{1300}) : recording.frames;
+    // The muted driver and the Z80 have their own machines and save folders.
+    // Capture the muted hardware inside its probe: run() can end a segment
+    // past the frame boundary. Only one batch per driver runs at a time.
+    struct ReferenceFrame {
+        Console muted_state;
+        FrameOutput muted;
+        std::vector<PsgWrite> native_writes;
+        PsgSamples native_samples;
+    };
+    constexpr unsigned batch_size=32;
+    const auto speed_at=[](std::uint64_t frame) { return frame<273 ? 1u : frame<627 ? 2u : frame<1003 ? 4u : 1u; };
+    std::optional<Console> muted_snapshot;
+    psg->set_frame_probe([&](const Machine& m) {
+        check(!muted_snapshot,"Duplicate muted frame probe");
+        muted_snapshot.emplace(m);
+    });
+    const auto read_batch=[&](std::uint64_t first) {
+        std::vector<ReferenceFrame> result;
+        const auto end=std::min(frames,first+batch_size);
+        result.reserve(end-first);
+        for (auto frame=first;frame<end;++frame) try {
+            if (speed_test) psg->speed(speed_at(frame));
+            const auto input=recording.input_at(frame);
+            native->run_frame(input);
+            auto output=psg->run(input);
+            check(muted_snapshot.has_value(),"Missing muted frame probe");
+            result.push_back({std::move(*muted_snapshot),std::move(output),native->take_psg_writes(),native->take_samples()});
+            muted_snapshot.reset();
+        } catch(const std::exception& e) {
+            throw std::runtime_error("Reference frame "+std::to_string(frame)+": "+e.what());
+        }
+        return result;
+    };
+    auto pending=std::async(std::launch::async,read_batch,0);
+    std::vector<ReferenceFrame> batch;
     for(std::uint64_t frame=0;frame<frames;++frame)try {
+        if (frame%batch_size==0) {
+            batch=pending.get();
+            if (frame+batch_size<frames) pending=std::async(std::launch::async,read_batch,frame+batch_size);
+        }
+        const auto& reference=batch[frame%batch_size];
         if(speed_test) {
-            const unsigned speed=frame<273 ? 1 : frame<627 ? 2 : frame<1003 ? 4 : 1;
-            for(auto* driver:{bare.get(),psg.get(),fm.get()})driver->speed(speed);
+            const unsigned speed=speed_at(frame);
+            for(auto* driver:{bare.get(),fm.get()})driver->speed(speed);
             continuous->speed(speed);
             fm->choose_fm(frame<400 || frame>=470);
         }
         const auto input=recording.input_at(frame);
-        native->run_frame(input);
-        const auto a=bare->run(input),b=psg->run(input),c=fm->run(input);
+        const auto a=bare->run(input),c=fm->run(input);
+        const auto& b=reference.muted;
+        check(snapshot && snapshot->equivalent(reference.muted_state),"Muted FM changed the machine at a frame boundary");
         snapshot.reset();
         if(c.audio_error)throw std::runtime_error(*c.audio_error);
         if(b.audio_error)throw std::runtime_error(*b.audio_error);
         check(!a.audio_error && !a.save_error && !b.save_error && !c.save_error,"Host failed during playback");
-        check(a.writes==native->take_psg_writes() && a.samples==native->take_samples(),"Original PSG differs from the Z80");
+        check(a.writes==reference.native_writes && a.samples==reference.native_samples,"Original PSG differs from the Z80");
         check(a.writes==b.writes && a.writes==c.writes && a.samples==b.samples && a.samples==c.samples,
               "Sound selection changed the game's PSG bus or PCM");
         check(a.playback==b.playback && a.playback_sample_cycles==b.playback_sample_cycles,"Silent JP engine changed the PSG heard");

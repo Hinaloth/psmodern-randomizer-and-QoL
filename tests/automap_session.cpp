@@ -109,7 +109,7 @@ bool same(const Machine& x,const Machine& y,std::uint64_t frame) {
        p.af.uint16_value!=q.af.uint16_value || p.bc.uint16_value!=q.bc.uint16_value || p.de.uint16_value!=q.de.uint16_value ||
        p.hl.uint16_value!=q.hl.uint16_value)return false;
     if(x.memory().ram()!=y.memory().ram() || x.memory().cartridge_ram()!=y.memory().cartridge_ram() || x.picture()!=y.picture() ||
-       x.vdp().vram()!=y.vdp().vram())return false;
+       x.settled_vdp().vram()!=y.settled_vdp().vram())return false;
     return frame%32 || x.equivalent(y);
 }
 std::size_t count(const std::vector<MapEvent>& log,MapEvent::Kind kind) {

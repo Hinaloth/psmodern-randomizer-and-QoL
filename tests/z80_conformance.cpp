@@ -14,9 +14,7 @@
 namespace {
 struct Bus {
     std::array<std::uint8_t,65536> mem{};
-    bool protect_rom = false;
-    bool woodmass = false;
-    bool cpm = false;
+    enum class Mode { cpm, woodmass, rak };
     bool trapped = false;
     bool bypass_trap = false;
     zuint16 trap_pc = 0;
@@ -25,10 +23,10 @@ struct Bus {
     ZInt32 saved_data{};
     Z80* cpu = nullptr;
     static Bus& of(void* p) { return *static_cast<Bus*>(p); }
-    static zuint8 opcode(void* p, zuint16 a) {
+    template<Mode mode> static zuint8 opcode(void* p, zuint16 a) {
         auto& b = of(p);
-        const bool is_trap = b.cpm ? (a == 0 || a == 5)
-            : (b.woodmass ? (a == 0x80e6 || a == 0x70f2) : (a == 0 || a == 0x10));
+        const bool is_trap = mode == Mode::cpm ? (a == 0 || a == 5)
+            : (mode == Mode::woodmass ? (a == 0x80e6 || a == 0x70f2) : (a == 0 || a == 0x10));
         if (is_trap && !b.bypass_trap && a == b.cpu->pc.uint16_value && !b.cpu->resume) [[unlikely]] {
             b.trapped = true;
             b.trap_pc = a;
@@ -38,14 +36,15 @@ struct Bus {
             b.saved_data = b.cpu->data;
             return Z80_HALT;
         }
-        return b.woodmass && a==0x1601 ? 0xc9 : b.mem[a];
+        return mode == Mode::woodmass && a==0x1601 ? 0xc9 : b.mem[a];
     }
     static void on_halt(void* p, zuint8 signal) {
         auto& b = of(p);
         if (signal == 1 && b.trapped) z80_break(b.cpu);
     }
     static zuint8 read(void* p, zuint16 a) { return of(p).mem[a]; }
-    static void write(void* p, zuint16 a, zuint8 v) { if (!of(p).protect_rom || a >= 0x4000) of(p).mem[a]=v; }
+    static void write(void* p, zuint16 a, zuint8 v) { of(p).mem[a]=v; }
+    static void write_protected(void* p, zuint16 a, zuint8 v) { if (a >= 0x4000) write(p,a,v); }
     static zuint8 input(void*, zuint16 port) { return port&1 ? 0xff : 0xbf; }
     static void output(void*, zuint16, zuint8) {}
 };
@@ -77,15 +76,16 @@ int run(const std::filesystem::path& path, const std::string& kind, const std::f
     const bool cpm=kind=="cpm";
     const bool woody=kind=="wood-flags" || kind=="wood-memptr";
     Bus bus; Z80 cpu{}; auto data=load(path);
-    bus.cpm = cpm; bus.cpu = &cpu;
-    cpu.context=&bus; cpu.fetch_opcode=Bus::opcode; cpu.fetch=Bus::read; cpu.read=Bus::read; cpu.write=Bus::write;
+    bus.cpu = &cpu;
+    cpu.context=&bus;
+    cpu.fetch_opcode=cpm ? Bus::opcode<Bus::Mode::cpm> : woody ? Bus::opcode<Bus::Mode::woodmass> : Bus::opcode<Bus::Mode::rak>;
+    cpu.fetch=Bus::read; cpu.read=Bus::read; cpu.write=cpm ? Bus::write : Bus::write_protected;
     cpu.in=Bus::input; cpu.out=Bus::output; cpu.halt=Bus::on_halt; cpu.options=Z80_MODEL_ZILOG_NMOS; z80_power(&cpu,0);
     // The console's post-BIOS register values (hw/initial_state.h), as before.
     cpu.af.uint16_value=0xab42; cpu.bc.uint16_value=0x0002; cpu.de.uint16_value=0xa51b;
     cpu.bc_.uint16_value=0x0200; cpu.de_.uint16_value=0xc700; cpu.hl_.uint16_value=0xc75f;
     cpu.sp.uint16_value=0xdff0; cpu.r=0x1d; cpu.im=1;
     if (woody) {
-        bus.protect_rom=true; bus.woodmass=true;
         auto rom=load(firmware);
         if (rom.size()!=16384 || data.size()!=5573) throw std::runtime_error("Wrong Woodmass test or firmware size");
         std::copy(rom.begin(),rom.end(),bus.mem.begin());
@@ -99,7 +99,7 @@ int run(const std::filesystem::path& path, const std::string& kind, const std::f
         std::copy(data.begin(),data.end(),bus.mem.begin()+0x100); cpu.pc.uint16_value=0x100;
         cpu.sp.uint16_value=0xfffe; bus.mem[0xfffe]=bus.mem[0xffff]=0;
     } else {
-        bus.protect_rom=true; load_tap(bus,data); cpu.pc.uint16_value=0x8000; cpu.sp.uint16_value=0xffee;
+        load_tap(bus,data); cpu.pc.uint16_value=0x8000; cpu.sp.uint16_value=0xffee;
         cpu.i=0x3f; bus.mem[0xffee]=bus.mem[0xffef]=0; bus.mem[0x10]=0xc9; bus.mem[0x1601]=0xc9;
     }
     std::string text; std::uint64_t cycles=0;
