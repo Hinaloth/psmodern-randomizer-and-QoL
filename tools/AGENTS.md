@@ -20,26 +20,28 @@ require the complete sound-source image at `PSMODERN_ROM_JP`. CI without ROMs do
 replace it. Avoid redundant complete runs; a later production change requires a
 new run.
 
-In Codex delegate the suite to one lightweight test runner (`gpt-6-luna`, low
-effort, no inherited context); in Claude Code start the command in a background
-shell and wait for its notification. Run `ctest --test-dir build-rel -j 16
---output-on-failure --no-tests=error` with UCRT64 on PATH and redirect output to
-a file under `build-rel`; use the machine's logical processor count for `-j` (16
-on the maintainer's machine, where the complete run took about 17 minutes of real
-time at milestone 11). The parallel run is the complete run: `CMakeLists.txt`
-keeps the tests that depend on wall-clock time alone (`RUN_SERIAL`) and counts
-each `_options` test, which runs five replays at once, as five processors. Give a new test that starts
-several processes or waits on wall-clock time the same properties. The runner
-reports the command, exit code, counts (passed, failed and skipped), failed and
-skipped test names and output path; it does not diagnose, edit or rerun on its
-own. Do not change the checkout or build during the run. If a runner or
-background execution is unavailable, report that validation is pending.
+Use a durable background command with completion notification or a lightweight
+runner that stays alive through exit. Use another supported executor if it
+preserves the environment, isolation and completion evidence. Hold the checkout
+and build fixed during the run. If those conditions cannot be met, report
+validation pending.
+
+Run `ctest --test-dir build-rel -LE '^playthrough$' -j 16 --output-on-failure --no-tests=error`
+with UCRT64 on PATH and redirect output to a file under `build-rel`. Set
+`-j` to the machine's logical processor count (16 on the maintainer's machine).
+The exact label filter selects the normal suite with playthrough registration
+on or off. The fast test `playthrough_start_rules` stays in the normal suite.
+CMake runs wall-clock tests alone (`RUN_SERIAL`) and counts each five-replay
+`_options` test as five processors. Give new tests with those constraints the
+corresponding properties. Report the command, exit code, passed/failed/skipped
+counts, names of failures or skips, and evidence path. A delegated runner
+leaves diagnosis, edits and reruns to the coordinator.
 
 **The playthrough group** (milestone 19, label `playthrough`) is not part of the
 complete suite. It runs once at milestone closure, on the final production
 build, beside the complete run. It is not run before a release. Configure
 `build-rel` with `-DPSMODERN_PLAYTHROUGH_TESTS=ON` and run `ctest --test-dir
-build-rel -L playthrough -j 16 --output-on-failure --no-tests=error` in the
+build-rel -L '^playthrough$' -j 16 --output-on-failure --no-tests=error` in the
 same way, with output redirected to `build-rel/playthrough.log`. It needs both
 ROM paths and `PSMODERN_REFERENCE_DIR`. It holds the chain links and part 3's
 recordings (`recordings/<us|br>/playthrough/extra/`, three tests each), the

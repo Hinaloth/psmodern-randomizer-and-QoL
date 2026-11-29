@@ -37,6 +37,14 @@ completion. Logs are under `build-rel/`.
   trap cases, 1,200 video observations and 5,000 audio intervals against `0ca4cf3`.
   The standalone registry-header client compiles under GCC and Clang on Windows.
 
+The current protocol in `tools/AGENTS.md` selects the normal suite with
+`-LE '^playthrough$'` and the closure group with `-L '^playthrough$'`.
+Future runs may use an equivalent executor that preserves the validated
+environment and evidence. CTest inventory checks found the same 459 normal
+tests with registration on and off, plus 378 disjoint closure tests when on.
+The maintainer's build remains configured with registration off. The test
+executions above predate this documentation change.
+
 ## Pending
 
 The remaining platform check is to validate the build on macOS and exercise

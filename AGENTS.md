@@ -206,9 +206,8 @@ conversation re-read on every model call.
   continue.
 - Delegate mechanical, read-heavy work (disassembly sweeps, trace
   comparisons, inventories) to one lightweight subagent without conversation
-  context that returns a short summary. The complete suite follows
-  `tools/AGENTS.md` (a lightweight runner in Codex, a background shell in
-  Claude Code). The main agent keeps design decisions and code edits.
+  context that returns a short summary. The complete suite follows the executor and evidence
+  requirements in `tools/AGENTS.md`. The main agent keeps design decisions and code edits.
 - Do not re-derive what the docs already settle; reference the plan instead
   of restating it; reports ~100 lines, detail in side files.
 
