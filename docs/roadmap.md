@@ -48,7 +48,8 @@ refresh, 2026-11-21), 1.3.0 (the Japanese FM soundtrack, milestone 17,
 2026-11-26) and 1.4.0 (the FILL widescreen choice and a speed indicator that
 hides itself, 2026-11-27), and 1.5.0 (experimental Enhanced interface,
 SMS Power! v2.6.1 imports, and a universal macOS download alongside Windows
-and Android, 2026-11-29).
+and Android, 2026-11-29). Release 1.5.1 adds direct download and installation
+of the supported SMS Power! scripts from the launcher (2026-11-29).
 
 ## Next milestones
 

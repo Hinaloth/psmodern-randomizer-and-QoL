@@ -429,3 +429,12 @@ failure passed in isolation on the same build. All three download checksums
 matched, and the macOS executable reported 1.5.0 on both architectures. The
 release was built from `2aeab55`.
 [GitHub release](https://github.com/carbiecarbie/psmodern/releases/tag/v1.5.0)
+
+## Release 1.5.1 - SMS Power! installation from the launcher (2026-11-29)
+
+The launcher can download and install the verified v2.6.1 source ZIP. When
+a player selects a ROM patch package, the manual importer directs them to
+**Source code (zip)**. The maintainer accepted the Windows installer.
+The release ships Windows x64, a signed Android APK (ARM64 and ARMv7) and
+a universal macOS ZIP. All three published downloads matched their SHA-256
+checksums. [GitHub release](https://github.com/carbiecarbie/psmodern/releases/tag/v1.5.1)

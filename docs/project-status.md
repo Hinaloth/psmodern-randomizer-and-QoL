@@ -6,11 +6,12 @@ English script on either supported cartridge. Both use the Enhanced interface
 and show dialogue one letter at a time. The same save works with all languages.
 [Milestone 21 results](milestone-21-plan.md)
 
-The latest published release, **1.5.0** (2026-11-29), includes the experimental
-Enhanced interface and both importable SMS Power! English scripts. It ships a
-Windows x64 ZIP, a signed Android APK (ARM64 and ARMv7, `versionCode 10500`),
-and a universal macOS ZIP (Apple silicon and Intel, macOS 11 or later).
-[GitHub release](https://github.com/carbiecarbie/psmodern/releases/tag/v1.5.0)
+The latest published release, **1.5.1** (2026-11-29), can download and install
+both SMS Power! English scripts directly from the launcher. Manual import
+identifies the correct v2.6.1 source ZIP when a player selects a ROM patch.
+The release includes Windows x64, a signed Android APK for ARM64 and ARMv7
+(`versionCode 10501`), and a universal macOS ZIP for Apple silicon and Intel.
+[GitHub release](https://github.com/carbiecarbie/psmodern/releases/tag/v1.5.1)
 
 Phantasy Star runs from the player's US Rev-A or Brazilian cartridge image.
 The whole game runs in C++ (milestone 14, see its [plan](milestone-14-plan.md)).
