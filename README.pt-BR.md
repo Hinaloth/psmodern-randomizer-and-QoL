@@ -22,6 +22,11 @@ desligados.
 | --- | --- | --- |
 | ![Tela inicial do PSModern](docs/images/start-screen.png) | ![Menu de Opções no estilo das janelas do próprio jogo](docs/images/options.png) | ![Uma cidade no modo tela larga 16:9 de 344x192](docs/images/widescreen.png) |
 
+<p align="center">
+  <img src="docs/images/enhanced-battle.png" width="512" alt="Alis escolhendo um comando contra Medusa, com os pontos de vida e magia dos quatro integrantes do grupo"><br>
+  <em>Combate contra Medusa com a interface opcional NOVA.</em>
+</p>
+
 ## Reescrito em C++, sem emulador Z80
 
 O projeto começou rodando o cartucho original em um Z80 virtual e reescrevendo

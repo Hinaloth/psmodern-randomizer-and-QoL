@@ -21,6 +21,11 @@ cartridge — plus optional quality-of-life features that all start off.
 | --- | --- | --- |
 | ![PSModern start screen](docs/images/start-screen.png) | ![In-game Options overlay in the cartridge's window style](docs/images/options.png) | ![A town in the 344x192 16:9 widescreen view](docs/images/widescreen.png) |
 
+<p align="center">
+  <img src="docs/images/enhanced-battle.png" width="512" alt="Alis choosing a battle command against Medusa, with HP and MP shown for all four party members"><br>
+  <em>Fighting Medusa with the optional Enhanced interface.</em>
+</p>
+
 ## Rebuilt in C++, no Z80 emulator
 
 PSModern started by running the original cartridge on a virtual Z80 and
