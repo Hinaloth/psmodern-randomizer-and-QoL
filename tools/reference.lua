@@ -3,13 +3,13 @@
 local cfg=dofile([[CONFIG_PATH]])
 -- CE logs callback errors and can keep running to a successful stop later.
 -- Make any failed callback fatal, with a diagnostic the launcher can preserve.
-local failed=false
+local finished=false
 local function guard(callback)
     return function(...)
-        if failed then return end
+        if finished then return end
         local ok,message=xpcall(callback,tostring,...)
         if not ok then
-            failed=true
+            finished=true
             local f=io.open(cfg.out.."capture-error.txt","wb")
             if f then f:write(message);f:close() end
             emu.stop(1)
@@ -123,7 +123,13 @@ local function capture(cycle,undo_after)
         end
         put(prefix..d[1]..".bin",data)
     end
-    if frame==cfg.frames then boundaries:close();put("complete.txt",tostring(frame));emu.stop(0) end
+    if frame==cfg.frames then
+        boundaries:close()
+        put("complete.txt",tostring(frame))
+        -- MesenCE can deliver another callback while the stop is pending.
+        finished=true
+        emu.stop(0)
+    end
 end
 emu.addMemoryCallback(function()
     -- The next exec is suitable only if no interrupt entry followed the

@@ -573,8 +573,7 @@ if(BUILD_TESTING)
   set_tests_properties(replay_unit replay_tools PROPERTIES LABELS fast)
   add_test(NAME reference_driver COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/reference_driver_tests.py
     $<TARGET_FILE:psmodern_replay_runner> "${PSMODERN_REFERENCE_EXECUTABLE}")
-  # Runs alone under ctest -j: on a loaded machine MesenCE can start one more frame after the
-  # capture script's last-frame emu.stop(0), and the script then fails on the missing input.
+  # Runs alone under ctest -j because the idle HALT check uses a wall-clock deadline.
   set_tests_properties(reference_driver PROPERTIES SKIP_RETURN_CODE 77 LABELS conformance RUN_SERIAL TRUE)
   add_executable(psmodern_app_tests tests/app_tests.cpp)
   target_link_libraries(psmodern_app_tests PRIVATE psmodern_app)

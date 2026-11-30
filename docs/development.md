@@ -1785,9 +1785,11 @@ Lua uses relative paths from that portable home, including for non-ASCII output
 paths. Only a completed capture and manifest are published as the requested
 folder; failed preparation, process execution or hashing removes the staging folder.
 Callback failures stop the reference immediately and are reported by the launcher;
-CE otherwise logs Lua errors and can continue with incomplete frame files. The
-Lua timeout is set in the fresh configuration, because CE's command-line numeric
-setting parser ignores `ScriptTimeout` without reporting an error.
+CE otherwise logs Lua errors and can continue with incomplete frame files.
+After writing the completion marker, the capture ignores callbacks while the
+emulator stops. The fresh configuration sets the Lua timeout because CE's
+command-line numeric setting parser ignores `ScriptTimeout` without reporting
+an error.
 No existing MesenCE data folder is reused. SMS1, export NTSC, zero-filled RAM,
 FM off and both SMS controllers are specified explicitly. No firmware is copied,
 so no BIOS is loaded. Lua sets scanline and V counter to zero before the first

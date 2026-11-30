@@ -1,6 +1,7 @@
 """Real reference-driver regression with authored Z80 programs, no game ROM."""
 import hashlib
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -8,12 +9,43 @@ import tempfile
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
 from compare_frames import compare
 
+def delayed_stop_driver(driver, folder):
+    folder.mkdir()
+    copy=folder/'reference.py'
+    shutil.copyfile(driver,copy)
+    shutil.copyfile(driver.with_name('compare_frames.py'),folder/'compare_frames.py')
+    prelude="""\
+local stop=emu.stop
+local add_event_callback=emu.addEventCallback
+local stop_requested=false
+emu.stop=function(code)
+    if code==0 then stop_requested=true else stop(code) end
+end
+emu.addEventCallback=function(callback,event)
+    if event~=emu.eventType.startFrame then
+        return add_event_callback(callback,event)
+    end
+    return add_event_callback(function()
+        local late=stop_requested
+        callback()
+        if late then
+            local marker=assert(io.open("../late-start-frame.txt","wb"))
+            assert(marker:close())
+            stop(0)
+        end
+    end,event)
+end
+"""
+    capture=driver.with_suffix('.lua').read_text(encoding='ascii')
+    copy.with_suffix('.lua').write_text(prelude+capture,encoding='ascii')
+    return copy
+
 runner,executable=sys.argv[1:3]
 if not executable or not Path(executable).exists():raise SystemExit(77)
 driver=Path(sys.argv[3]) if len(sys.argv)>3 else Path(__file__).resolve().parents[1]/'tools/reference.py'
 with tempfile.TemporaryDirectory(prefix='reference-boundary-') as folder:
     root=Path(folder)
-    for mode in ("nop","vram","halt"):
+    for mode in ("nop","vram","halt","late-stop"):
         delayed_vram=mode=="vram"
         data=bytearray(512*1024)
         # Set R1, then enable INT just before the frame boundary. The NOP
@@ -37,8 +69,17 @@ with tempfile.TemporaryDirectory(prefix='reference-boundary-') as folder:
                        '\ncart-ram '+hashlib.sha1(bytes(8192)).hexdigest()+'\nend 1\n',encoding='ascii',newline='\n')
         actual=root/(stem+'-ps');expected=root/(stem+'-saída 漢字')
         subprocess.run([runner,rom,rec,'--dump','all','--out',actual],check=True)
-        subprocess.run([sys.executable,'-B',driver,executable,rom,rec,'--dump','all','--out',expected,
-                        '--reference-label','instruction boundary regression'],check=True)
+        # Delay the final stop until the next real startFrame callback, even
+        # when the emulator would ordinarily stop before that event arrives.
+        capture_driver=delayed_stop_driver(driver,root/'late-stop-driver') if mode=="late-stop" else driver
+        subprocess.run([sys.executable,'-B',capture_driver,executable,rom,rec,'--dump','all','--out',expected,
+                        '--reference-label','instruction boundary regression'],check=True,
+                       timeout=30 if mode=="late-stop" else None)
+        if mode=="late-stop":
+            if not (expected/'late-start-frame.txt').is_file():
+                raise RuntimeError('MesenCE did not deliver the extra startFrame callback')
+            if any(expected.glob('frame-000002.*')):
+                raise RuntimeError('Extra startFrame callback wrote a frame after capture completed')
         # Both independent producers must publish the boundary CPU and the
         # per-frame port-write stream; the normal comparison checks the hashes.
         for result in (actual, expected):
