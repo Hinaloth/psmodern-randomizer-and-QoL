@@ -74,7 +74,12 @@ InstalledTranslation TranslationImport::publish(const std::filesystem::path& sou
     } while (in);
     const auto closed=std::fclose(out.release());
     if (!in.eof() || in.bad() || closed) throw std::runtime_error("Cannot copy translation ZIP.");
-    const auto members=read_translation_archive(stage);
+    return install(read_translation_archive(stage));
+}
+InstalledTranslation TranslationImport::publish(std::span<const unsigned char> archive) {
+    return install(read_translation_archive(archive));
+}
+InstalledTranslation TranslationImport::install(const TranslationMembers& members) {
     auto pack=std::make_shared<TranslationPack>(parse_translation(members));
     std::string cache;
     cache.reserve(cache_size);

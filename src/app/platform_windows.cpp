@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/platform.h"
 #include "app/localization.h"
+#include "app/translation_download.h"
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
 #include <SDL_syswm.h>
@@ -17,9 +18,38 @@
 #include <commdlg.h>
 #include <objbase.h>
 #include <shellapi.h>
+#include <wininet.h>
+#include <array>
 #endif
 
 namespace psmodern::app {
+#ifdef _WIN32
+void fetch_translation(TranslationDownload& download) {
+    auto fail=[](const char* operation) { throw std::system_error(GetLastError(),std::system_category(),operation); };
+    using Handle=std::unique_ptr<void,decltype(&InternetCloseHandle)>;
+    Handle session(InternetOpenW(L"PSModern",INTERNET_OPEN_TYPE_PRECONFIG,nullptr,nullptr,0),InternetCloseHandle);
+    if (!session) fail("Opening HTTPS session");
+    DWORD timeout=10000;
+    for (DWORD option:{INTERNET_OPTION_CONNECT_TIMEOUT,INTERNET_OPTION_RECEIVE_TIMEOUT,INTERNET_OPTION_SEND_TIMEOUT})
+        if (!InternetSetOptionW(session.get(),option,&timeout,sizeof(timeout))) fail("Setting HTTPS timeout");
+    constexpr DWORD flags=INTERNET_FLAG_RELOAD|INTERNET_FLAG_NO_CACHE_WRITE|INTERNET_FLAG_NO_COOKIES|
+        INTERNET_FLAG_NO_AUTH|INTERNET_FLAG_NO_UI|INTERNET_FLAG_NO_AUTO_REDIRECT;
+    Handle request(InternetOpenUrlA(session.get(),translation_source_url,nullptr,0,flags,0),InternetCloseHandle);
+    if (!request) fail("Downloading translation");
+    DWORD status=0,size=sizeof(status);
+    if (!HttpQueryInfoW(request.get(),HTTP_QUERY_STATUS_CODE|HTTP_QUERY_FLAG_NUMBER,&status,&size,nullptr))
+        fail("Reading translation HTTP status");
+    if (status!=200) throw std::runtime_error("Translation download returned HTTP "+std::to_string(status));
+    std::array<unsigned char,32768> buffer;
+    DWORD received=0;
+    while (!download.stopped()) {
+        if (!InternetReadFile(request.get(),buffer.data(),buffer.size(),&received)) fail("Reading translation download");
+        if (!received) return;
+        download.append({buffer.data(),received});
+    }
+    throw std::runtime_error("Translation download stopped.");
+}
+#endif
 std::filesystem::path production_save_folder() {
 #ifdef _WIN32
     const auto length=GetEnvironmentVariableW(L"APPDATA",nullptr,0);
@@ -113,6 +143,7 @@ void open_folder(const std::filesystem::path& folder) {
     if (result<=32) throw std::runtime_error("Cannot open the folder (error "+std::to_string(result)+").");
 }
 #else
+void fetch_translation(TranslationDownload&) { throw std::runtime_error("Translation download unavailable on this host."); }
 std::vector<std::string> utf8_arguments(int argc,char** argv) { return {argv,argv+argc}; }
 void attach_parent_console() {}
 std::optional<std::filesystem::path> pick_rom_file(SDL_Window*,Language) {

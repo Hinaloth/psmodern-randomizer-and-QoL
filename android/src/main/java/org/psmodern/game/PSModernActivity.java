@@ -19,6 +19,8 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Locale;
+import java.net.URL;
+import javax.net.ssl.HttpsURLConnection;
 import java.util.concurrent.CountDownLatch;
 
 public final class PSModernActivity extends SDLActivity {
@@ -33,6 +35,7 @@ public final class PSModernActivity extends SDLActivity {
     }
     private Pick pending;
     private boolean closing;
+    private HttpsURLConnection translationRequest;
 
     // SDLThread can be inside chooseDocument when SDLActivity joins it in onDestroy.
     // A provider may block indefinitely. Only SDLThread writes the staging file.
@@ -60,6 +63,36 @@ public final class PSModernActivity extends SDLActivity {
             out.getFD().sync();
         }
         return pick.suffix;
+    }
+
+    // Invoked synchronously on the native download worker. The native sink
+    // enforces the same byte limit as the file picker and checks cancellation.
+    private static native boolean appendTranslation(long sink, byte[] bytes, int length);
+    public void downloadTranslation(String source, long sink) throws IOException {
+        HttpsURLConnection request = (HttpsURLConnection) new URL(source).openConnection();
+        synchronized (this) {
+            if (closing) throw new IOException("Activity is closing.");
+            translationRequest = request;
+        }
+        try {
+            request.setInstanceFollowRedirects(false);
+            request.setUseCaches(false);
+            request.setConnectTimeout(10000);
+            request.setReadTimeout(10000);
+            int status = request.getResponseCode();
+            if (status != 200) throw new IOException("Translation download returned HTTP " + status);
+            try (InputStream input = request.getInputStream()) {
+                byte[] buffer = new byte[32768];
+                int count;
+                while ((count = input.read(buffer)) != -1) {
+                    if (count == 0 || !appendTranslation(sink, buffer, count))
+                        throw new IOException("Translation download stopped.");
+                }
+            }
+        } finally {
+            synchronized (this) { translationRequest = null; }
+            request.disconnect();
+        }
     }
 
     private Pick translation;
@@ -176,6 +209,9 @@ public final class PSModernActivity extends SDLActivity {
     @Override protected void onDestroy() {
         synchronized (this) {
             closing = true;
+            // Wake the download worker before SDLActivity joins the launcher.
+            HttpsURLConnection request = translationRequest;
+            if (request != null) new Thread(request::disconnect, "Stop translation download").start();
             if (translation != null) finishTranslation(translation, null, null);
             if (pending != null) finishPick(pending, null, null, null);
         }

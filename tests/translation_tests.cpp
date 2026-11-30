@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/translation_text.h"
+#include "app/translation_download.h"
 #include "app/frame_driver.h"
 #include "app/retro_font.h"
 #include "game/routines.h"
@@ -75,7 +76,16 @@ void synthetic() {
     auto broken=m;
     broken["en/script.yaml"].replace(first,value.size(),too_many+"<end>");
     refuses([&]{parse_translation(broken);});
+    std::atomic_bool cancelled=false;
+    TranslationDownload transfer(cancelled);
     std::array<unsigned char,22> empty{};
+    transfer.append(empty);
+    cancelled=true;
+    refuses([&]{transfer.append(empty);});
+    check(transfer.bytes.size()==empty.size(),"Cancelled transfer accepted more data");
+    cancelled=false;
+    transfer.bytes.resize(translation_zip_limit-1);
+    refuses([&]{transfer.append(empty);});
     refuses([&]{read_translation_archive(empty);});
 }
 void verify(const TranslationVariant& variant) {
@@ -103,6 +113,11 @@ void storage(const std::filesystem::path& zip) {
     check(!load_translation(temp.path).pack,"New profile already has a pack");
     const auto published=importer.publish(zip);
     check(bool(published.pack) && !published.warning,"Atomic import");
+    const auto archive=read_text_file(zip,translation_zip_limit,"test ZIP");
+    const auto* data=reinterpret_cast<const unsigned char*>(archive.data());
+    check(bool(importer.publish({data,archive.size()}).pack),"Downloaded archive failed to install");
+    refuses([&]{importer.publish({data,archive.size()-1});});
+    check(bool(load_translation(temp.path).pack),"Interrupted download damaged the installation");
     const auto invalid=temp.path/"invalid.zip";
     std::ofstream(invalid,std::ios::binary)<<"incomplete";
     refuses([&]{importer.publish(invalid);});

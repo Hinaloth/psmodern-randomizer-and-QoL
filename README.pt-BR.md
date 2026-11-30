@@ -94,8 +94,8 @@ Extras opcionais:
   inicial. Veja [Fontes e preferências de som](docs/player-controls.md#sound)
   (em inglês).
 - **Traduções inglesas do SMS Power!:** abra **TRADUCAO SMS POWER!** na tela
-  inicial, baixe **Source code (zip)** na
-  [versão oficial 2.6.1][sms-power-release], importe esse ZIP e escolha
+  inicial e escolha **Baixar e instalar**. Para instalar manualmente, importe
+  **Source code (zip)** da [versão oficial 2.6.1][sms-power-release]. Escolha
   **SMS POWER!** ou **SMS LITERAL** em **Idioma**.
 
 ### Windows

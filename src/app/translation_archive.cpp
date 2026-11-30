@@ -125,7 +125,7 @@ TranslationMembers read_translation_archive(std::span<const unsigned char> bytes
         const auto next=paths.lower_bound(child);
         if (next!=paths.end() && next->first.starts_with(child)) invalid("Translation ZIP file also used as directory.");
     }
-    if (result.size()!=std::size(manifest)) invalid("Required SMS Power! v2.6.1 members are missing.");
+    if (result.size()!=std::size(manifest)) throw TranslationSourceRequired();
     return result;
 }
 TranslationMembers read_translation_archive(const std::filesystem::path& path) {

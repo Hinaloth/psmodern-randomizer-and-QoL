@@ -151,9 +151,10 @@ already seen.
 
 ## Language
 
-From the start screen, open **SMS POWER! TRANSLATION**. The official release
-button opens v2.6.1. Download **Source code (zip)**, choose **Import ZIP**,
-then select **SMS POWER!** or **SMS LITERAL** in Language and save. Both
+From the start screen, open **SMS POWER! TRANSLATION** and choose **Download and
+install**. To install from a local file, choose **Import Source code (zip)** and
+select the official v2.6.1 source archive, `psrp-2.6.1.zip`. Then select
+**SMS POWER!** or **SMS LITERAL** in Language and save. Both
 use English for PSModern's menus and enable Enhanced while selected. If
 the imported pack becomes unavailable, play starts in the cartridge's own
 language. Import the ZIP again to recover the saved choice.

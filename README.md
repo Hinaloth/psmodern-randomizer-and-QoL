@@ -88,8 +88,8 @@ Optional add-ons:
   `c9a40ddd217c58dddcd6b5c0fe66c3a50d3e68e4`) via **ADD ROM** on the start
   screen. See [Sound sources and preferences](docs/player-controls.md#sound).
 - **SMS Power! English scripts:** open **SMS POWER! TRANSLATION** on the start
-  screen, download **Source code (zip)** from the
-  [official v2.6.1 release][sms-power-release], import that ZIP, and choose
+  screen and choose **Download and install**. For manual installation, import
+  **Source code (zip)** from the [official v2.6.1 release][sms-power-release]. Choose
   **SMS POWER!** or **SMS LITERAL** in **Language**.
 
 ### Windows

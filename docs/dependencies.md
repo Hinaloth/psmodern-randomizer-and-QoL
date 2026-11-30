@@ -128,7 +128,7 @@ universal (`arm64` and `x86_64`) with a minimum of macOS 11.0; the `x86_64`
 slice was also run under Rosetta. SDL2 2.32.10 is built from the same source
 archive as the Android build (SHA-256 above) as a static universal library, so
 `PSModern.app` links only libraries that ship with macOS (AppKit,
-UniformTypeIdentifiers and the frameworks SDL2 uses). A static SDL2 exports
+UniformTypeIdentifiers, libcurl for the optional translation download, and the frameworks SDL2 uses). A static SDL2 exports
 only `SDL2::SDL2-static`; `CMakeLists.txt` aliases it to `SDL2::SDL2`.
 
 `src/app/platform_macos.mm` is the platform layer: saves under

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/platform.h"
 #include "app/rom_import.h"
+#include "app/translation_download.h"
 #include "SDL.h"
 #include <android/log.h>
 #include <jni.h>
@@ -71,6 +72,32 @@ std::optional<std::filesystem::path> pick_translation_file(SDL_Window*,Language)
     if (!name.starts_with("picked-") || !name.ends_with(".zip") || name.find('/')!=name.npos)
         throw std::runtime_error("Invalid translation staging name.");
     return production_save_folder()/"translations"/name;
+}
+extern "C" JNIEXPORT jboolean JNICALL Java_org_psmodern_game_PSModernActivity_appendTranslation(
+    JNIEnv* env,jclass,jlong sink,jbyteArray data,jint length) {
+    auto& download=*reinterpret_cast<TranslationDownload*>(sink);
+    auto* bytes=env->GetByteArrayElements(data,nullptr);
+    if (!bytes) return JNI_FALSE;
+    bool accepted=true;
+    try { download.append({reinterpret_cast<const unsigned char*>(bytes),static_cast<std::size_t>(length)}); }
+    catch (...) { accepted=false; }
+    env->ReleaseByteArrayElements(data,bytes,JNI_ABORT);
+    return accepted;
+}
+void fetch_translation(TranslationDownload& download) {
+    auto* env=static_cast<JNIEnv*>(SDL_AndroidGetJNIEnv());
+    if (!env || env->PushLocalFrame(8)<0) throw std::runtime_error("Cannot start translation download.");
+    struct Frame {JNIEnv* env; ~Frame(){env->PopLocalFrame(nullptr);}} frame{env};
+    auto activity=static_cast<jobject>(SDL_AndroidGetActivity());
+    if (!activity) throw std::runtime_error("Android activity unavailable.");
+    auto method=env->GetMethodID(env->GetObjectClass(activity),"downloadTranslation","(Ljava/lang/String;J)V");
+    auto source=method ? env->NewStringUTF(translation_source_url) : nullptr;
+    if (source) env->CallVoidMethod(activity,method,source,reinterpret_cast<jlong>(&download));
+    if (env->ExceptionCheck()) {
+        env->ExceptionDescribe();
+        env->ExceptionClear();
+        throw std::runtime_error("Could not download the translation.");
+    }
 }
 void open_folder(const std::filesystem::path&) { throw std::logic_error("Folder action is hidden on Android."); }
 }

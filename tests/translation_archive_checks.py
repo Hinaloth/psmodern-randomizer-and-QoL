@@ -29,6 +29,7 @@ def main(executable):
         verify(executable, folder, [("a", ""), ("a/b", "")], "used as directory")
         verify(executable, folder, [("../notes", "")], "Ambiguous")
         verify(executable, folder, [(str(i), "") for i in range(2001)], "directory")
+        verify(executable, folder, [("ps1jert.en.bps", "patch"), ("README.md", "test")], "Choose Source code (zip)")
         source = "psrp-2.6.1/psrp/script.yaml"
         verify(executable, folder, [(source, "example")], "member size")
         verify(executable, folder, [(source, "x" * 223555)], "differs from")

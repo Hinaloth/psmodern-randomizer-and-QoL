@@ -10,7 +10,9 @@
 #ifdef __ANDROID__
 #include "app/android_controls.h"
 #endif
+#include "app/translation_download.h"
 #include <array>
+#include <future>
 #include <iostream>
 
 namespace psmodern::app {
@@ -73,21 +75,68 @@ public:
 };
 // The information and actions live in the ordinary launcher event loop.
 struct TranslationScreen {
-    bool visible=false,armed=false,failed=false;
-    unsigned selected=0;
+    enum Action : unsigned { download, import_zip, release, back, action_count };
+    enum class Error { none, network, source, storage, browser };
+    bool visible=false,armed=false;
+    unsigned selected=download;
+    Error error=Error::none;
+    std::atomic_bool cancel=false;
+    std::future<std::vector<unsigned char>> transfer;
+
+    ~TranslationScreen() { cancel=true; } // The future joins before cancel is destroyed.
+    void open() {
+        visible=true;
+        armed=false;
+        selected=download;
+        error=Error::none;
+    }
+    void finish_download(InstalledTranslation& installed) {
+        try {
+            auto bytes=transfer.get();
+            if (!cancel) {
+                error=Error::storage;
+                installed=TranslationImport(production_save_folder()).publish(bytes);
+                if (installed.warning) std::cerr<<*installed.warning<<'\n';
+                error=Error::none;
+            }
+        } catch (const std::exception& e) {
+            if (!cancel) {
+                std::cerr<<e.what()<<'\n';
+                if (error==Error::none) error=Error::network;
+            }
+        }
+    }
     void update(MenuInput input,SdlLauncherPlatform& platform,InstalledTranslation& installed) {
+        if (transfer.valid()) {
+            if (input.focused && (input.cancel || input.toggle)) cancel=true;
+            if (transfer.wait_for(std::chrono::seconds(0))==std::future_status::ready) finish_download(installed);
+            armed=false;
+            return;
+        }
         if (!input.focused) {armed=false;return;}
         if (!input.any()) {armed=true;return;}
         if (!armed) return;
         armed=false;
         if (input.cancel || input.toggle) {visible=false;return;}
-        if (input.up!=input.down) {selected=(selected+(input.down ? 1 : 2))%3;return;}
+        if (input.up!=input.down) {selected=(selected+(input.down ? 1 : action_count-1))%action_count;return;}
         if (!input.accept) return;
-        failed=false;
+        error=Error::none;
         try {
-            if (selected==2) {visible=false;return;}
-            if (selected==0) {
-                sdl_check(SDL_OpenURL("https://github.com/maxim-zhao/psrp/releases/tag/v2.6.1")==0,"Opening official release");
+            if (selected==back) {visible=false;return;}
+            if (selected==release) {
+                if (SDL_OpenURL("https://github.com/maxim-zhao/psrp/releases/tag/v2.6.1")!=0) {
+                    error=Error::browser;
+                    throw std::runtime_error(SDL_GetError());
+                }
+                return;
+            }
+            if (selected==download) {
+                cancel=false;
+                transfer=std::async(std::launch::async,[this] {
+                    TranslationDownload body(cancel);
+                    fetch_translation(body);
+                    return std::move(body.bytes);
+                });
                 return;
             }
             TranslationImport importer(production_save_folder());
@@ -98,7 +147,13 @@ struct TranslationScreen {
 #endif
             installed=importer.publish(*path);
             if (installed.warning) std::cerr<<*installed.warning<<'\n';
-        } catch(const std::exception& e) {std::cerr<<e.what()<<'\n';failed=true;}
+        } catch(const TranslationSourceRequired& e) {
+            std::cerr<<e.what()<<'\n';
+            error=Error::source;
+        } catch(const std::exception& e) {
+            std::cerr<<e.what()<<'\n';
+            if (error==Error::none) error=selected==download ? Error::network : Error::storage;
+        }
     }
     void render(std::span<std::uint32_t> pixels,Language language,const InstalledTranslation& installed) const {
         const bool br=language==Language::portuguese;
@@ -114,17 +169,28 @@ struct TranslationScreen {
             br ? "Frank Cifaldi - edição localizada" : "Frank Cifaldi - localized script editing"};
         for (unsigned i=0;i<roles.size();++i) retro::text(pixels,14,27+12*i,roles[i]);
         retro::divider(pixels,14,102,228);
-        const std::array actions{br ? "Abrir página oficial" : "Open official release",
+        const std::array<const char*,action_count> actions{br ? "Baixar e instalar" : "Download and install",
                                  br ? "Importar Source code (zip)" : "Import Source code (zip)",
+                                 br ? "Abrir página oficial" : "Open official release",
                                  br ? "Voltar" : "Back"};
         for (unsigned i=0;i<actions.size();++i) {
             if (i==selected) retro::text(pixels,14,109+15*i,"▸",retro::gold);
             retro::text(pixels,25,109+15*i,actions[i],i==selected ? retro::gold : retro::white);
         }
-        const auto status=failed ? (br ? "Falha. Verifique o ZIP ou a conexão." : "Failed. Check the ZIP or connection.") :
-            installed.warning ? (br ? "Verifique ou reimporte o pacote." : "Check or reimport the pack.") :
-            installed.pack ? (br ? "Duas variantes disponíveis em Idioma." : "Both variants available in Language.") :
-            (br ? "Baixe Source code (zip) da versão 2.6.1." : "Download Source code (zip) for v2.6.1.");
+        const char* status=nullptr;
+        if (transfer.valid()) {
+            if (cancel) status=br ? "Cancelando..." : "Cancelling...";
+            else status=br ? "Baixando... Voltar cancela." : "Downloading... Back cancels.";
+        } else switch (error) {
+        case Error::network: status=br ? "Falha no download. Tente novamente." : "Download failed. Try again.";break;
+        case Error::browser: status=br ? "Falha ao abrir a página oficial." : "Could not open the release page.";break;
+        case Error::source: status=br ? "Escolha Source code (zip) da v2.6.1." : "Choose Source code (zip) for v2.6.1.";break;
+        case Error::storage: status=br ? "Falha ao instalar. Verifique ZIP e pasta." : "Install failed. Check ZIP and folder.";break;
+        case Error::none:
+            if (installed.warning) status=br ? "Verifique ou reimporte o pacote." : "Check or reimport the pack.";
+            else if (installed.pack) status=br ? "Duas variantes disponíveis em Idioma." : "Both variants available in Language.";
+            else status=br ? "Baixe ou importe psrp-2.6.1.zip." : "Download or import psrp-2.6.1.zip.";
+        }
         retro::text(pixels,14,166,status,retro::cyan);
     }
 };
@@ -243,7 +309,7 @@ std::optional<SessionRoms> run_launcher(std::optional<Display>& display,Language
             screen=start_screen(added ? StartAction::play : StartAction::choose);
             break;
         }
-        case StartAction::translation: translation={};translation.visible=true;break;
+        case StartAction::translation: translation.open();break;
         case StartAction::controls: controls.open(controller.bindings()); break;
         case StartAction::language: {
             const auto available=load_session_roms(primary_rom(*list),*list,preference);

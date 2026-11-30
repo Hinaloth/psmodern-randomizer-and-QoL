@@ -13,7 +13,9 @@ class TranslationImport {
 public:
     explicit TranslationImport(const std::filesystem::path& root);
     InstalledTranslation publish(const std::filesystem::path& source);
+    InstalledTranslation publish(std::span<const unsigned char> archive);
 private:
+    InstalledTranslation install(const TranslationMembers& members);
     std::filesystem::path root_;
     SaveLock lock_;
 };
