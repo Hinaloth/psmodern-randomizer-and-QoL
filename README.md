@@ -55,7 +55,7 @@ controller `Y` while exploring):
   dungeons stay centered in their original `256x192` frame. Choose `ON` for
   sharp integer scaling or `FILL` to use more of the screen with light
   smoothing.
-- In builds from `main`, turn on **CRT TV** in Options to give the
+- Turn on **CRT TV** in Options to give the
   picture the phosphor grille and light spread of a colour TV tube. One
   switch works with Original, Enhanced and all widescreen settings.
 - **Fast-forward (`1x` / `2x` / `4x`):** press `Tab` (or `RB`) to speed up
