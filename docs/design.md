@@ -78,6 +78,9 @@ for this project's organization and workflow.
   - **Real widescreen** on the **world map, in towns and in the spaceship
     flight between planets**, showing more of the area with the existing
     graphics.
+  - **CRT TV:** a single optional display effect with brightness-dependent
+    scan lines, a phosphor grille and light spread. It follows the existing
+    viewport and sits below the Android touch controls (milestone 22).
   - **New interface** (menus and windows).
   - **Language selection in the options**: English and Portuguese to begin
     with.

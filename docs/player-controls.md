@@ -93,12 +93,12 @@ speed. `1x` is unchanged: it always runs at the console's own rate.
 ## In-game options
 
 Press Options (`Escape` or controller `Y` by default) while walking freely in a
-town, on the world map, or in a dungeon. The eight options scroll through seven visible rows.
+town, on the world map, or in a dungeon. The nine options scroll through seven visible rows.
 The list on the left shows each active value in grey,
 the choices for the selected row beside it (current choice in yellow), and a
 description at the bottom whose last line shows the save state (`SAVES ON
 EXIT`, waiting to take effect, or save failed; `SAVES WHEN CHANGED` on
-Language and Sound). Up/Down selects a row and
+Language, Sound and CRT TV). Up/Down selects a row and
 Left/Right changes its value; leaving with `Z`/`A`, `X`/`B`, or `Escape`/`Y`
 saves automatically. Recording mode disables Options. The scene stays behind
 the windows and the music keeps playing.
@@ -113,12 +113,24 @@ the windows and the music keeps playing.
 | Controls | - | Button 1 opens the Controls screen to remap keys and buttons. |
 | Language | Auto, English, Portugues, SMS EN, SMS LIT | Language of the game text and PSModern's own screens. Saves and switches UI immediately; game text updates when Options closes. The SMS choices need the imported v2.6.1 pack. Auto follows the ROM you play. |
 | Sound (`SOM`) | PSG, FM | PSG is the sound of the US and Brazilian cartridges and the original; FM is the Japanese cartridge's FM sound. Saves and switches immediately, the music at the same point. FM needs the Japanese ROM ([Sound](#sound)). |
+| CRT TV (`TV DE TUBO`) | Off, On (`NAO`, `SIM`) | Shows the game with a phosphor grille and a light glow. Changes and saves immediately. |
 
 `100%` is the original game. Setting **Encounters 25%** and **EXP / Meseta
 400%** gives a pace similar to the Nintendo Switch SEGA AGES easy mode. Rate
 changes apply once the current action ends, so a battle in progress finishes
 under the old rates; the window title shows active rates and any pending
 change. Settings are stored for the shared save file across all five save slots.
+
+## CRT TV
+
+Choose **Options → CRT TV → On** to see the effect immediately. New installations
+start with it off. The launcher, game and in-game menus share the setting. The
+picture keeps the size chosen under Widescreen. Android draws the touch controls
+over it. Small viewports soften the grille as its individual phosphors become
+too fine to resolve.
+
+The choice is stored in `crt.txt` beside `controls.txt` and applies to both
+cartridges and all save slots. Recordings use the unfiltered cartridge picture.
 
 ## Enhanced interface
 

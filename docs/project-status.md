@@ -1,10 +1,10 @@
 # PSModern - Project Status
 
-**Milestone 21 was completed and accepted on 2026-11-28.** Players can import
-the official SMS Power! v2.6.1 source ZIP and choose its localized or literal
-English script on either supported cartridge. Both use the Enhanced interface
-and show dialogue one letter at a time. The same save works with all languages.
-[Milestone 21 results](milestone-21-plan.md)
+**Milestone 22 was completed and accepted on 2026-12-01.** Source builds offer
+one optional CRT picture for the launcher and game. Its phosphor grille and
+light spread follow the picture through scrolling, battles and dialogue.
+The setting starts off and can be changed during exploration.
+[Milestone 22 results](milestone-22-plan.md)
 
 The latest published release, **1.5.1** (2026-11-29), can download and install
 both SMS Power! English scripts directly from the launcher. Manual import
@@ -54,7 +54,9 @@ on both cartridges in the tests, one route each, without a stop.
 - **Picture and sound:** the original 256x192 picture, scaled by whole steps
   in a resizable window with black bars (Alt+Enter toggles fullscreen), and the
   original sound chip, resampled for the audio device, at normal tempo and
-  pitch also at 2x/4x.
+  pitch also at 2x/4x. The optional CRT display works at integer and fractional
+  scales, with Original or Enhanced text. Android keeps its touch controls
+  sharp over the picture. [CRT TV](player-controls.md#crt-tv)
 - **Japanese FM sound (PSG by default):** with the player's Japanese
   cartridge added through ADD ROM (identified by its digest, a sound source
   and never a game), the SOUND row of Options switches between PSG, the US
@@ -108,7 +110,7 @@ on both cartridges in the tests, one route each, without a stop.
   companions beside it, a `.bak` of the previous file before the first write
   of a session, and a lock against concurrent use. First use imports old US/BR
   files without modifying them. The parent folder holds `roms.txt`,
-  `controls.txt`, `language.txt` and `sound.txt` (and on Windows
+  `controls.txt`, `language.txt`, `sound.txt` and `crt.txt` (and on Windows
   `sound-rom.txt`), each written only when its own choice is saved.
 - **Automap:** with the option on, M or controller X while walking in a
   dungeon opens a map of the current floor (the game waits, the music goes
@@ -128,14 +130,13 @@ on both cartridges in the tests, one route each, without a stop.
 - **In-game options:** the Options shortcut (Escape or Y) opens one page of
   three windows in the game's own style (cartridge font and borders) during
   free exploration in towns, on the world map and in dungeons; the scene stays
-  behind it and music continues. At the left are the seven rows (ENCOUNTERS,
-  EXP / MESETA, AUTOMAP, WIDESCREEN, CONTROLS, LANGUAGE, SOUND) with their
-  values in grey; beside the selected row a window lists every choice, the
-  current one in yellow; at the bottom a window explains the row, its last
-  line showing the state (SAVES ON EXIT, SAVES WHEN CHANGED for Language and
-  Sound, saved and waiting, or save failed). Left/Right changes a value directly;
-  button 1 on CONTROLS opens its own screen, which saves independently;
-  leaving with button 1, button 2 or the shortcut saves the displayed values.
+  behind it and music continues. The nine rows scroll through seven visible
+  slots. INTERFACE follows WIDESCREEN, and CRT TV follows SOUND. The current
+  value appears in grey on the left and in yellow in the choice window.
+  The bottom window explains the row and reports whether the choice is saved.
+  Language, Sound and CRT TV save each change immediately. Left/Right changes
+  a value. Button 1 on CONTROLS opens its own screen, which saves independently.
+  Leaving with button 1, button 2 or the shortcut saves the displayed values.
   Combat, title, dialogue and other menus ignore the shortcut. The
   explanations name 100% as the original and recommend encounters 25% and
   experience/meseta 400%. In Portuguese ON/OFF read SIM/NAO and the automap

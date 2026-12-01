@@ -59,6 +59,10 @@ jogo (`Escape` ou botão `Y` no controle durante a exploração):
   masmorras continuam centralizados nos `256x192` originais. Escolha `SIM` para
   escala inteira (pixels nítidos) ou `TOTAL` para aproveitar mais da tela com
   uma leve suavização.
+- Na versão compilada de `main`, ative **TV DE TUBO** em
+  Opções para ver a textura dos fósforos e o brilho de uma TV de tubo.
+  A mesma opção funciona com as interfaces Original e Nova e em todos os
+  modos de tela larga.
 - **Aceleração (`1x` / `2x` / `4x`):** aperte `Tab` (ou `RB`) para acelerar o
   jogo mantendo a música e os efeitos sonoros no andamento e tom normais.
 - **Nova interface (experimental, ainda não testada):** modo opcional

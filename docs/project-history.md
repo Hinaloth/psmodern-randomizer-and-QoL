@@ -438,3 +438,13 @@ a player selects a ROM patch package, the manual importer directs them to
 The release ships Windows x64, a signed Android APK (ARM64 and ARMv7) and
 a universal macOS ZIP. All three published downloads matched their SHA-256
 checksums. [GitHub release](https://github.com/carbiecarbie/psmodern/releases/tag/v1.5.1)
+
+## Milestone 22 - Optional CRT display (2026-12-01)
+
+One switch gives the game and launcher the picture of a colour TV tube.
+The maintainer approved the Palma and Medusa motion preview and delegated
+the playable assessment. The Windows renderer matched the source frames from
+both scenes. The Android emulator confirmed touch operation and persistence
+after relaunch. The strict Windows suite passed 460/460 and the campaign
+group passed 378/378 with zero skips. Implementation commit `a9fd7db`.
+[Milestone 22 results](milestone-22-plan.md)

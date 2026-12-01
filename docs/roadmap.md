@@ -5,8 +5,7 @@ with the maintainer on 2026-11-13; milestones 10 to 14 renumbered on
 2026-11-14.** It orders the stages of
 [design](design.md) section 8 and names what each needs; it starts nothing.
 The maintainer starts each milestone explicitly, and each gets its own plan.
-It is revised at each milestone closure, most recently that of milestone 21
-(2026-11-28).
+It was last revised at the closure of milestone 22 on 2026-12-01.
 
 ## Done so far
 
@@ -33,6 +32,7 @@ It is revised at each milestone closure, most recently that of milestone 21
 | [19](milestone-19-plan.md) | A recorded playthrough to the ending on each cartridge, checked against the original and the reference; no stop found, nothing playable changed, no release needed. Milestone 18 was withdrawn |
 | [20](milestone-20-plan.md) | Optional cartridge-paced Enhanced interface with proportional text, progressive windows, shop and equipment comparisons, and spell costs |
 | [21](milestone-21-plan.md) | Import of the SMS Power! v2.6.1 localized and literal English scripts for either playable cartridge |
+| [22](milestone-22-plan.md) | An optional CRT display for the game and launcher, calibrated against the Palma walk and Medusa battle in motion |
 
 Releases: 0.1.0 (start screen, 2026-11-11), 0.2.0 (adds the automap,
 2026-11-12), 0.3.0 (adds the changeable controls, 2026-11-13), 0.4.0
@@ -53,8 +53,8 @@ of the supported SMS Power! scripts from the launcher (2026-11-29).
 
 ## Next milestones
 
-Milestones 1 through 17 and 19 through 21 are complete. Milestone 18 was withdrawn.
-The maintainer has yet to select the next milestone.
+Milestones 1 through 17 and 19 through 22 are complete. Milestone 18 was withdrawn.
+The next milestone is open.
 
 Candidates left by milestone 19, none decided and none needing a release:
 
