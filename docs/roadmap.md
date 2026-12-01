@@ -50,6 +50,8 @@ hides itself, 2026-11-27), and 1.5.0 (experimental Enhanced interface,
 SMS Power! v2.6.1 imports, and a universal macOS download alongside Windows
 and Android, 2026-11-29). Release 1.5.1 adds direct download and installation
 of the supported SMS Power! scripts from the launcher (2026-11-29).
+Release 1.6.0 ships the optional CRT picture on Windows, Android and macOS
+(2026-12-01).
 
 ## Next milestones
 

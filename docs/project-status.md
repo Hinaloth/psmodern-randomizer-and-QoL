@@ -1,17 +1,16 @@
 # PSModern - Project Status
 
-**Milestone 22 was completed and accepted on 2026-12-01.** Source builds offer
+**Milestone 22 was completed and accepted on 2026-12-01.** PSModern offers
 one optional CRT picture for the launcher and game. Its phosphor grille and
 light spread follow the picture through scrolling, battles and dialogue.
 The setting starts off and can be changed during exploration.
 [Milestone 22 results](milestone-22-plan.md)
 
-The latest published release, **1.5.1** (2026-11-29), can download and install
-both SMS Power! English scripts directly from the launcher. Manual import
-identifies the correct v2.6.1 source ZIP when a player selects a ROM patch.
-The release includes Windows x64, a signed Android APK for ARM64 and ARMv7
-(`versionCode 10501`), and a universal macOS ZIP for Apple silicon and Intel.
-[GitHub release](https://github.com/carbiecarbie/psmodern/releases/tag/v1.5.1)
+The latest published release, **1.6.0** (2026-12-01), brings CRT TV to Windows
+x64, Android ARM64 and ARMv7 (signed APK, `versionCode 10600`), and macOS
+on Apple silicon and Intel. The launcher can also download and install both
+SMS Power! v2.6.1 English scripts.
+[GitHub release](https://github.com/carbiecarbie/psmodern/releases/tag/v1.6.0)
 
 Phantasy Star runs from the player's US Rev-A or Brazilian cartridge image.
 The whole game runs in C++ (milestone 14, see its [plan](milestone-14-plan.md)).

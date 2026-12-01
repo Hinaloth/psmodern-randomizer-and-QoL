@@ -2,27 +2,21 @@
 
 Last updated: 2026-12-01
 
-Milestone 22 is accepted on `main`. The playable implementation is
-`a9fd7db`. The maintainer approved the motion preview and delegated the
-final playable assessment. **Options → CRT TV** applies and saves the
-single CRT effect immediately. The [milestone results](milestone-22-plan.md)
-cover the Windows visual comparison, frame times and the Android touch test.
+[PSModern 1.6.0](https://github.com/carbiecarbie/psmodern/releases/tag/v1.6.0)
+is published, tagged at `9814286`. CRT TV is available in Options in all
+three public downloads. The maintainer reported that the play-test passed.
+The Android APK has versionCode 10600 and the previous official certificate.
 
-The strict Windows runs used UCRT64 on PATH, `PSMODERN_LOCKSTEP_STRICT=1`
-and all 16 logical processors. PowerShell kept each CTest command alive,
-redirected its output, and waited for its exit code. All exited 0.
+The release reused the strict complete suite (460/460) and milestone
+playthroughs (378/378) on the same game code. The version build passed all
+205 fast tests with zero skips. PowerShell waited for CTest to exit 0 with
+UCRT64 on PATH, PSMODERN_LOCKSTEP_STRICT=1 and 16 logical processors.
+The logs are `build-rel/m22-complete.log`, `build-rel/playthrough.log` and
+`build-rel/release-1.6.0-fast.log`.
 
-| CTest selection in `build-rel` | Passed | Failed | Skipped | Log in `build-rel` |
-| --- | ---: | ---: | ---: | --- |
-| `-L fast` | 205 | 0 | 0 | `m22-fast-final.log` |
-| `-LE '^playthrough$'` | 460 | 0 | 0 | `m22-complete.log` |
-| `-L '^playthrough$'` | 378 | 0 | 0 | `playthrough.log` |
-
-The playable Windows copy and guide are in `../m22-playtest/`, the approved
-motion comparison is in `../m22-crt-preview/`, and the Android emulator
-captures and test APK are in `../m22-device/`. The Android check used a
-private package and both orientations. Physical-phone frame times are unmeasured.
-
-The latest packaged release is [1.5.1](https://github.com/carbiecarbie/psmodern/releases/tag/v1.5.1).
-The CRT is available from source. The next release and milestone await a
-maintainer decision.
+The extracted Windows ZIP launched with System32 alone on PATH. Both
+[CI jobs](https://github.com/carbiecarbie/psmodern/actions/runs/46638492145)
+passed. The [macOS packaging run](https://github.com/carbiecarbie/psmodern/actions/runs/46639041762)
+tested the extracted universal app. All three assets downloaded from the
+release matched their local SHA-256. Evidence is in `../release-1.6.0/`.
+The next milestone awaits a maintainer decision.

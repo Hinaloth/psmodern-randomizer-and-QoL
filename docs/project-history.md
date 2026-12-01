@@ -448,3 +448,12 @@ both scenes. The Android emulator confirmed touch operation and persistence
 after relaunch. The strict Windows suite passed 460/460 and the campaign
 group passed 378/378 with zero skips. Implementation commit `a9fd7db`.
 [Milestone 22 results](milestone-22-plan.md)
+
+## Release 1.6.0 - CRT TV (2026-12-01)
+
+The optional CRT display shipped on Windows x64, Android ARM64 and ARMv7,
+and universal macOS. The release build passed 205 fast tests. The previous
+complete run of 460 tests covers the same game code. Windows and macOS CI
+passed, and all three downloaded packages matched their local SHA-256.
+Release tag `v1.6.0` points to `9814286`.
+[GitHub release](https://github.com/carbiecarbie/psmodern/releases/tag/v1.6.0)
