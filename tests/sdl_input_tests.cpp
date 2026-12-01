@@ -182,7 +182,13 @@ int main() {try {
             button(SDL_CONTROLLER_BUTTON_DPAD_DOWN,true);menu.update(sample_menu_input(window,real_controller),now++);
             check(menu.selected()==row,"controller navigates the logical rows");
         }
-        check(menu.first_visible()==1,"controller scrolls to the eighth Options row");
+        check(menu.first_visible()==options_layout::rows-options_layout::visible_rows &&
+              menu.selected()==options_layout::crt_row,"controller scrolls to CRT on the last page");
+        button(SDL_CONTROLLER_BUTTON_DPAD_DOWN,false);menu.update(sample_menu_input(window,real_controller),now++);
+        button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT,true);
+        check(menu.update(sample_menu_input(window,real_controller),now++)==MenuAction::crt && menu.crt_draft(),
+              "the controller toggles CRT on the visible row");
+        button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT,false);
         LanguageScreen languages;
         languages.open(LanguagePreference::sms_literal,true,true,Language::english,true);
         button(SDL_CONTROLLER_BUTTON_DPAD_DOWN,false);languages.update(sample_menu_input(window,real_controller),now++);

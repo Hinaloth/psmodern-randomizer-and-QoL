@@ -2,6 +2,7 @@
 #pragma once
 #include <functional>
 #include "app/bindings.h"
+#include "app/crt_filter.h"
 #include "app/host.h"
 #include "app/options_menu.h"
 #ifndef __ANDROID__
@@ -73,11 +74,22 @@ MenuInput sample_menu_input(SDL_Window* window,const Controller& controller);
 // and every game while the wide canvas is off) only its first 256 columns
 // are uploaded and shown, as 0.4.0 showed its 256x192 texture; with the wide
 // canvas all 344 are shown, the 256-column centre at x 44.
+struct CrtOutput {
+    CrtFilter filter;
+    std::unique_ptr<SDL_Texture,decltype(&SDL_DestroyTexture)> texture{nullptr,SDL_DestroyTexture};
+    std::vector<std::uint32_t> last_canvas;
+    std::vector<SDL_Vertex> stripes;
+    SDL_Rect destination{};
+    int canvas_width=0,plane_width=0,plane_height=0;
+    bool atlas=false,geometry_failed=false;
+};
 struct Display {
     std::unique_ptr<SDL_Window,decltype(&SDL_DestroyWindow)> window{nullptr,SDL_DestroyWindow};
     std::unique_ptr<SDL_Renderer,decltype(&SDL_DestroyRenderer)> renderer{nullptr,SDL_DestroyRenderer};
     std::unique_ptr<SDL_Texture,decltype(&SDL_DestroyTexture)> texture{nullptr,SDL_DestroyTexture};
     std::unique_ptr<SDL_Texture,decltype(&SDL_DestroyTexture)> fill_texture{nullptr,SDL_DestroyTexture};
+    std::unique_ptr<CrtOutput> crt;
+    bool crt_enabled=false,crt_warned=false;
     int fill_multiple=0; // Also remembers a failed allocation until the size changes.
     bool fill_warned=false;
     WidescreenMode widescreen_mode=WidescreenMode::off; // changed through apply_canvas
@@ -90,6 +102,8 @@ Display open_display(const std::string& title);
 // Where the caller uploads the 256x192 centre (picture and overlays, 256
 // pixels a row): x 0 with the narrow canvas, x 44 with the wide one.
 SDL_Rect centre_rect(const Display& display);
+void capture_crt_centre(Display& display,std::span<const std::uint32_t> pixels);
+void set_crt(Display& display,bool enabled);
 // With the wide canvas, uploads the side bands: the wide picture's, or black
 // (a pillarbox) when it is null. Nothing with the narrow canvas.
 void upload_bands(Display& display,const WidePicture* wide);

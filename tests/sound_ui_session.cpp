@@ -200,7 +200,7 @@ void tap(MenuInput input) {commands.push_back({input});commands.push_back({{}});
 void expect(Hook hook) {commands.push_back({{},hook});}
 void script() {
     commands.clear();commands.push_back({{}}); // arm Options
-    tap({.up=true});                           // the Sound row
+    tap({.up=true});tap({.up=true});           // CRT, then Sound
     if(mode==0) {
         tap({.right=true});expect(Hook::expect_fm);    // PSG to FM, heard and saved at once
         tap({.left=true});expect(Hook::expect_psg);    // and back

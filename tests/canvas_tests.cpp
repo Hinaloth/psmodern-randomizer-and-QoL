@@ -17,10 +17,15 @@ std::vector<std::uint32_t> presented;
 int presented_width=0,presented_height=0;
 int target_allocations=0,target_binds=0;
 bool no_targets=false,fail_target_allocation=false,fail_expansion=false;
+bool fail_crt_texture=false;
 SDL_bool SDLCALL target_supported(SDL_Renderer* renderer) {
     return no_targets ? SDL_FALSE : SDL_RenderTargetSupported(renderer);
 }
 SDL_Texture* SDLCALL create_texture(SDL_Renderer* renderer,Uint32 format,int access,int w,int h) {
+    if (fail_crt_texture && access==SDL_TEXTUREACCESS_STREAMING && (w!=344 || h!=192)) {
+        SDL_SetError("forced CRT texture allocation failure");
+        return nullptr;
+    }
     if (access==SDL_TEXTUREACCESS_TARGET) {
         ++target_allocations;
         if (fail_target_allocation) { SDL_SetError("forced target allocation failure"); return nullptr; }
@@ -82,6 +87,7 @@ void upload(Display& display,const std::vector<std::uint32_t>& centre,const Wide
     upload_bands(display,wide);
     const auto rect=centre_rect(display);
     check(SDL_UpdateTexture(display.texture.get(),&rect,centre.data(),256*4)==0,"centre upload");
+    capture_crt_centre(display,centre);
 }
 void show(Display& display,const std::vector<std::uint32_t>& centre,const WidePicture* wide) {
     upload(display,centre,wide);
@@ -224,6 +230,54 @@ void fill_presentation(Display& display) {
 }
 }
 
+void crt_presentation() {
+    auto display=open_display("CRT display");
+    apply_canvas(display,WidescreenMode::fill);
+    WidePicture wide;
+    for (std::size_t i=0;i<wide.size();++i) wide[i]=std::uint8_t((i/7+i/344)%64);
+    std::vector<std::uint32_t> centre(picture_width*picture_height,0xffaa55ff);
+    std::vector<std::uint32_t> whole(wide_width*wide_height);
+    band_pixels(whole,&wide);
+    for (int y=0;y<picture_height;++y)
+        std::copy_n(centre.data()+y*picture_width,picture_width,whole.data()+y*wide_width+wide_centre_x);
+    show(display,centre,&wide);
+    const auto unfiltered=presented;
+    set_crt(display,true);
+    const PictureTarget target{{23,31,513,287},true};
+    const SDL_Rect touch{40,45,6,5};
+    auto overlay=[&] {
+        SDL_SetRenderDrawColor(display.renderer.get(),255,0,255,255);
+        SDL_RenderFillRect(display.renderer.get(),&touch);
+    };
+    upload(display,centre,&wide);
+    present(display,&target,overlay);
+    CrtFilter reference;
+    std::vector<std::uint32_t> expected(target.rect.width*target.rect.height);
+    reference.render(whole,344,192,target.rect.width,target.rect.height,expected.data(),target.rect.width);
+    for (int y=0;y<presented_height;++y) for (int x=0;x<presented_width;++x) {
+        const auto& r=target.rect;
+        const auto color=x>=touch.x && x<touch.x+touch.w && y>=touch.y && y<touch.y+touch.h ? 0xffff00ff :
+            x>=r.x && x<r.x+r.width && y>=r.y && y<r.y+r.height ? expected[(y-r.y)*r.width+x-r.x] : 0xff000000;
+        check(presented[y*presented_width+x]==color,"CRT bands, physical viewport or unfiltered touch layer");
+    }
+    const auto first=presented;
+    present(display,&target,overlay);
+    check(presented==first,"an unchanged frame stays identical");
+    reset_picture_textures(display,SDL_RENDER_DEVICE_RESET);
+    upload(display,centre,&wide);present(display,&target,overlay);
+    check(presented==first,"device reset restores the CRT canvas");
+    set_crt(display,false);
+    show(display,centre,&wide);
+    check(presented==unfiltered,"disabling CRT restores every previous FILL pixel");
+    fail_crt_texture=true;
+    set_crt(display,true);show(display,centre,&wide);
+    check(display.crt_warned && presented==unfiltered,"failed CRT allocation falls back to regular FILL");
+    fail_crt_texture=false;
+    reset_picture_textures(display,SDL_RENDER_TARGETS_RESET);
+    show(display,centre,&wide);
+    check(!display.crt_warned && presented!=unfiltered,"CRT recovers after a renderer reset");
+}
+
 int main() {try {
     SDL_setenv("SDL_VIDEODRIVER","dummy",1);SDL_setenv("SDL_RENDER_DRIVER","software",1);
     check(SDL_Init(SDL_INIT_VIDEO)==0,"Starting SDL");
@@ -296,6 +350,7 @@ int main() {try {
         show(display,centre,nullptr);
         expect_fill({0,98,1024,572},3,centre,false);
     }
+    crt_presentation();
     SDL_Quit();
     std::cout<<"Canvas: narrow equals 0.4.0, ON stays nearest, and FILL geometry, sampling, resets and fallback passed.\n";
     return 0;

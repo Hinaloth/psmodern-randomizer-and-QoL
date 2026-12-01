@@ -60,7 +60,7 @@ void text(std::span<std::uint32_t> pixels,const RomFont& font,int column,int row
 // seventh row moved the list up to the screen's top tile row (approved
 // mockups, 2026-11-22), as the explanation already reached its bottom one.
 namespace options_layout {
-inline constexpr unsigned rows=8, visible_rows=7, interface_row=4, controls_row=5, language_row=6, sound_row=7, explanation_lines=3;
+inline constexpr unsigned rows=9, visible_rows=7, interface_row=4, controls_row=5, language_row=6, sound_row=7, crt_row=8, explanation_lines=3;
 inline constexpr int line_step=2;
 inline constexpr menu_style::TileWindow list{1,0,20,15};
 inline constexpr menu_style::TileWindow explanation{1,15,30,9};
@@ -75,13 +75,13 @@ inline constexpr std::size_t line_limit=28;
 // language: the Language row changed language_draft(); the owner saves it at
 // once and calls language_saved() or language_failed(). sound: the same for
 // the Sound row's sound_draft(), with sound_saved() or sound_failed().
-enum class MenuAction { none,apply,close,controls,language,sound };
+enum class MenuAction { none,apply,close,controls,language,sound,crt };
 // Whether FM can be chosen: the Japanese ROM registered and its engine
 // running, no Japanese ROM, or an engine stopped until power cycle.
 enum class SoundAvailability { available,no_rom,failed };
 class OptionsMenu {
 public:
-    // Eight rows on seven visible lines. Up/down scrolls; left/right changes the selection.
+    // Nine rows on seven visible lines. Up/down scrolls; left/right changes the selection.
     void open(game::Options options,bool pending,bool automap=false,WidescreenMode widescreen=WidescreenMode::off,
               InterfaceMode interface_preference=InterfaceMode::original);
     // The global language preference and which preferences have a ROM
@@ -115,6 +115,9 @@ public:
     // preference comes back and the state line shows the failure.
     void language_saved() { language_failed_=false; }
     void language_failed(LanguagePreference previous) { language_=previous; language_failed_=true; }
+    bool crt_draft() const { return crt_; }
+    void set_crt(bool on) { crt_=on; crt_failed_=false; }
+    void crt_failed(bool previous) { crt_=previous; crt_failed_=true; }
     SoundPreference sound_draft() const { return sound_; }
     void sound_saved() { sound_failed_=false; }
     void sound_failed(SoundPreference previous) { sound_=previous; sound_failed_=true; }
@@ -144,10 +147,11 @@ private:
     SoundPreference sound_=SoundPreference::psg;
     SoundAvailability sound_availability_=SoundAvailability::no_rom;
     bool visible_=false,armed_=false,pending_=false,failed_=false,language_failed_=false,sound_failed_=false,automap_=false;
+    bool crt_=false,crt_failed_=false;
     InterfaceMode interface_=InterfaceMode::original;
     WidescreenMode widescreen_=WidescreenMode::off;
     // The row saves when changed rather than when Options closes.
-    bool saves_at_once() const { return selected_==options_layout::language_row || selected_==options_layout::sound_row; }
+    bool saves_at_once() const { return selected_==options_layout::language_row || selected_==options_layout::sound_row || selected_==options_layout::crt_row; }
     double next_repeat_=0;
 };
 // Menu buttons are consumed until every gameplay button is released.

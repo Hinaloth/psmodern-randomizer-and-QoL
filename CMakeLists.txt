@@ -144,8 +144,9 @@ add_library(psmodern_app src/app/host.cpp src/app/touch_controls.cpp src/app/set
   src/app/automap_store.cpp src/app/automap_screen.cpp src/app/bindings.cpp src/app/controls_screen.cpp
   src/app/language.cpp src/app/session_roms.cpp src/app/localization.cpp src/app/language_screen.cpp src/app/shared_save.cpp
   src/app/clean_background.cpp src/app/retro_font.cpp src/app/retro_screen.cpp src/app/retro_field_motion.cpp src/app/retro_helpers.cpp src/app/retro_cartridge.cpp src/app/retro_text.cpp src/app/retro_windows.cpp src/app/retro_menu_motion.cpp
-  src/app/fm_audio.cpp src/app/sound_preference.cpp src/app/translation_archive.cpp src/app/translation_pack.cpp src/app/translation_text.cpp src/app/translation_import.cpp)
-target_link_libraries(psmodern_app PUBLIC psmodern_hw psmodern_rom psmodern_replay PRIVATE miniz_reader)
+  src/app/crt_filter.cpp src/app/crt_preference.cpp src/app/fm_audio.cpp src/app/sound_preference.cpp src/app/translation_archive.cpp src/app/translation_pack.cpp src/app/translation_text.cpp src/app/translation_import.cpp)
+find_package(Threads REQUIRED)
+target_link_libraries(psmodern_app PUBLIC psmodern_hw psmodern_rom psmodern_replay PRIVATE miniz_reader Threads::Threads)
 target_include_directories(psmodern_app PUBLIC ${CMAKE_CURRENT_BINARY_DIR}/generated)
 if(NOT MSVC)
   target_compile_options(psmodern_game PRIVATE $<$<CONFIG:RelWithDebInfo>:-O3>)
@@ -210,7 +211,10 @@ if(BUILD_TESTING)
   add_executable(psmodern_sound_storage_tests tests/sound_storage_tests.cpp)
   target_link_libraries(psmodern_sound_storage_tests PRIVATE psmodern_app)
   add_test(NAME sound_storage_unit COMMAND psmodern_sound_storage_tests)
-  set_tests_properties(fm_unit sound_storage_unit PROPERTIES LABELS fast)
+  add_executable(psmodern_crt_tests tests/crt_tests.cpp)
+  target_link_libraries(psmodern_crt_tests PRIVATE psmodern_app)
+  add_test(NAME crt_display_unit COMMAND psmodern_crt_tests)
+  set_tests_properties(fm_unit sound_storage_unit crt_display_unit PROPERTIES LABELS fast)
   if(PSMODERN_ROM_TESTS)
     add_executable(psmodern_fm_session_tests tests/fm_session_tests.cpp)
     target_link_libraries(psmodern_fm_session_tests PRIVATE psmodern_app)

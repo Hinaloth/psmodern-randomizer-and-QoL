@@ -104,7 +104,10 @@ constexpr Translation catalog[]{
     {"SMS Power! pack unavailable. Using cartridge language. Import the ZIP again.",
      "Pacote SMS Power! indisponivel. Usando o idioma do cartucho. Importe o ZIP novamente."},
     {"Language applied. Its file still needs to be synced to disk.",
-     "Idioma aplicado. O arquivo ainda precisa ser sincronizado com o disco."}
+     "Idioma aplicado. O arquivo ainda precisa ser sincronizado com o disco."},
+    {"CRT TV","TV DE TUBO"},
+    {"SHOW THE GAME THROUGH A\nCOLOUR TV TUBE. CHANGE IT\nHERE TO SEE THE EFFECT.",
+     "MOSTRA O JOGO EM UMA TV\nDE TUBO COLORIDA. MUDE AQUI\nPARA VER O EFEITO."}
 };
 static_assert(std::size(catalog)==std::size_t(UiText::count));
 }

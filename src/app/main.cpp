@@ -4,6 +4,7 @@
 #include "app/controls_screen.h"
 #include "app/localization.h"
 #include "app/sound_preference.h"
+#include "app/crt_preference.h"
 #include "app/frame_driver.h"
 #include "app/shared_save.h"
 #include "app/start_loop.h"
@@ -131,6 +132,8 @@ int play(const SessionRoms& session,Display* launcher_display,const std::optiona
         Display own_display;
         if(!launcher_display) own_display=open_display(title);
         auto& display=launcher_display ? *launcher_display : own_display;
+        if (recorder) set_crt(display,false);
+        else if (!launcher_display) set_crt(display,load_crt_preference(production_save_folder()));
         auto* window=display.window.get();
         SDL_SetWindowTitle(window,title.c_str());
         // Milestone 10: the session's canvas, 344 wide with the widescreen
@@ -381,6 +384,12 @@ int play(const SessionRoms& session,Display* launcher_display,const std::optiona
                         menu.language_saved();
                         if (warning) report_save(warning,UiText::language_durability);
                     } catch(const std::exception& e) {std::cerr<<e.what()<<'\n';menu.language_failed(preference);}
+                } else if(action==MenuAction::crt) {
+                    try {
+                        save_crt_preference(production_save_folder(),menu.crt_draft());
+                        set_crt(display,menu.crt_draft());
+                        menu.set_crt(display.crt_enabled);
+                    } catch(const std::exception& e) { std::cerr<<e.what()<<'\n';menu.crt_failed(display.crt_enabled); }
                 } else if(action==MenuAction::sound) {
                     // The Sound row (milestone 17) switches what is heard at
                     // once, the music at the same point, after the file is saved.
@@ -429,6 +438,7 @@ int play(const SessionRoms& session,Display* launcher_display,const std::optiona
                         menu.set_language(preference,{session.available(LanguagePreference::native),
                             session.available(LanguagePreference::english),session.available(LanguagePreference::portuguese)},bool(session.pack));
                         menu.set_sound(sound_preference,sound_availability());
+                        menu.set_crt(display.crt_enabled);
                     }
                     release.consume();
                 }
@@ -494,6 +504,7 @@ int play(const SessionRoms& session,Display* launcher_display,const std::optiona
                 upload_bands(display,wide);
                 const auto centre=centre_rect(display);
                 sdl_check(SDL_UpdateTexture(display.texture.get(),&centre,pixels.data(),256*sizeof(std::uint32_t))==0,"Uploading picture");
+                capture_crt_centre(display,pixels);
                 const auto began=now();
 #ifdef __ANDROID__
                 mobile.present(language,clock.speed());

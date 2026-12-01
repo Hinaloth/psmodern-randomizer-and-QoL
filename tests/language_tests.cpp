@@ -152,8 +152,8 @@ void five_choice_frames(const RomFont& font,Language language) {
     rig.down();check(rig.tap({.accept=true})==LanguageAction::save,"Save follows the fifth choice");
     rig.down();check(rig.tap({.accept=true})==LanguageAction::close,"Cancel follows Save");
     OptionsMenu menu;menu.open({},false);menu.update({},0);
-    menu.update({.up=true},1);menu.update({},2);menu.update({.up=true},3);
-    check(menu.selected()==options_layout::language_row && menu.first_visible()==1,"language selected on scrolled page");
+    menu.update({.up=true},1);menu.update({},2);menu.update({.up=true},3);menu.update({},4);menu.update({.up=true},5);
+    check(menu.selected()==options_layout::language_row && menu.first_visible()==2,"language selected on scrolled page");
     for(auto p:{P::sms_english,P::sms_literal,P::portuguese}) {
         menu.set_language(p,{true,true,true},true);
         menu.render(pixels,font,language);
@@ -198,7 +198,7 @@ void localized_screens(const RomFont& font,Language language,const std::filesyst
     for(unsigned row=0;row<options_layout::rows;++row) {
         Frame pixels(256*192,0xff123456);menu.render(pixels,font,language);
         // Language and Sound save when changed; the other rows when Options closes.
-        const bool at_once=row==options_layout::language_row || row==options_layout::sound_row;
+        const bool at_once=row==options_layout::language_row || row==options_layout::sound_row || row==options_layout::crt_row;
         check(shows(pixels,font,16,8*options_layout::state_row,ui_text(at_once ? UiText::saves_when_changed : UiText::saves_on_exit,language),0xffaaaaaa),
             "Options explains when it saves in the current language");
         for(unsigned r=menu.first_visible();r<menu.first_visible()+options_layout::visible_rows;++r)

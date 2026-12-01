@@ -257,7 +257,7 @@ void touch_menu_navigation() {
     };
     OptionsMenu menu;menu.open({},false);menu.update({},now);
     tap(menu,Action::up);
-    check(menu.selected()==options_layout::sound_row && menu.first_visible()==1,"portrait touch wraps and scrolls to the last Options row");
+    check(menu.selected()==options_layout::crt_row && menu.first_visible()==2,"portrait touch wraps and scrolls to the last Options row");
     tap(menu,Action::down);
     check(menu.selected()==0 && menu.first_visible()==0,"portrait touch scrolls back");
     LanguageScreen language;language.open(LanguagePreference::native,true,true,Language::english,true);

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/start_loop.h"
+#include "app/crt_preference.h"
 #include "app/controls_screen.h"
 #include "app/retro_font.h"
 #include "app/language_screen.h"
@@ -224,6 +225,7 @@ std::optional<SessionRoms> run_launcher(std::optional<Display>& display,Language
     if(loaded_language.warning)platform.show_notice(UiText::language_file_warning,*loaded_language.warning);
     const RomFont font(*load_rom(primary_rom(*list)).rom);
     display.emplace(open_display(launcher_title(platform.language)));
+    set_crt(*display,load_crt_preference(production_save_folder()));
     auto* window=display->window.get();
     platform.window=window;
     Controller controller; controller.refresh(); auto& enter=controller.enter();
@@ -332,6 +334,7 @@ std::optional<SessionRoms> run_launcher(std::optional<Display>& display,Language
             // The start screen is always the narrow canvas: the texture's first 256 columns.
             const auto centre=centre_rect(*display);
             sdl_check(SDL_UpdateTexture(display->texture.get(),&centre,pixels.data(),256*sizeof(std::uint32_t))==0,"Uploading picture");
+            capture_crt_centre(*display,pixels);
 #ifdef __ANDROID__
             mobile.present(platform.language,1);
 #else

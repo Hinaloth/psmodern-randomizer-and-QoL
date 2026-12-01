@@ -180,6 +180,8 @@ Display open_display(const std::string& title) {
     return display;
 }
 void recreate_picture_texture(Display& display) {
+    display.crt.reset();
+    display.crt_warned=false;
     display.fill_texture.reset();
     display.fill_multiple=0;
     display.texture.reset(SDL_CreateTexture(display.renderer.get(),SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_STREAMING,wide_width,wide_height));
@@ -194,6 +196,21 @@ bool reset_picture_textures(Display& display,Uint32 event_type) {
 }
 SDL_Rect centre_rect(const Display& display) {
     return {canvas_centre_x(display.wide_canvas()),0,picture_width,picture_height};
+}
+void set_crt(Display& display,bool enabled) {
+    display.crt_enabled=enabled;
+    if (!enabled) display.crt.reset();
+    display.crt_warned=false;
+}
+void capture_crt_centre(Display& display,std::span<const std::uint32_t> pixels) {
+    if (!display.crt_enabled) return;
+    const auto rect=centre_rect(display);
+    if (pixels.size()!=std::size_t(picture_width*picture_height))
+        throw std::invalid_argument("Expected a complete 256 by 192 picture.");
+    const int stride=canvas_width(display.wide_canvas());
+    display.bands.resize(stride*picture_height);
+    for (int y=0;y<picture_height;++y)
+        std::copy_n(pixels.data()+y*picture_width,picture_width,display.bands.data()+y*stride+rect.x);
 }
 void upload_bands(Display& display,const WidePicture* wide) {
     if (!display.wide_canvas()) return;
@@ -235,8 +252,7 @@ namespace {
 bool needs_fill_texture(WindowRect rect) {
     return rect.width%wide_width!=0 || rect.height%wide_height!=0 || rect.width/wide_width!=rect.height/wide_height;
 }
-}
-bool prepare_fill(Display& display,WindowRect rect) {
+bool prepare_unfiltered_fill(Display& display,WindowRect rect) {
     if (rect.width<=0 || rect.height<=0) return true;
     auto* renderer=display.renderer.get();
     auto fallback=[&](const char* reason) {
@@ -268,6 +284,93 @@ bool prepare_fill(Display& display,WindowRect rect) {
     display.fill_texture=std::move(texture);
     return true;
 }
+}
+bool prepare_fill(Display& display,WindowRect rect) {
+    if (display.crt_enabled) return rect.width>0 && rect.height>0;
+    return prepare_unfiltered_fill(display,rect);
+}
+namespace {
+void prepare_crt(CrtOutput& crt,SDL_Renderer* renderer,int canvas,const SDL_Rect& dest) {
+    if (crt.canvas_width==canvas && crt.destination.w==dest.w && crt.destination.h==dest.h) return;
+    crt.canvas_width=canvas;
+    crt.destination={-1,-1,dest.w,dest.h};
+    crt.last_canvas.clear();
+    crt.stripes.clear();
+    // The smooth light field needs only a few samples per source pixel. For
+    // large displays the GPU interpolates three images of it, selecting the
+    // appropriate phosphor for each physical column in one geometry draw.
+    crt.plane_width=std::min(dest.w,canvas*4);
+    crt.plane_height=std::min(dest.h,picture_height*5);
+    const int atlas_height=3*(crt.plane_height+2);
+    SDL_RendererInfo info{};
+    crt.atlas=!crt.geometry_failed && SDL_GetRendererInfo(renderer,&info)==0 &&
+        (info.flags&SDL_RENDERER_ACCELERATED) &&
+        std::int64_t(dest.w)*dest.h>2LL*crt.plane_width*crt.plane_height &&
+        (!info.max_texture_height || atlas_height<=info.max_texture_height);
+    if (crt.atlas) {
+        crt.texture.reset(SDL_CreateTexture(renderer,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_STREAMING,crt.plane_width,atlas_height));
+        if (!crt.texture || SDL_SetTextureScaleMode(crt.texture.get(),SDL_ScaleModeLinear)!=0) crt.atlas=false;
+    }
+    if (!crt.atlas)
+        crt.texture.reset(SDL_CreateTexture(renderer,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_STREAMING,dest.w,dest.h));
+    sdl_check(bool(crt.texture),"Creating CRT texture");
+    sdl_check(SDL_SetTextureBlendMode(crt.texture.get(),SDL_BLENDMODE_NONE)==0,"Setting opaque CRT texture");
+}
+void grille_geometry(CrtOutput& crt,const SDL_Rect& dest) {
+    if (!crt.stripes.empty() && dest.x==crt.destination.x && dest.y==crt.destination.y) return;
+    crt.destination=dest;
+    crt.stripes.resize(std::size_t(dest.w)*6);
+    const float atlas_height=float(3*(crt.plane_height+2));
+    const SDL_Color white{255,255,255,255};
+    for (int x=0;x<dest.w;++x) {
+        const float u0=float(x)/dest.w,u1=float(x+1)/dest.w;
+        const int top=(x%3)*(crt.plane_height+2)+1;
+        const float v0=top/atlas_height,v1=(top+crt.plane_height)/atlas_height;
+        const float left=float(dest.x+x),right=left+1,y0=float(dest.y),y1=y0+dest.h;
+        const SDL_Vertex a{{left,y0},white,{u0,v0}},b{{right,y0},white,{u1,v0}};
+        const SDL_Vertex c{{right,y1},white,{u1,v1}},d{{left,y1},white,{u0,v1}};
+        auto* vertices=crt.stripes.data()+6*x;
+        vertices[0]=a;vertices[1]=b;vertices[2]=c;vertices[3]=a;vertices[4]=c;vertices[5]=d;
+    }
+}
+bool draw_crt(Display& display,int canvas,const SDL_Rect& dest) {
+    if (display.bands.size()!=std::size_t(canvas*picture_height)) return false;
+    try {
+        if (!display.crt) display.crt=std::make_unique<CrtOutput>();
+        auto& crt=*display.crt;
+        auto* renderer=display.renderer.get();
+        for (;;) {
+            prepare_crt(crt,renderer,canvas,dest);
+            if (!crt.texture) return false;
+            if (crt.last_canvas!=display.bands) {
+                void* pixels=nullptr;int pitch=0;
+                sdl_check(SDL_LockTexture(crt.texture.get(),nullptr,&pixels,&pitch)==0,"Locking CRT texture");
+                try {
+                    auto* out=static_cast<std::uint32_t*>(pixels);
+                    if (crt.atlas)
+                        crt.filter.render_grille(display.bands,canvas,picture_height,dest.w,dest.h,
+                                                crt.plane_width,crt.plane_height,out,int(pitch/sizeof(*out)));
+                    else crt.filter.render(display.bands,canvas,picture_height,dest.w,dest.h,out,int(pitch/sizeof(*out)));
+                } catch (...) { SDL_UnlockTexture(crt.texture.get());throw; }
+                SDL_UnlockTexture(crt.texture.get());
+                crt.last_canvas=display.bands;
+            }
+            if (!crt.atlas) {
+                sdl_check(SDL_RenderCopy(renderer,crt.texture.get(),nullptr,&dest)==0,"Drawing CRT picture");
+                return true;
+            }
+            grille_geometry(crt,dest);
+            if (SDL_RenderGeometry(renderer,crt.texture.get(),crt.stripes.data(),int(crt.stripes.size()),nullptr,0)==0)
+                return true;
+            // A renderer without geometry can still present the direct path.
+            crt.geometry_failed=true;crt.canvas_width=0;
+        }
+    } catch (const std::exception& error) {
+        if (!display.crt_warned) { std::cerr<<"CRT display unavailable: "<<error.what()<<'\n';display.crt_warned=true; }
+        return false;
+    }
+}
+}
 void present(Display& display,const PictureTarget* target,const std::function<void()>& overlay) {
     auto* renderer=display.renderer.get();
     int w,h; sdl_check(SDL_GetRendererOutputSize(renderer,&w,&h)==0,"Reading output size");
@@ -281,21 +384,22 @@ void present(Display& display,const PictureTarget* target,const std::function<vo
     }
     const auto& r=picture.rect;
     const SDL_Rect source{0,0,canvas,picture_height},dest{r.x,r.y,r.width,r.height};
-    auto* texture=display.texture.get();
-    const SDL_Rect* crop=&source;
-    if (picture.fill && r.width>0 && r.height>0 && needs_fill_texture(r)) {
-        auto* intermediate=display.fill_texture.get();
-        const int bound=SDL_SetRenderTarget(renderer,intermediate);
-        const int copied=bound==0 ? SDL_RenderCopy(renderer,texture,&source,nullptr) : -1;
-        sdl_check(SDL_SetRenderTarget(renderer,nullptr)==0,"Restoring the window render target");
-        sdl_check(copied==0,"Expanding the FILL picture");
-        texture=intermediate;
-        crop=nullptr;
-    }
     sdl_check(SDL_SetRenderDrawColor(renderer,0,0,0,255)==0,"Setting black bars");
     sdl_check(SDL_RenderClear(renderer)==0,"Clearing picture");
-    if (r.width>0 && r.height>0)
+    if (r.width>0 && r.height>0 && !(display.crt_enabled && draw_crt(display,canvas,dest))) {
+        auto* texture=display.texture.get();
+        const SDL_Rect* crop=&source;
+        if (picture.fill && needs_fill_texture(r) && (!display.crt_enabled || prepare_unfiltered_fill(display,r))) {
+            auto* intermediate=display.fill_texture.get();
+            const int bound=SDL_SetRenderTarget(renderer,intermediate);
+            const int copied=bound==0 ? SDL_RenderCopy(renderer,texture,&source,nullptr) : -1;
+            sdl_check(SDL_SetRenderTarget(renderer,nullptr)==0,"Restoring the window render target");
+            sdl_check(copied==0,"Expanding the FILL picture");
+            texture=intermediate;
+            crop=nullptr;
+        }
         sdl_check(SDL_RenderCopy(renderer,texture,crop,&dest)==0,"Drawing picture");
+    }
     if (overlay) overlay();
     SDL_RenderPresent(renderer);
 }

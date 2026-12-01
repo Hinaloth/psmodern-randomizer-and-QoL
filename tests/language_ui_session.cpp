@@ -157,7 +157,7 @@ void tap(MenuInput input,Hook hook=Hook::none) {commands.push_back({input,hook})
 void script() {
     commands.clear();commands.push_back({{}}); // arm Options
     tap({.right=true});                      // rates draft 100 -> 200
-    tap({.up=true});tap({.up=true});         // past Sound to the Language row
+    tap({.up=true});tap({.up=true});tap({.up=true}); // past CRT and Sound to Language
     // From AUTO, right is ENGLISH and left PORTUGUES: one step, one save.
     const MenuInput step=target_language==Language::english ? MenuInput{.right=true} : MenuInput{.left=true};
     if(mode==2) {
@@ -166,7 +166,7 @@ void script() {
     }
     tap(step);                               // saved at once
     if(mode==1) {
-        tap({.down=true});tap({.down=true});tap({.right=true});tap({.accept=true}); // past Sound; parent Apply 200 -> 0
+        tap({.down=true});tap({.down=true});tap({.down=true});tap({.right=true});tap({.accept=true}); // wrap to encounters; parent Apply 200 -> 0
     } else if(mode!=3)tap({.cancel=true});   // saves parent rates; mode 3 quits with the parent held
 }
 }

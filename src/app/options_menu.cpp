@@ -129,9 +129,9 @@ void text(std::span<std::uint32_t> pixels,const RomFont& font,int column,int row
 }
 namespace {
 using namespace options_layout;
-constexpr UiText row_labels[]{UiText::encounters,UiText::experience_meseta_short,UiText::automap,UiText::widescreen,UiText::interface_label,UiText::controls,UiText::language,UiText::sound};
+constexpr UiText row_labels[]{UiText::encounters,UiText::experience_meseta_short,UiText::automap,UiText::widescreen,UiText::interface_label,UiText::controls,UiText::language,UiText::sound,UiText::crt};
 constexpr UiText row_explanations[]{UiText::explain_encounters,UiText::explain_experience,UiText::explain_automap,
-    UiText::explain_widescreen,UiText::explain_interface,UiText::explain_controls,UiText::explain_language,UiText::explain_sound};
+    UiText::explain_widescreen,UiText::explain_interface,UiText::explain_controls,UiText::explain_language,UiText::explain_sound,UiText::explain_crt};
 static_assert(std::size(row_labels)==rows && std::size(row_explanations)==rows);
 constexpr UiText widescreen_choices[]{UiText::off,UiText::on,UiText::fill};
 // Each language is named in its own words, so that a player who reads only
@@ -140,6 +140,7 @@ constexpr std::string_view language_names[]{"","ENGLISH","PORTUGUES"};
 }
 void OptionsMenu::open(game::Options options,bool pending,bool automap,WidescreenMode widescreen,InterfaceMode interface_preference) {
     game::validate(options);draft_=options;pending_=pending;automap_=automap;widescreen_=widescreen;interface_=interface_preference;
+    crt_=false;crt_failed_=false;
     visible_=true;armed_=false;failed_=language_failed_=sound_failed_=false;selected_=first_visible_=0;previous_={};next_repeat_=0;
 }
 void OptionsMenu::set_language(LanguagePreference preference,std::array<bool,3> available,bool offer_pack) {
@@ -180,6 +181,7 @@ MenuAction OptionsMenu::update(const MenuInput& input,double now) {
         }
         if(selected_==interface_row && input.left!=input.right)
             interface_=interface_==InterfaceMode::original ? InterfaceMode::enhanced : InterfaceMode::original;
+        if(selected_==crt_row && input.left!=input.right) { crt_=!crt_;return MenuAction::crt; }
         if(selected_==2 && input.left!=input.right)automap_=!automap_;
         if(selected_==3 && input.left!=input.right) {
             constexpr auto count=std::size(widescreen_choices);
@@ -223,6 +225,7 @@ std::vector<std::string> OptionsMenu::choices(unsigned row,Language language) co
     switch(row) {
     case 0:return percents(game::encounter_percent_choices);
     case 1:return percents(game::experience_percent_choices);
+    case crt_row:
     case 2:return {std::string(ui_text(UiText::off,language)),std::string(ui_text(UiText::on,language))};
     case 3: {
         std::vector<std::string> values;
@@ -250,6 +253,7 @@ std::size_t OptionsMenu::current(unsigned row) const {
     case 0:return index(game::encounter_percent_choices,draft_.encounter_percent);
     case 1:return index(game::experience_percent_choices,draft_.experience_percent);
     case 2:return automap_ ? 1 : 0;
+    case crt_row:return crt_ ? 1 : 0;
     case 3:return std::size_t(widescreen_);
     case language_row:return std::size_t(language_);
     case interface_row:return std::size_t(interface_);
@@ -311,13 +315,13 @@ std::array<std::string,explanation_lines> OptionsMenu::explanation_text(Language
 std::string_view OptionsMenu::state(Language language) const {
     // The pending state concerns the routine options only; Language and
     // Sound say they save when changed, as they do.
-    if(failed_ || language_failed_ || sound_failed_)return ui_text(UiText::save_failed,language);
+    if(failed_ || language_failed_ || sound_failed_ || crt_failed_)return ui_text(UiText::save_failed,language);
     if(saves_at_once())return ui_text(UiText::saves_when_changed,language);
     if(pending_)return ui_text(UiText::saved_waiting,language);
     return ui_text(UiText::saves_on_exit,language);
 }
 bool OptionsMenu::state_quiet() const {
-    return !failed_ && !language_failed_ && !sound_failed_ && (!pending_ || saves_at_once());
+    return !failed_ && !language_failed_ && !sound_failed_ && !crt_failed_ && (!pending_ || saves_at_once());
 }
 bool OptionsMenu::drawn(int x,int y,Language language) const {
     const auto values=values_window(language);

@@ -414,7 +414,7 @@ void language_row(){
  auto tap=[&](MenuInput input){menu.update({},now+=1);auto action=menu.update(input,now+=1);menu.update({},now+=1);return action;};
  menu.open({},false);menu.update({},now);
  check(menu.language_draft()==P::native,"the language defaults to AUTO");
- tap({.up=true});tap({.up=true});check(menu.selected()==options_layout::language_row,"up wraps to Sound, then Language");
+ tap({.up=true});tap({.up=true});tap({.up=true});check(menu.selected()==options_layout::language_row,"up wraps through CRT and Sound to Language");
  check(tap({.right=true})==MenuAction::language && menu.language_draft()==P::english,"right: AUTO to ENGLISH, handed to the owner");
  menu.language_saved();
  check(tap({.right=true})==MenuAction::language && menu.language_draft()==P::portuguese,"right: ENGLISH to PORTUGUES");
@@ -453,7 +453,7 @@ void sound_row(){
  auto tap=[&](MenuInput input){menu.update({},now+=1);auto action=menu.update(input,now+=1);menu.update({},now+=1);return action;};
  menu.open({},false);menu.update({},now);
  check(menu.sound_draft()==S::psg && menu.current(l::sound_row)==0 && !menu.available(l::sound_row,1),"Sound defaults to PSG without the Japanese ROM");
- tap({.up=true});check(menu.selected()==l::sound_row,"up wraps to Sound");
+ tap({.up=true});tap({.up=true});check(menu.selected()==l::sound_row,"up wraps past CRT to Sound");
  check(menu.choices(l::sound_row,Language::english)==std::vector<std::string>{"PSG","FM"} &&
   menu.choices(l::sound_row,Language::portuguese)==std::vector<std::string>{"PSG","FM"},"the chips keep their names in both languages");
  check(OptionsMenu::label(l::sound_row,Language::english)=="SOUND" && OptionsMenu::label(l::sound_row,Language::portuguese)=="SOM","the Sound label");
@@ -500,7 +500,7 @@ void sound_row(){
  // The routine options' pending state shows on their rows, not on Sound's.
  menu.open({},true);menu.set_sound(S::psg,A::available);menu.update({},now+=1);
  check(menu.state(Language::english)=="SAVED - WAITING" && !menu.state_quiet(),"pending on a routine row");
- tap({.up=true});check(menu.selected()==l::sound_row && menu.state(Language::english)=="SAVES WHEN CHANGED" && menu.state_quiet(),"Sound says how it saves");
+ tap({.up=true});tap({.up=true});check(menu.selected()==l::sound_row && menu.state(Language::english)=="SAVES WHEN CHANGED" && menu.state_quiet(),"Sound says how it saves");
  tap({.up=true});check(menu.selected()==l::language_row && menu.state(Language::english)=="SAVES WHEN CHANGED","so does Language");
  check(tap({.cancel=true})==MenuAction::apply && menu.sound_draft()==S::psg,"leaving keeps the sound");
  refuses([&]{menu.set_sound(static_cast<S>(7),A::available);});
@@ -611,8 +611,15 @@ void navigation(){
  menu.update({},6.401);menu.update({.right=true},6.402);menu.update({},6.403);menu.update({.left=true},6.404);
  check(menu.sound_draft()==SoundPreference::psg,"without the Japanese ROM left and right leave Sound on PSG");
  menu.update({},6.405);check(menu.update({.accept=true},6.406)==MenuAction::apply,"accept on Sound saves and leaves, as on the value rows");
- menu.update({},6.407);menu.update({.down=true},6.408);check(menu.selected()==0 && !menu.first_visible(),"eight rows wrap down and return the first page");
- menu.update({},6.41);menu.update({.up=true},6.42);check(menu.selected()==options_layout::sound_row && menu.first_visible()==1,"eight rows wrap up and scroll");
+ menu.update({},6.407);menu.update({.down=true},6.408);
+ check(menu.selected()==options_layout::crt_row && !menu.crt_draft() && menu.first_visible()==2,"CRT is the last row and defaults off");
+ menu.update({},6.409);check(menu.update({.right=true},6.410)==MenuAction::crt && menu.crt_draft(),"CRT applies immediately");
+ menu.crt_failed(false);check(!menu.crt_draft() && !menu.state_quiet(),"failed CRT save restores the old setting");
+ menu.update({},6.411);check(menu.update({.left=true},6.412)==MenuAction::crt && menu.crt_draft(),"left retries the CRT toggle");
+ menu.set_crt(true);check(menu.state_quiet(),"saved CRT choice clears the error");
+ menu.update({},6.413);menu.update({.down=true},6.414);check(menu.selected()==0 && !menu.first_visible(),"nine rows wrap down to the first page");
+ menu.update({},6.415);menu.update({.up=true},6.416);check(menu.selected()==options_layout::crt_row && menu.first_visible()==2,"wrap up to CRT");
+ menu.update({},6.417);menu.update({.up=true},6.418);check(menu.selected()==options_layout::sound_row,"up from CRT reaches Sound");
  menu.update({},6.421);menu.update({.up=true},6.422);check(menu.selected()==options_layout::language_row,"up reaches Language");
  menu.update({},6.43);menu.update({.up=true},6.44);check(menu.selected()==options_layout::controls_row,"up reaches Controls");
  menu.update({},6.445);menu.update({.up=true},6.446);
@@ -625,6 +632,7 @@ void navigation(){
  // (Milestone 14 removed the read-only Options state with --no-routines.)
  menu.open({},false);menu.update({},10);menu.update({.right=true},10.1);menu.update({},10.2);menu.update({.up=true},10.3);
  menu.update({},10.31);menu.update({.up=true},10.32);menu.update({},10.33);menu.update({.up=true},10.34);
+ menu.update({},10.35);menu.update({.up=true},10.36);
  check(menu.selected()==options_layout::controls_row && menu.update({.accept=true},10.4)==MenuAction::controls,"accept on Controls opens Controls");
  menu.resume();check(menu.visible() && menu.selected()==options_layout::controls_row && menu.draft().encounter_percent==200,"resume keeps row and draft");
  check(menu.update({.toggle=true},10.5)==MenuAction::none && menu.update({.accept=true},10.6)==MenuAction::none,"resume waits for neutral input");
@@ -724,7 +732,7 @@ void options_frames(const RomFont& font,const std::filesystem::path& output){
    } else check(row==l::controls_row,"only Controls has no values window");
    const auto lines=menu.explanation_text(language);
    for(unsigned i=0;i<l::explanation_lines;++i)check(shows(pixels,font,l::explanation.column+1,l::explanation.row+1+l::line_step*int(i),lines[i],white),"explanation line");
-   const bool quiet=!state.failed && !state.language_failed && !state.sound_failed && (!state.pending || row==l::language_row || row==l::sound_row);
+   const bool quiet=!state.failed && !state.language_failed && !state.sound_failed && (!state.pending || row==l::language_row || row==l::sound_row || row==l::crt_row);
    check(menu.state_quiet()==quiet,"quiet only for how saving works");
    check(shows(pixels,font,l::explanation.column+1,l::state_row,menu.state(language),quiet ? grey : white),"the state line");
    for(const auto& line:lines)for(char c:line)check(font.supports(c),"explanation in the ROM font");
