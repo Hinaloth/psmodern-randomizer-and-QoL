@@ -1,0 +1,59 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "PSModern",
+  "repo": "carbiecarbie/psmodern",
+  "inputs": [
+    {
+      "id": "game",
+      "role": "game",
+      "label": "Phantasy Star cartridge (.sms)",
+      "help": "Select an uncompressed dump of your US Rev-A or Brazilian Tec Toy cartridge.",
+      "formats": [{ "type": "file", "extensions": ["sms"] }],
+      "dumps": [
+        { "name": "US Rev-A", "size": 524288, "crc32": "00bef1d7" },
+        { "name": "Brazil (Tec Toy)", "size": 524288, "crc32": "75971bef" }
+      ]
+    }
+  ],
+  "start": {
+    "program": ["psmodern.exe", "PSModern.app/Contents/MacOS/PSModern"],
+    "args": ["{input:game}"]
+  },
+  "saves": [
+    "{config}/PSModern/shared/phantasy-star.sav",
+    "{config}/PSModern/shared/phantasy-star.sav.bak",
+    "{config}/PSModern/shared/phantasy-star.sav.options",
+    "{config}/PSModern/shared/phantasy-star.sav.options.bak",
+    "{config}/PSModern/shared/phantasy-star.sav.automap",
+    "{config}/PSModern/shared/phantasy-star.sav.automap.bak"
+  ],
+  "settings": [
+    {
+      "id": "encounter-rate",
+      "label": "Random encounter rate",
+      "in": "args",
+      "help": "Applies at startup. Closing the in-game Options menu saves the displayed rate.",
+      "choices": [
+        { "label": "Use in-game setting", "args": [] },
+        { "label": "0%", "args": ["--encounter-rate", "0"] },
+        { "label": "25%", "args": ["--encounter-rate", "25"] },
+        { "label": "50%", "args": ["--encounter-rate", "50"] },
+        { "label": "100%", "args": ["--encounter-rate", "100"] },
+        { "label": "200%", "args": ["--encounter-rate", "200"] }
+      ]
+    },
+    {
+      "id": "experience-rate",
+      "label": "Battle EXP and Meseta",
+      "in": "args",
+      "help": "Applies at startup. Closing the in-game Options menu saves the displayed rate.",
+      "choices": [
+        { "label": "Use in-game setting", "args": [] },
+        { "label": "100%", "args": ["--experience-rate", "100"] },
+        { "label": "200%", "args": ["--experience-rate", "200"] },
+        { "label": "400%", "args": ["--experience-rate", "400"] }
+      ]
+    }
+  ]
+}

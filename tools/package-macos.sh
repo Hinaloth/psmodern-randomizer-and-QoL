@@ -106,6 +106,7 @@ done
 otool -L -arch all "$exe" | awk '/^\t/ && $1 !~ /^\/(System\/Library|usr\/lib)\// { print; bad=1 } END { exit bad }' \
     || { echo "The app links a library outside macOS." >&2; exit 1; }
 
+cp "$repo/recomplauncher.json" "$stage/"
 cp "$repo/LICENSE" "$stage/LICENSE.txt"
 cp "$out/SDL2-$sdl_version/LICENSE.txt" "$stage/licenses/SDL2.txt" 2>/dev/null \
     || tar -xzOf "$out/SDL2-$sdl_version.tar.gz" "SDL2-$sdl_version/LICENSE.txt" >"$stage/licenses/SDL2.txt"

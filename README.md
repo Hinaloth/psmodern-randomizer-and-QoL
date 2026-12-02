@@ -6,6 +6,8 @@ English | [Português (Brasil)](README.pt-BR.md)
 [![Latest release](https://img.shields.io/github/v/release/carbiecarbie/psmodern)](https://github.com/carbiecarbie/psmodern/releases)
 [![License: GPL-3.0-or-later](https://img.shields.io/github/license/carbiecarbie/psmodern)](LICENSE)
 
+<a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+
 > [!IMPORTANT]
 > PSModern is an unofficial fan project and includes **no game data**. You need
 > your own dump of the Sega Master System **Phantasy Star** cartridge (US Rev-A
