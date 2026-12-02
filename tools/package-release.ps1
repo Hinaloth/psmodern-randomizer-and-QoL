@@ -184,6 +184,7 @@ try {
 	}
 	foreach ($dll in $found) { Copy-Item -LiteralPath (Require-File (Join-Path $ucrtBin $dll)) -Destination $stage }
 
+	Copy-Item -LiteralPath (Require-File (Join-Path $src 'recomplauncher.json')) -Destination $stage
 	Copy-Item -LiteralPath $licenseFile -Destination (Join-Path $stage 'LICENSE.txt')
 	Copy-Item -LiteralPath $readmeFile -Destination (Join-Path $stage 'README.txt')
 	$licenses = Join-Path $stage 'licenses'

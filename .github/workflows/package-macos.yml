@@ -79,6 +79,11 @@ jobs:
           if [ -f third_party/miniz/LICENSE ]; then
             expected="$expected./licenses/miniz.txt "
           fi
+          # Older release tags predate the launcher manifest.
+          if [ -f recomplauncher.json ]; then
+            expected="$expected./recomplauncher.json "
+            cmp recomplauncher.json "$root/recomplauncher.json"
+          fi
           [ "$files" = "$expected" ] || { echo "Unexpected files: $files"; exit 1; }
           codesign --verify --strict --verbose=2 "$app"
           plist="$app/Contents/Info.plist"
