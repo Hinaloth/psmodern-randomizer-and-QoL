@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/frame_driver.h"
+#include "rando/patch.h"
 #include "app/host.h"
 #include "app/retro_screen.h"
 #include "app/retro_font.h"
@@ -21,12 +22,25 @@ std::filesystem::path utf8_path(std::string_view text) {
 }
 std::string app_usage() {
     return "Usage: psmodern.exe | psmodern.exe --version | psmodern.exe <rom-path> [--record <new-file>] "+game::OptionFlags::usage()+
+        " [--randomizer <seed>[-stock|-off][-0|-1]]"+
         "\nRun without arguments for the start screen. Provide an uncompressed US Rev-A or Brazilian .sms file. Omitted rate flags use saved settings; new saved games default to the original game.";
 }
 LoadedRom load_rom(const std::filesystem::path& path) {
     auto rom=read_rom_image(path);
-    const auto version=identify_digest(sha1(rom));
+    const auto version=identify_digest(sha1(rom));   // the player's file, never a patched copy
     return {version,std::make_shared<Memory::Rom>(std::move(rom))};
+}
+namespace {
+// A seed alone takes the default settings (shuffled shop stock, money chests
+// left alone); the full form is the one a seed's save folder is named by.
+rando::Settings parse_randomizer(std::string_view text) {
+    const std::string value(text);
+    if(!value.empty() && value.size()<=20 && value.find_first_not_of("0123456789")==std::string::npos) {
+        rando::Settings s; s.seed=std::stoull(value); return s;
+    }
+    if(const auto s=rando::Settings::parse(value)) return *s;
+    throw std::runtime_error("--randomizer takes a seed number, or <seed>-<stock|off>-<0|1>, got \""+value+"\".");
+}
 }
 AppArguments parse_app_arguments(int argc,const char* const* argv) {
     const auto usage=app_usage();
@@ -44,13 +58,23 @@ AppArguments parse_app_arguments(int argc,const char* const* argv) {
         // Milestone 14: --no-routines (the game on the Z80 core) is gone; the
         // program has no Z80 to run it on.
         if (arg=="--record" && !result.record_path && i+1<argc) result.record_path=utf8_path(argv[++i]);
+        else if (arg=="--randomizer" && !result.randomizer && i+1<argc) result.randomizer=parse_randomizer(argv[++i]);
         else throw std::runtime_error(usage);
     }
     if (result.record_path) flags.refuse_with("--record","recordings always play the original game");
+    if (result.record_path && result.randomizer)
+        throw std::runtime_error("--randomizer cannot be combined with --record: recordings always play the original game.");
     result.options=flags.options;
     result.overrides=flags.overrides();
     return result;
 }
+// Milestone 24: the randomizer session reads and writes the game's RAM.
+struct MachineRam : rando::Ram {
+    Machine& m;
+    explicit MachineRam(Machine& machine):m(machine) {}
+    std::uint8_t peek(std::uint16_t a) const override { return m.peek(a); }
+    void poke(std::uint16_t a,std::uint8_t v) override { m.memory().write(a,v); }
+};
 void guard_observed_instructions(const RoutineRegistry& registry) {
     auto name=[](RoutineEntry entry) {
         static constexpr char hex[]="0123456789ABCDEF";
@@ -92,7 +116,7 @@ FrameDriver::FrameDriver(std::shared_ptr<const Memory::Rom> rom,SaveStore store,
     // mode (or a test driver without routines), which neither tracks nor reads the file.
     bool identified=false;
     try {
-        source_version_=identify_digest(sha1(*rom_));
+        source_version_=identify_digest(rando::image_digest(*rom_));
         language_=native_language(source_version_);
         identified=true;
     } catch(const std::exception&) {}
@@ -112,7 +136,7 @@ void FrameDriver::activate(const game::Options& options) {
     // An identified ROM registers the game: then every watched address must
     // begin its own observed segment (review R3 L1); an unidentified image
     // registers nothing.
-    if(game::register_routines(next,sha1(*rom_),options)) require_observed_entries(next);
+    if(game::register_routines(next,rando::image_digest(*rom_),options)) require_observed_entries(next);
     else guard_observed_instructions(next);
     routines_=std::move(next);effective_=options;
 }
@@ -140,7 +164,7 @@ void FrameDriver::configure_languages(const SessionRoms& session) {
     // Validate every image and catalogue before publishing any availability.
     std::array<std::optional<Machine::RomReplacement>,2> prepared;
     for(unsigned i=0;i<2;++i)if(session.images[i]) {
-        const auto digest=sha1(*session.images[i]);
+        const auto digest=rando::image_digest(*session.images[i]);
         if(identify_digest(digest)!=(i ? RomVersion::brazilian : RomVersion::us_rev_a))
             throw std::invalid_argument("Language image is in the wrong session slot");
         RoutineRegistry target;game::register_routines(target,digest,effective_);guard_observed_instructions(target);
@@ -191,7 +215,7 @@ void FrameDriver::prepare_language(LanguagePreference preference) {
     const auto target=resolve_language(preference,source_version_);
     const auto index=target==Language::english ? 0u : 1u;
     if(!replacements_[index])throw std::runtime_error("The selected language ROM is unavailable");
-    RoutineRegistry candidate;game::register_routines(candidate,sha1(*language_roms_[index]),effective_);
+    RoutineRegistry candidate;game::register_routines(candidate,rando::image_digest(*language_roms_[index]),effective_);
     guard_observed_instructions(candidate);
     if(!same_catalogue(routines_,candidate))throw std::logic_error("Language routine catalogues differ");
     prepared_language_=LanguageTarget{target,ScriptVariant::cartridge};
@@ -380,6 +404,32 @@ bool FrameDriver::render_retro(std::span<std::uint32_t> pixels,const WidePicture
     }
     return true;
 }
+// The Enhanced interface follows the game's windows and text from the
+// entries of their routines (bank 0).
+std::optional<std::uint16_t> FrameDriver::observe_enhanced_entry(std::uint16_t pc) {
+    if (pc==0x00af) {
+        retro_windows_.field_rows.reset();
+    }
+    if (pc==0x05f4) opening_=true;
+    if (pc==0x00af && machine_->peek(0xc202)!=3) opening_=false;
+    if (pc==0x0085) reset_retro();
+    if (!native_retro_scene()) {
+        if (game::retro_window_entry(pc)) retro_windows_.observe(*machine_,pc);
+        if (auto resume=retro_text_.observe(*machine_,pc,retro_windows_)) return resume;
+    }
+    return std::nullopt;
+}
+
+// Milestone 24: the session's calls (a companion's join, 00:16F1) start a
+// bank-0 routine by redirecting the PC, and the machine does not show a
+// redirected entry to the hook. The Enhanced interface is shown it here, as
+// if the game had called it.
+std::uint16_t FrameDriver::enter_rando_routine(std::uint16_t routine) {
+    if (effective_interface()==InterfaceMode::enhanced && !machine_->depth())
+        if (auto resume=observe_enhanced_entry(routine)) return *resume;
+    return routine;
+}
+
 void FrameDriver::reset_retro() {
     opening_=opening_caption_=credits_=credits_ending_=false;credit_frames_=0;
     retro_text_.reset();
@@ -387,6 +437,26 @@ void FrameDriver::reset_retro() {
     retro_next_={};
 }
 FrameOutput FrameDriver::run(const FrameInput& input,bool last_in_batch) {
+    FrameInput rando_input=input;
+    if(rando_) {
+        ++rando_frames_;
+        const bool buttons=input.pads[0].one || input.pads[0].two;
+        if(rando_current_ && rando_sticky_) {
+            // A hint: a press that starts after it has been up half a second
+            // takes it away; the game does not see that press.
+            if(buttons && !rando_buttons_held_ && rando_frames_>=rando_notice_from_+30) { rando_current_.reset(); rando_swallow_=true; }
+        } else if(rando_current_ && rando_frames_>=rando_notice_until_) rando_current_.reset();
+        rando_buttons_held_=buttons;
+        if(rando_swallow_) {
+            if(buttons) { rando_input.pads[0].one=rando_input.pads[0].two=false; }
+            else rando_swallow_=false;
+        }
+        if(!rando_current_ && !rando_call_ && !rando_notices_.empty()) {
+            auto next=std::move(rando_notices_.front()); rando_notices_.pop_front();
+            rando_current_=std::move(next.text); rando_sticky_=next.sticky; rando_notice_from_=rando_frames_;
+            rando_notice_until_=rando_frames_+(rando_current_->size()>40 ? 360 : 180);
+        }
+    }
     if(stopped_)throw std::logic_error("The game stopped; the session cannot continue.");
     std::optional<std::string> audio_error=std::move(fm_error_);
     fm_error_.reset();
@@ -422,6 +492,10 @@ FrameOutput FrameDriver::run(const FrameInput& input,bool last_in_batch) {
             }
             return {};
         }
+        // Milestone 24: a message starting through 01:575A may be a hint
+        // person's telling, which repeats their hint.
+        if (rando_ && pc==0x575a && mapping==Memory::Mapping{Memory::Kind::rom,1} && !machine_->depth())
+            rando_->heard(machine_->cpu().hl.uint16_value);
         if (effective_interface()==InterfaceMode::enhanced && !machine_->depth() &&
             mapping==Memory::Mapping{Memory::Kind::rom,1}) {
             if (pc==0x525f && !(machine_->cpu().af.uint8_values.at_0&0x40)) retro_text_.trader_refusal();
@@ -435,18 +509,8 @@ FrameOutput FrameDriver::run(const FrameInput& input,bool last_in_batch) {
             }
         }
         if (effective_interface()==InterfaceMode::enhanced && !machine_->depth() &&
-            mapping==Memory::Mapping{Memory::Kind::rom,0}) {
-            if (pc==0x00af) {
-                retro_windows_.field_rows.reset();
-            }
-            if (pc==0x05f4) opening_=true;
-            if (pc==0x00af && machine_->peek(0xc202)!=3) opening_=false;
-            if (pc==0x0085) reset_retro();
-            if (!native_retro_scene()) {
-                if (game::retro_window_entry(pc)) retro_windows_.observe(*machine_,pc);
-                if (auto resume=retro_text_.observe(*machine_,pc,retro_windows_)) return resume;
-            }
-        }
+            mapping==Memory::Mapping{Memory::Kind::rom,0})
+            if (auto resume=observe_enhanced_entry(pc)) return resume;
         if(tracker_ && mapping==Memory::Mapping{Memory::Kind::rom,0})track(pc);
         if(fm_audio_)try {
             if(mapping==Memory::Mapping{Memory::Kind::rom,12}) {
@@ -508,6 +572,60 @@ FrameOutput FrameDriver::run(const FrameInput& input,bool last_in_batch) {
             top_level("menu cancel");
             menu_cancel_seen_=true;
             machine_->set_pad(0,{});
+        }
+        if (rando_call_ && pc==rando_return_ && sp==rando_caller_.sp.uint16_value && mapping==Memory::Mapping{Memory::Kind::rom,0} &&
+            !rando_calls_.empty()) {
+            // A step returned and another follows: it is called from the same
+            // wait.
+            top_level("randomizer step");
+            const auto call=rando_calls_.front(); rando_calls_.pop_front();
+            for(const auto& [address,value]:call.pokes) memory.write(address,value);
+            const auto lo=static_cast<std::uint16_t>(sp-2),hi=static_cast<std::uint16_t>(sp-1);
+            memory.write(lo,pc&0xff);memory.write(hi,pc>>8);cpu.sp.uint16_value=lo;
+            cpu.hl.uint16_value=call.hl; cpu.ix_iy[1].uint16_value=call.iy;
+            return enter_rando_routine(call.routine);
+        }
+        if (rando_call_ && pc==rando_return_ && sp==rando_caller_.sp.uint16_value && mapping==Memory::Mapping{Memory::Kind::rom,0}) {
+            // The last routine returned: the wait resumes as it was, with the
+            // bank the routines changed (00:17BA selects bank 3, the text
+            // selects bank 12) put back.
+            top_level("randomizer return");
+            cpu.af=rando_caller_.af;cpu.bc=rando_caller_.bc;cpu.de=rando_caller_.de;cpu.hl=rando_caller_.hl;
+            cpu.af_=rando_caller_.af_;cpu.bc_=rando_caller_.bc_;cpu.de_=rando_caller_.de_;cpu.hl_=rando_caller_.hl_;
+            cpu.ix_iy[0]=rando_caller_.ix_iy[0];cpu.ix_iy[1]=rando_caller_.ix_iy[1];cpu.memptr=rando_caller_.memptr;cpu.q=rando_caller_.q;
+            memory.write(static_cast<std::uint16_t>(sp-2),rando_stack_[0]);memory.write(static_cast<std::uint16_t>(sp-1),rando_stack_[1]);
+            memory.write(0xffff,rando_bank_);
+            // A press during the session's call is the session's, not the
+            // game's: the pad bytes go back to what they were, as after a
+            // host menu, so it does not start a conversation.
+            memory.write(0xc204,rando_pads_[0]);memory.write(0xc205,rando_pads_[1]);
+            rando_call_=false;
+        }
+        // Milestone 24: a story gift or a dungeon seller adds its item with
+        // 00:279F after the person's own words, which name the original item.
+        // In a seed a note names the item that arrives (C2C4, what 00:279F
+        // stores); the game runs on untouched. A chest, a buried item and a
+        // shop list already name the item in the game's own text.
+        if (rando_ && pc==0x279f && mapping==Memory::Mapping{Memory::Kind::rom,0} && !machine_->depth() && !rando_call_ && !menu_active_) {
+            const auto back=static_cast<std::uint16_t>(machine_->peek(sp)|(machine_->peek(static_cast<std::uint16_t>(sp+1))<<8));
+            if (back!=0x2948 && back!=0x28c2 && back!=0x2c22) {
+                const MachineRam ram(*machine_);
+                if (auto note=rando_->received(ram,machine_->peek(rando::party::current_item),language_==Language::portuguese))
+                    rando_notices_.push_back({std::move(*note),false});
+            }
+        }
+        // Milestone 24: a shop will not sell an item the party already
+        // carries and can never give up. The answer becomes button 1, leaving
+        // the list (the shop's own goodbye, no money taken), and the
+        // session's notice says why.
+        if (rando_ && pc==rando::party::shop_choice && mapping==Memory::Mapping{Memory::Kind::rom,0} && !machine_->depth() &&
+            !rando_call_ && !menu_active_ && !(cpu.bc.uint16_value&rando::party::leave_list)) {
+            const MachineRam ram(*machine_);
+            if (auto notice=rando_->refused_purchase(ram,machine_->peek(cpu.hl.uint16_value),language_==Language::portuguese)) {
+                top_level("randomizer refused sale");
+                cpu.bc.uint16_value=static_cast<std::uint16_t>(cpu.bc.uint16_value|rando::party::leave_list);
+                rando_notices_.push_back({std::move(*notice),false});
+            }
         }
         if (menu_active_ && pc==menu_return_ && sp==menu_caller_.sp.uint16_value && mapping==Memory::Mapping{Memory::Kind::rom,0}) {
             top_level("menu return");
@@ -571,10 +689,61 @@ FrameOutput FrameDriver::run(const FrameInput& input,bool last_in_batch) {
                 return 0x1be1;
             }
         }
+        // Milestone 24: the seed's deliveries, at the same proven wait as a
+        // host menu, never while one is requested or open.
+        if (rando_ && walking_return && !rando_call_ && !menu_active_ && !menu_request_ &&
+            sp==static_cast<std::uint16_t>(exploration_sp_+2) && machine_->peek(0xc202)==(pc==0x0b14 ? 9 : 11) &&
+            (pc!=0x0b14 || !machine_->peek(0xc265)) && !machine_->peek(0xc212) && !machine_->peek(0xc204) && !machine_->peek(0xc205)) {
+            MachineRam ram(*machine_);
+            const auto lo=static_cast<std::uint16_t>(sp-2),hi=static_cast<std::uint16_t>(sp-1);
+            bool stack_room=sp>=0xc080 && sp<=0xfffb;
+            for(unsigned depth=1;stack_room && depth<=64;++depth)
+                stack_room=memory.mapping(static_cast<std::uint16_t>(sp-depth)).kind==Memory::Kind::ram;
+            if (stack_room) {
+                // Companions are named as the game names them now.
+                std::array<std::string,3> names;
+                if(const auto* t=current_translation(); t && t->players.size()==4)
+                    for(unsigned k=0;k<3;++k) names[k]=t->players[k+1].name;
+                else for(unsigned k=0;k<3;++k) {
+                    for(unsigned c=0;c<4;++c) {
+                        const char ch=static_cast<char>(machine_->peek(static_cast<std::uint16_t>(0x31bf+4*k+c)));
+                        if(ch>='A' && ch<='Z') names[k]+=c ? static_cast<char>(ch-'A'+'a') : ch;
+                    }
+                    if(names[k].empty()) names[k]=std::array{"Myau","Odin","Noah"}[k];
+                }
+                rando_->set_companion_names(std::move(names));
+                {
+                    std::string leader;
+                    if(const auto* t=current_translation(); t && t->players.size()==4) leader=t->players[0].name;
+                    else for(unsigned c=0;c<4;++c) {
+                        const char ch=static_cast<char>(machine_->peek(static_cast<std::uint16_t>(0x31bb+c)));
+                        if(ch>='A' && ch<='Z') leader+=c ? static_cast<char>(ch-'A'+'a') : ch;
+                    }
+                    rando_->set_leader_name(leader.empty() ? "Alis" : leader);
+                }
+                auto result=rando_->service(ram,language_==Language::portuguese,rando_frames_);
+                for(auto& notice:result.notices) rando_notices_.push_back({std::move(notice),false});
+                for(auto& hint:result.hints) rando_notices_.push_back({std::move(hint),true});
+                if (!result.calls.empty()) {
+                    top_level("randomizer call");
+                    walking_update_=false;
+                    rando_caller_=cpu;rando_return_=pc;rando_call_=true;
+                    rando_stack_={machine_->peek(lo),machine_->peek(hi)};
+                    rando_pads_={machine_->peek(0xc204),machine_->peek(0xc205)};
+                    rando_bank_=memory.banks()[2];
+                    rando_calls_.assign(result.calls.begin()+1,result.calls.end());
+                    const auto& call=result.calls.front();
+                    for(const auto& [address,value]:call.pokes) memory.write(address,value);
+                    memory.write(lo,pc&0xff);memory.write(hi,pc>>8);cpu.sp.uint16_value=lo;
+                    cpu.hl.uint16_value=call.hl; cpu.ix_iy[1].uint16_value=call.iy;
+                    return enter_rando_routine(call.routine);
+                }
+            }
+        }
         if(options_pending() && pc==0x00af && mapping==Memory::Mapping{Memory::Kind::rom,0}) { top_level("options activation");activate(chosen_); }
         return {};
     };
-    auto supplied=effective_interface()==InterfaceMode::enhanced ? retro_text_.input(input,machine_->peek(0xc212)!=0) : input;
+    auto supplied=effective_interface()==InterfaceMode::enhanced ? retro_text_.input(rando_input,machine_->peek(0xc212)!=0) : rando_input;
     if (credit_frames_) supplied={};
     if(menu_active_ || menu_request_) { supplied={}; if(menu_closing_ && !menu_cancel_seen_)supplied.pads[0].one=true; }
     Machine::WriteObserver sound_writes;

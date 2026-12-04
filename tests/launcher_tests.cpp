@@ -3,6 +3,7 @@
 #include "app/rom_list.h"
 #include "app/session_roms.h"
 #include "app/start_screen.h"
+#include "app/randomizer_screen.h"
 #include "app/touch_controls.h"
 #include "temporary_cleanup.h"
 #include <algorithm>
@@ -171,6 +172,90 @@ void start_screen_entries() {
           std::string(StartScreen::label(A::choose))=="ADD ROM" && std::string(StartScreen::label(A::choose,Language::portuguese))=="ADICIONAR ROM" &&
           std::string(StartScreen::label(A::controls))=="CONTROLS" && std::string(StartScreen::label(A::open_saves))=="OPEN SAVES FOLDER" &&
           std::string(StartScreen::label(A::quit))=="QUIT" && StartScreen::footer()=="PSMODERN 1.6.1","labels and footer");
+}
+// Milestone 24: RANDOMIZER under PLAY, and its screen.
+void randomizer_entry_and_screen() {
+    const auto both=rom_list(ROOT_C "us.sms",ROOT_C "br.sms");
+    check(StartScreen(both,A::none,true,true,true).entries()==
+          std::vector<A>{A::play,A::randomizer,A::choose,A::controls,A::language,A::translation,A::open_saves,A::quit},
+          "RANDOMIZER follows PLAY");
+    check(StartScreen({},A::none,true,true,true).entries().front()==A::choose,"no ROM: no RANDOMIZER");
+    check(std::string(StartScreen::label(A::randomizer))=="RANDOMIZER" &&
+          std::string(StartScreen::label(A::randomizer,Language::portuguese))=="ALEATORIZADOR","RANDOMIZER labels");
+    using R=RandomizerScreen;
+    R screen;
+    rando::Settings initial; initial.seed=42;
+    screen.open(initial,true);
+    auto act=[&](MenuInput input) { screen.update(neutral()); return screen.update(input); };
+    check(screen.visible() && screen.selected()==R::start && screen.settings()==initial,"opens on START with the remembered settings");
+    // Up from START reaches the last setting.
+    act(press(&MenuInput::up));
+    check(screen.selected()==R::xp,"up from START reaches XP as Item");
+    act(press(&MenuInput::accept));
+    check(screen.settings().xp_items,"accept turns XP as Item on");
+    act(press(&MenuInput::right));
+    check(!screen.settings().xp_items,"either direction toggles it");
+    act(press(&MenuInput::left));
+    check(screen.settings().xp_items,"and back on");
+    act(press(&MenuInput::up));
+    check(screen.selected()==R::empty,"then empty chests");
+    act(press(&MenuInput::accept));
+    check(screen.settings().empty_chests==rando::EmptyChests::shuffled,"accept steps empty chests to shuffled");
+    act(press(&MenuInput::right));
+    check(screen.settings().empty_chests==rando::EmptyChests::filled,"right steps them to filled");
+    act(press(&MenuInput::right)); act(press(&MenuInput::left));
+    check(screen.settings().empty_chests==rando::EmptyChests::filled,"right wraps to vanilla, left back to filled");
+    act(press(&MenuInput::up));
+    check(screen.selected()==R::cheap,"then cheap key items");
+    act(press(&MenuInput::accept));
+    check(screen.settings().cheap_key_items,"accept switches cheap key items");
+    act(press(&MenuInput::up));
+    check(screen.selected()==R::npc,"then NPC checks");
+    act(press(&MenuInput::accept));
+    check(screen.settings().npc_checks,"accept switches NPC checks");
+    act(press(&MenuInput::up)); act(press(&MenuInput::left));
+    check(screen.settings().companions,"left switches progressive companions");
+    act(press(&MenuInput::up)); act(press(&MenuInput::right));
+    check(screen.settings().money_chests,"right switches money chests");
+    act(press(&MenuInput::up)); act(press(&MenuInput::accept));
+    check(screen.settings().shops==rando::ShopMode::off,"accept switches the shops");
+    act(press(&MenuInput::up));
+    check(act(press(&MenuInput::accept))==R::Result::reroll,"NEW RANDOM SEED asks for a seed");
+    act(press(&MenuInput::up));
+    check(screen.selected()==R::seed,"the seed row");
+    screen.erase(); screen.erase(); screen.erase();
+    check(!screen.has_seed(),"Backspace empties the seed");
+    for (const char d:std::string("0123")) screen.digit(d);
+    check(screen.seed_text()=="123","a leading zero is replaced by the next digit");
+    screen.digit('x');
+    check(screen.seed_text()=="123","only digits are typed");
+    for (int i=0;i<30;++i) screen.digit('9');
+    check(screen.seed_text().size()==19,"at most 19 digits");
+    screen.erase(); screen.erase();
+    act(press(&MenuInput::right));
+    check(screen.settings().seed==std::stoull(screen.seed_text()),"the typed seed is the setting");
+    // START refuses an empty seed, then starts.
+    while (screen.has_seed()) screen.erase();
+    for (int i=0;i<9;++i) act(press(&MenuInput::down));
+    check(screen.selected()==R::start,"down from the seed reaches START past the settings");
+    check(act(press(&MenuInput::accept))==R::Result::none && screen.visible(),"START needs a seed");
+    for (int i=0;i<9;++i) act(press(&MenuInput::up));
+    screen.digit('7');
+    for (int i=0;i<9;++i) act(press(&MenuInput::down));
+    const auto started=act(press(&MenuInput::accept));
+    check(started==R::Result::start && !screen.visible() && screen.settings().seed==7,"START with a seed");
+    check(screen.settings().text()=="7-off-1-1-1-1-filled-xp","the settings chosen on the screen");
+    // Without the folder row (mobile), down from START goes to BACK; cancel leaves.
+    screen.open(initial,false);
+    act(press(&MenuInput::down));
+    check(screen.selected()==R::back,"no folder row on mobile");
+    check(act(press(&MenuInput::cancel))==R::Result::back && !screen.visible(),"cancel goes back");
+    // The screen draws in both languages.
+    std::vector<std::uint32_t> pixels(256*192);
+    screen.open(initial,true);
+    screen.render(pixels,Language::english,true);
+    screen.render(pixels,Language::portuguese,false);
+    check(R::random_seed()<10'000'000'000ull,"a random seed has at most ten digits");
 }
 void start_screen_input() {
     const auto both=rom_list(ROOT_C "us.sms",ROOT_C "br.sms");
@@ -560,7 +645,7 @@ int main(int argc,char** argv) {
     try {
         if (argc==3) return rom_checks(argv[1],argv[2]);
         rom_list_round_trip(); rom_list_rejects(); rom_list_crlf(); rom_list_unicode(); rom_list_storage(); rom_list_corrupt(); rom_list_directory();
-        start_screen_entries(); start_screen_input(); launcher_flow(); sound_launcher_flow(); import_failures();
+        start_screen_entries(); randomizer_entry_and_screen(); start_screen_input(); launcher_flow(); sound_launcher_flow(); import_failures();
         std::cout<<"Launcher and ROM staging checks passed (no SDL or ROM).\n"; return 0;
     } catch (const std::exception& e) { std::cerr<<e.what()<<'\n'; return 1; }
 }

@@ -20,8 +20,9 @@ void remember(LauncherPlatform& platform,const RomList& list,const RomList& unre
     catch (const std::exception& e) { platform.show_notice(UiText::cannot_remember_roms,std::string("PSModern cannot remember the chosen ROMs: ")+e.what()); }
 }
 }
-StartScreen::StartScreen(const RomList& list,StartAction selected,bool show_open_saves,bool show_translation) {
+StartScreen::StartScreen(const RomList& list,StartAction selected,bool show_open_saves,bool show_translation,bool show_randomizer) {
     if (!list.empty()) entries_.push_back(StartAction::play);
+    if (!list.empty() && show_randomizer) entries_.push_back(StartAction::randomizer);
     entries_.insert(entries_.end(),{StartAction::choose,StartAction::controls,StartAction::language});
     if (show_translation) entries_.push_back(StartAction::translation);
     if (show_open_saves) entries_.push_back(StartAction::open_saves);
@@ -51,15 +52,17 @@ void StartScreen::render(std::span<std::uint32_t> pixels,const RomFont& font,Lan
     if (pixels.size()!=256*192) throw std::invalid_argument("Expected a 256 by 192 picture.");
     std::fill(pixels.begin(),pixels.end(),0xff000000);
     // Entries every 16 lines between a blank tile row above and below, text
-    // two tiles in from the left border as in the Options window.
-    const int count=static_cast<int>(entries_.size()),width=224,height=16*count+24;
-    const int x=(256-width)/2,y=(192-height)/16*8;
-    font.window(pixels,x,y,width,height,y+16+16*static_cast<int>(selected_));
+    // two tiles in from the left border as in the Options window. Eight
+    // entries (RANDOMIZER and the translation both shown) start higher so the
+    // list still ends above the version window.
+    const int count=static_cast<int>(entries_.size()),step=16,width=224,height=step*count+24;
+    const int x=(256-width)/2,y=std::min((192-height)/16*8,version_window.row*8-height);
+    font.window(pixels,x,y,width,height,y+16+step*static_cast<int>(selected_));
     for (int i=0;i<count;++i) {
         const auto action=entries_[i];
         const std::string text=std::string(label(action,language))+
             (action==StartAction::language ? " "+std::string(language_label(preference,language)) : "");
-        font.text(pixels,x+16,y+16+16*i,text,menu_style::white);
+        font.text(pixels,x+16,y+16+step*i,text,menu_style::white);
     }
     // The version in a window of its own at the bottom, as Options' explanation window (milestone 12).
     menu_style::window(pixels,font,version_window);
@@ -72,6 +75,7 @@ const char* StartScreen::label(StartAction action,Language language) {
     case StartAction::choose: return ui_text(UiText::choose_rom,language).data();
     case StartAction::controls: return ui_text(UiText::controls,language).data();
     case StartAction::translation: return language==Language::english ? "SMS POWER! TRANSLATION" : "TRADUCAO SMS POWER!";
+    case StartAction::randomizer: return language==Language::english ? "RANDOMIZER" : "ALEATORIZADOR";
     case StartAction::language: return ui_text(UiText::language,language).data();
     case StartAction::open_saves: return ui_text(UiText::open_saves,language).data();
     case StartAction::quit: return ui_text(UiText::quit,language).data();

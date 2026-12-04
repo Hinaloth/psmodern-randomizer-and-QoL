@@ -1099,7 +1099,10 @@ void register_all(RoutineRegistry& registry) {
     add(0x277C,menu::remove_selected_item_unit,{R(0x279E)},{.scratch_stack=2},[](auto& z) -> Exit { return remove_selected_item(z); });
     add(0x277F,menu::remove_item_unit,{R(0x279E)},{.scratch_stack=2},[](auto& z) -> Exit { return remove_item(z); });
     const auto add_unit=menu::add_item_unit;
-    add(0x279F,add_unit,{R(0x27BB),F(0x27BF)},{},[](auto& z) -> Exit { return add_item(z); });
+    {   // Observed: the randomizer names a story gift's item here (milestone 24).
+        auto spec=mk::segment(add_unit,{R(0x27BB),F(0x27BF)},{}); spec.observe_entry=true;
+        mk::add_segment(registry,at0(0x279F),std::move(spec),[](auto& z) -> Exit { return add_item(z); });
+    }
     add(0x27C5,add_unit,{F(0x27CA),F(0x27DF,-2)},{.scratch_stack=2},[](auto& z) -> Exit { return add_item_first_answer(z); });      // after the first yes/no (00:2D19)
     add(0x27D0,add_unit,{F(0x27D5),F(0x27DF,-2)},{.scratch_stack=2},[](auto& z) -> Exit { return add_item_second_answer(z); });     // after the second yes/no (00:2D19)
     add(0x27E8,add_unit,{F(0x27BF,2),F(0x2804),F(0x2811)},{.slot2_mapper=true,.inherited_stack=2},

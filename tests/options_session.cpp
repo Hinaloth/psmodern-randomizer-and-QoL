@@ -414,7 +414,7 @@ app::InputSnapshot launcher_controls(SDL_Window*,const app::Controller&,const ap
 // The scripted game sessions pass their own argv and never reach the start screen.
 #define utf8_arguments(argc,argv) std::vector<std::string>(argv,argv+argc)
 #define attach_parent_console()
-#define run_launcher(...) std::optional<psmodern::app::SessionRoms>()
+#define run_launcher(...) std::optional<psmodern::app::LauncherChoice>()
 #define main options_app_main
 #define FrameDriver SeededDriver
 #define SDL_PollEvent scripted_poll

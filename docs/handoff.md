@@ -40,3 +40,31 @@ The plan has 200 lines, above the 100 to 150 editorial target for Tier A.
 Implementation needs the maintainer's explicit start. It begins with part A
 (importer and grammar). Real-ZIP evidence goes to `../m23-evidence/`; the
 pinned archive is `../m21-translation-study/psrp-v2.6.1.zip`.
+
+## Milestone 24 on branch `randomizer`
+
+Milestone 24 (optional item randomizer, Tier B) is on branch `randomizer`;
+see [its plan](milestone-24-plan.md) and
+[how it works](how-it-works/randomizer.md). It is off by default and changes
+nothing when off: without a seed nothing is patched or hooked.
+
+Done: the core in `src/rando/` (catalog read and checked from each cartridge,
+computed dungeon logic plus the maintainer's logic sheet, assumed fill,
+spoiler, data-only image patch), the session at the exploration wait (story
+events, companions in order, notes naming event items and story gifts,
+repeating hints), RANDOMIZER under PLAY on the start screen with the settings
+(shuffled shops, money chests, Progressive companions, NPC checks, Cheap key
+items, Empty chests, XP as Item), a save folder per seed keeping its placement, `--randomizer` on
+`psmodern` and `psmodern_replay`, tests and the how-it-works chapter. A
+separate commit fixes Enhanced keeping the slot window and the dialogue after
+the save naming screen.
+
+Checked on Linux with the US Rev-A and the Brazilian cartridges: the
+randomizer tests (20,800 seeds per cartridge, both catalogs agreeing, the
+session in Original and Enhanced) and seeded lockstep runs of each
+`first-dungeon`. The other failures in that environment need Windows
+`%APPDATA%`, the reference start images, or another SDL version, as before
+the branch.
+
+One-time shop slots and kept declined chest items are deferred to a later
+online version. Next: a maintainer play-test of one seed.

@@ -411,7 +411,11 @@ void register_all(RoutineRegistry& registry) {
         z.push(0x2BE2,z.r.b,z.r.c);
         return call_at(z,0x2BE3);
     });
-    add(0x2BE6,s,{F(0x2C0C,2),F(0x2C30,2),F(0x2C5B,2),F(0x2C71)},{.inherited_stack=2},[](auto& z) -> Exit {
+    // Observed: in a seed the host may turn a sale into leaving the list
+    // (milestone 24, an item the party carries and can never give up).
+    {
+    auto spec=mk::segment(s,{F(0x2C0C,2),F(0x2C30,2),F(0x2C5B,2),F(0x2C71)},{.inherited_stack=2}); spec.observe_entry=true;
+    mk::add_segment(registry,at0(0x2BE6),std::move(spec),[](auto& z) -> Exit {
         auto& r=z.r;
         z.test_bit(0x2BE6,button_one,r.c);
         z.pop(0x2BE8,r.b,r.c);
@@ -443,6 +447,7 @@ void register_all(RoutineRegistry& registry) {
         z.store_hl_direct(0x2C09);
         return call_at(z,0x2C0C);
     });
+    }
     fixed(0x2C0F,s,{F(0x2C1A),F(0x2C1F)},[](auto& z) -> Exit {
         z.load_a_direct(0x2C0F);
         z.compare_immediate(0x2C12);

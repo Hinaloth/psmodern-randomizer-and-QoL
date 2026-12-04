@@ -45,3 +45,9 @@ written for, noted by their **Since milestone 14** banner.
   story events, and purchases.
 - [Title, saved games and story scenes](scenes.md) — title and Continue screens,
   opening sequence, spaceship flights, story scenes, and the ending.
+
+## Optional features
+
+- [The randomizer](randomizer.md) — where the game keeps the items it hands
+  out, how a seed rewrites the session's copy of the cartridge, and the logic
+  that keeps every seed winnable.

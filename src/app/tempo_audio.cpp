@@ -3,6 +3,7 @@
 #include "game/routines.h"
 #include "rom/rom.h"
 #include "rom/sha1.h"
+#include "rando/patch.h"
 #include <algorithm>
 #include <stdexcept>
 
@@ -12,7 +13,7 @@ std::unique_ptr<Machine> sound_engine(const Machine& source) {
     const auto& image=source.memory().image();
     // The C++ sound driver belongs to the identified game; an unknown image has
     // no independent sound (the frame driver then mutes accelerated audio).
-    try { (void)identify_digest(sha1(*image)); }
+    try { (void)identify_digest(rando::image_digest(*image)); }
     catch(const std::runtime_error&) { throw std::runtime_error("Independent sound needs an identified ROM."); }
     auto engine=std::make_unique<Machine>(image);
     // Its picture is never shown: switch the video chip's display and frame

@@ -16,6 +16,7 @@
 #include "game/dungeon_kit.h"
 #include "game/dungeon_tables.h"
 #include "probe.h"
+#include "rando/patch.h"
 #include <algorithm>
 #include <chrono>
 #include <functional>
@@ -782,6 +783,34 @@ void probes(const probe::Rom& rom) {
     phase("object synthetic",[&] { lab.object_synthetic(3000); });
     phase("object tails",[&] { lab.object_tails(); });
     phase("first records",[&] { first_records(rom,tables,stats); });
+    // Milestone 24: a seed changes the object records' contents and types
+    // (money chests on). The rewritten check, against the original on the same
+    // patched image, must hand out exactly what the seed placed.
+    phase("randomizer seeds",[&] {
+        const rando::Catalog catalog(*rom.image);
+        for (const std::uint64_t seed:{1ull,2026ull,0xFFFFFFFFull}) {
+            rando::Settings settings; settings.seed=seed; settings.money_chests=true;
+            // Empty chests in the shuffle, filled, and left alone.
+            settings.empty_chests=seed==1 ? rando::EmptyChests::shuffled : seed==2026 ? rando::EmptyChests::filled : rando::EmptyChests::vanilla;
+            const auto placement=rando::generate(catalog,settings);
+            const auto image=std::make_shared<const Memory::Rom>(rando::patch(*rom.image,catalog,placement));
+            const game::DungeonTables seeded(*image);
+            Lab seeded_lab(probe::Rom{image,rom.sha1,rom.version},seeded,stats,0x5EED0000+seed);
+            seeded_lab.object_records();
+            // The seed's chests are what the check now reads.
+            for (std::size_t i=0;i<catalog.locations().size();++i) {
+                const auto& l=catalog.locations()[i];
+                if (!placement.shuffled[i] || l.record==0) continue;
+                const auto& c=placement.contents[i];
+                if (l.kind==rando::LocationKind::fight_reward) { check((*image)[l.record+6]==c.item,"a seeded fight reward"); continue; }
+                if (l.kind==rando::LocationKind::item_chest && !c.money)  // an item chest keeps its trap
+                    check((*rom.image)[l.record+6]==(*image)[l.record+6] || (*image)[l.record+4]!=dungeon::item_chest,"a seeded chest keeps its trap");
+                check(c.item || (!c.money && !c.companion) ? (*image)[l.record+4]==dungeon::item_chest && (*image)[l.record+5]==c.item
+                             : (*image)[l.record+4]==dungeon::money_chest && ((*image)[l.record+5]|((*image)[l.record+6]<<8))==c.money,
+                      "a seeded chest record holds its placed content");
+            }
+        }
+    });
     phase("stack placements",[&] {
         for (std::size_t placement=0;placement<Lab::stack_placements();++placement) {
             lab.force_stack(placement,6);

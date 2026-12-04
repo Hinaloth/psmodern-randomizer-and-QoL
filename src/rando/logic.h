@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The randomizer's logic (milestone 24), in two parts.
+//
+// Dungeon interiors are computed: a walk over the floor layouts from every
+// entrance, once for each combination of the Dungeon Key and a way through
+// magic doors. Stairs join a floor to the next, a pitfall drops to the floor
+// below, plain doors and fake walls let the party through, locked doors need
+// the key, magic doors need the Miracle Key or Noah's spell, and Myau's spell
+// lets the party walk over a pitfall.
+//
+// Everything outside the dungeons is a short table of gates written from the
+// game's own checks (see the plan, decision 6). Where a gate is not proven
+// from the image it asks for more, never less: a stricter rule narrows the
+// shuffle but cannot make a seed unwinnable.
+#pragma once
+#include "game/dungeon_tables.h"
+#include "rando/requirement.h"
+#include <bitset>
+#include <vector>
+
+namespace psmodern::rando {
+// The gates follow the maintainer's logic sheet ("items - location - logic",
+// 2026-12-02): what each town, dungeon and event needs from the start of a
+// vanilla game. Where the sheet and the walkthroughs differ, the stricter
+// rule is kept.
+namespace gate {
+using namespace item;
+// The companions in the party, in order (a seed joins them in order whichever
+// event or item brings them; see rando/session.h).
+inline constexpr ItemSet myau{companion_1};
+inline constexpr ItemSet odin{companion_2};
+inline constexpr ItemSet noah{companion_3};
+// Palma beyond the first towns: Gothic, Loar, Abion, Bortevo and their
+// passages ("Roadpass, Lutz" in the sheet).
+inline constexpr ItemSet palma_east{road_pass,companion_3};
+// Dr. Luveno's ship: freed from his hideout (locked doors), flown by Hapsby.
+// It reaches the rest of Motavia (Uzo, Casba, Sopia) and Dezoris.
+inline constexpr ItemSet spaceship{road_pass,companion_3,dungeon_key,hapsby};
+// Paseo and the near part of Motavia, by the commercial spaceport.
+inline constexpr ItemSet motavia_near{road_pass,passport};
+// A magic door: the Miracle Key, or Noah's spell.
+inline Requirement magic() { return Requirement::all({miracle_key})|Requirement::all(noah); }
+// Eppi, in the forest: found with the Compass, or reached by Land Rover
+// (maintainer's play-test, 2026-12-04).
+inline Requirement eppi() { return Requirement::all({compass})|Requirement::all({land_rover}); }
+// What a dungeon entrance record (kind 0Ah) needs, by its area, the floor it
+// leads to and the cell (one floor can hold two dungeons). Throws
+// std::invalid_argument for an entrance the table does not know.
+Requirement entrance(unsigned area, unsigned floor, unsigned cell);
+// What a shop needs, by its stock list (the scene byte & 1Fh). Throws for an
+// unknown shop.
+Requirement shop(unsigned index);
+}
+
+// An entrance from an area's map (its record in the location table: the map
+// position it is at, the floor and cell it leads to).
+struct DungeonEntrance {
+    std::uint8_t floor, cell; Requirement requirement;
+    unsigned area=0; std::uint8_t from_x=0, from_y=0;
+};
+
+class DungeonReach {
+public:
+    DungeonReach(const game::DungeonTables& tables, std::vector<DungeonEntrance> entrances);
+    // To stand next to this cell and face it (a chest, a fight, an event).
+    Requirement object(std::uint8_t floor, std::uint8_t cell) const;
+    // To use the exit (stairs or door with the exit bit) at this cell.
+    Requirement exit(std::uint8_t floor, std::uint8_t cell) const;
+    // The entrances (indices) from which this cell can be reached, with any
+    // means: small dungeons share a floor, each in its own part.
+    std::vector<std::size_t> reaching(std::uint8_t floor, std::uint8_t cell) const;
+    const std::vector<DungeonEntrance>& entrances() const { return entrances_; }
+private:
+    static constexpr std::size_t nodes=61*256;
+    // Bits: the Dungeon Key, a way through magic doors, Myau's spell against pitfalls.
+    enum Ability : unsigned { none=0, key=1, magic_door=2, disarm=4 };
+    static constexpr unsigned abilities=8;
+    Requirement reached_next_to(std::uint8_t floor, std::uint8_t cell, unsigned needed) const;
+    const game::DungeonTables& tables_;
+    std::vector<DungeonEntrance> entrances_;
+    std::vector<std::array<std::bitset<nodes>,abilities>> reached_;   // per entrance, per ability
+};
+}

@@ -232,7 +232,10 @@ std::shared_ptr<Memory::Rom> read_image(const char* path) {
 #define SDL_Delay(ms) psmodern::test::virtual_clock.delay(ms)
 #define utf8_arguments(argc,argv) std::vector<std::string>(argv,argv+argc)
 #define attach_parent_console()
-#define run_launcher(...) std::optional<psmodern::app::SessionRoms>()
+#define run_launcher(...) std::optional<psmodern::app::LauncherChoice>()
+// The launcher (start_loop.cpp) is not linked here: its randomizer folder is
+// never reached, since the stubbed launcher never chooses a seed.
+namespace psmodern::app { std::filesystem::path randomizer_folder(const rando::Settings&) { return {}; } }
 #define main sound_scripted_app_main
 #define FrameDriver SeededDriver
 #define SDL_PollEvent scripted_poll

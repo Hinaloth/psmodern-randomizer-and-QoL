@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "game/option_flags.h"
 #include "replay/recording.h"
+#include "rando/patch.h"
 #include "replay/verification.h"
 #include "rom/sha1.h"
 #include "game/routines.h"
@@ -54,12 +55,13 @@ void append_hexbyte(std::string& out, std::uint8_t b) {
     out.push_back(digits[b&15]);
 }
 int run(int argc,char** argv) {
-    if(argc<7)throw std::runtime_error("Usage: psmodern_replay <rom> <recording> --dump <frames|ranges|all> --out <new-folder> [--cart-ram <file>] [--no-routines] [--lockstep] [--lockstep-strict] [--compare-recording] [--census <file>] "+game::OptionFlags::usage()+"\n--no-routines runs the original: the oracle machine on the pinned core, with no rewritten routine. --lockstep runs the oracle beside the game and compares them at every top-level segment boundary and every frame; --lockstep-strict at every instruction boundary (--lockstep-calls is the old name of --lockstep and is still accepted). --census writes the engine census (calls per exit, refusals, deliveries, maximum step and overshoot).\nThe rate flags change the game, so they cannot be combined with --no-routines, --lockstep or --compare-recording; a rate flag run writes manifests and the census without comparing to references.");
+    if(argc<7)throw std::runtime_error("Usage: psmodern_replay <rom> <recording> --dump <frames|ranges|all> --out <new-folder> [--cart-ram <file>] [--no-routines] [--lockstep] [--lockstep-strict] [--compare-recording] [--census <file>] [--randomizer <seed>-<stock|off>-<0|1>] "+game::OptionFlags::usage()+"\n--no-routines runs the original: the oracle machine on the pinned core, with no rewritten routine. --lockstep runs the oracle beside the game and compares them at every top-level segment boundary and every frame; --lockstep-strict at every instruction boundary (--lockstep-calls is the old name of --lockstep and is still accepted). --census writes the engine census (calls per exit, refusals, deliveries, maximum step and overshoot).\nThe rate flags change the game, so they cannot be combined with --no-routines, --lockstep or --compare-recording; a rate flag run writes manifests and the census without comparing to references.");
     if(std::string_view(argv[3])!="--dump"||std::string_view(argv[5])!="--out")throw std::runtime_error("Invalid replay arguments.");
     RoutineRegistry routines;
     std::optional<std::filesystem::path> cart_path;
     bool lockstep_calls=false, lockstep_strict=false, compare_recording=false, original_only=false, census_only=false;
     std::optional<std::filesystem::path> census_path;
+    std::optional<rando::Settings> randomizer;
     game::OptionFlags flags;
     for(int i=7;i<argc;++i) {
         const std::string_view arg=argv[i];
@@ -71,12 +73,21 @@ int run(int argc,char** argv) {
         else if(arg=="--census-only" && !census_only) census_only=true;
         else if(arg=="--compare-recording" && !compare_recording) compare_recording=true;
         else if(arg=="--cart-ram" && !cart_path && i+1<argc) cart_path=argv[++i];
+        // Milestone 24: play the recording on a seed's patched image. The seed
+        // changes only data, so the lockstep still holds the rewrite to the
+        // original program running the same image.
+        else if(arg=="--randomizer" && !randomizer && i+1<argc) {
+            randomizer=rando::Settings::parse(argv[++i]);
+            if(!randomizer) throw std::runtime_error("--randomizer takes <seed>-<stock|off>-<0|1>.");
+        }
         else throw std::runtime_error("Invalid replay arguments.");
     }
     if(original_only) flags.refuse_with("--no-routines","the options are carried out by the rewritten routines");
     if(lockstep_strict) lockstep_calls=true;
     if(lockstep_calls) flags.refuse_with("--lockstep","the game differs from the original by design, so calls cannot be compared");
     if(compare_recording) flags.refuse_with("--compare-recording","the game differs from the original by design, so it cannot match the recording");
+    if(randomizer && (compare_recording || original_only))
+        throw std::runtime_error("--randomizer cannot be combined with --compare-recording or --no-routines.");
     if(compare_recording && original_only) throw std::runtime_error("--compare-recording requires routines enabled.");
     // Review R3 L4: the original run has no rewritten code to compare or count.
     if(lockstep_calls && original_only) throw std::runtime_error("--lockstep requires routines enabled.");
@@ -93,6 +104,11 @@ int run(int argc,char** argv) {
     auto rom=std::make_shared<Memory::Rom>(std::istreambuf_iterator<char>(rom_file),std::istreambuf_iterator<char>());
     if(rom_file.bad()||rom->size()!=512*1024||sha1(*rom)!=recording.rom_sha1)throw std::runtime_error("ROM SHA-1 mismatch or invalid ROM size.");
     game::register_routines(routines,recording.rom_sha1,flags.options);
+    std::shared_ptr<const Memory::Rom> image=rom;
+    if(randomizer) {
+        const rando::Catalog catalog(*rom);
+        image=rando::patched_session_image(*rom,catalog,rando::generate(catalog,*randomizer));
+    }
     Memory::CartridgeRam cart{};
     if(cart_path) {
         std::ifstream f(*cart_path,std::ios::binary);
@@ -103,7 +119,7 @@ int run(int argc,char** argv) {
     const std::filesystem::path out=argv[6];
     if(std::filesystem::exists(out))throw std::runtime_error("Output folder already exists: "+out.string());
     if(!std::filesystem::create_directories(out))throw std::runtime_error("Cannot create output folder.");
-    Machine machine(rom,cart);
+    Machine machine(image,cart);
     // A ROM the game does not identify registers no segment: the runner (a
     // test tool, never shipped) then runs it on the oracle's core through the
     // engine, as the tools' tests do with their synthetic ROMs.

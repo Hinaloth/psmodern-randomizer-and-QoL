@@ -329,7 +329,10 @@ void check_speed_intervals() {
 #define SDL_Delay(ms) host_delay(ms)
 #define utf8_arguments(argc,argv) std::vector<std::string>(argv,argv+argc)
 #define attach_parent_console()
-#define run_launcher(...) std::optional<psmodern::app::SessionRoms>()
+#define run_launcher(...) std::optional<psmodern::app::LauncherChoice>()
+// The launcher (start_loop.cpp) is not linked here: its randomizer folder is
+// never reached, since the stubbed launcher never chooses a seed.
+namespace psmodern::app { std::filesystem::path randomizer_folder(const rando::Settings&) { return {}; } }
 #define main fast_app_main
 #define FrameClock CheckedClock
 #define FrameDriver CheckedDriver
