@@ -114,6 +114,9 @@ public:
                                               InterfaceMode interface_preference);
     InterfaceMode interface_preference() const { return store_.interface_preference(); }
     InterfaceMode effective_interface() const { return effective_interface_; }
+    // The Enhanced interface's dialogue text and windows as the driver follows them.
+    const retro::TextPage& retro_text() const { return retro_text_.view(); }
+    const retro::WindowState& retro_windows() const { return retro_windows_; }
     // The stored switch, off in a restricted session (recording).
     WidescreenMode widescreen_option() const { return options_restricted() ? WidescreenMode::off : store_.widescreen_preference(); }
     // Host-owned, verified images. Prepare may throw BEFORE language.txt is

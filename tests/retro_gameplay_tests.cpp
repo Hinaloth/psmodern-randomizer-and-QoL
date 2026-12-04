@@ -486,6 +486,30 @@ void menu_choices(const LoadedRom& rom,const Machine& base,const std::filesystem
     }
 }
 
+// The field Save command into an empty slot (00:1CDF): after the slot and
+// the confirmation it leaves at 00:1D41 for the naming screen (mode 10h)
+// without closing the slot window or the dialogue, since that screen
+// replaces the picture. The Enhanced interface must not keep them, or they
+// come back over the map after the name is entered.
+void save_into_empty_slot(const LoadedRom& rom,const Machine& base,const std::filesystem::path& root) {
+    Scene s(rom,base,root,0x1cdf,1,"PQQ");
+    unsigned slot=0;
+    while(slot<5 && s.m.memory().cartridge_ram()[0x200+slot])++slot;
+    check(slot<5,"no empty save slot in the fixture");
+    // 00:1D41 pops the field menu's two frames before its return.
+    const auto sp=static_cast<std::uint16_t>(s.m.cpu().sp.uint16_value-4);
+    put_word(s.m,sp,0x2d25);put_word(s.m,sp+2,0x2d25);s.m.cpu().sp.uint16_value=sp;
+    s.choose(slot);
+    check(s.driver.retro_windows().show(retro::Window::saves),"the slot window is followed");
+    s.choose(0);
+    while(!s.returned && (s.m.peek(0xc202)&31)!=16)s.advance();
+    check((s.m.peek(0xc202)&31)==16 && s.reached(0x1d41),"saving into an empty slot reaches the naming screen");
+    s.frame();
+    check(!s.driver.retro_windows().show(retro::Window::saves),"the slot window is dropped for the naming screen");
+    check(!s.driver.retro_windows().dialogue_visible() && s.driver.retro_text().lines.empty(),"the dialogue is dropped for the naming screen");
+    s.complete();
+}
+
 void chest(const LoadedRom& rom,const Machine& base,const std::filesystem::path& root,unsigned speed,bool yes) {
     Scene s(rom,base,root,0x28db,speed,yes ? "QP" : "Q");
     // The genuine chest handler initializes its own object slot and plain
@@ -778,6 +802,7 @@ int main(int argc,char** argv) { try {
             run("status-windows",[&](const auto& path){status_windows(rom,*field,path);});
             run("inventory-pages",[&](const auto& path){inventory_pages(rom,*field,path);});
             run("menu-choices",[&](const auto& path){menu_choices(rom,*field,path);});
+            run("save-into-empty-slot",[&](const auto& path){save_into_empty_slot(rom,*field,path);});
             for(bool parolit:{true,false})
                 run(parolit ? "field-nesting" : "field-nesting-away",
                     [&](const auto& path){field_nesting(rom,*field,path,parolit);});

@@ -80,6 +80,20 @@ updates on both releases. State, cycles and ordered ports are compared.
 
 ## Naming a saved game
 
+**ROM static.** The field Save command (`00:1CDF`) shows the slot window
+(`00:39A5`), asks for confirmation and writes the slot. If the slot was empty
+before (`00:073A` returns zero), it sets mode 10h and returns from `00:1D41`
+without closing the slot window or the dialogue: the naming screen replaces
+the whole picture.
+
+**Maintainer decision (2026-12-04).** Enhanced follows windows from their
+open and close entries, so it kept the slot window and the dialogue through
+the naming screen and drew them again over the map afterwards. In mode 10h it
+now drops the windows and text it follows, at each frame end. **ROM run:**
+`rom_us_retro_gameplay` saves into an empty slot from the Save command and
+checks that the slot window and the dialogue are gone on the naming screen
+(it fails without the change).
+
 The name editor keeps the selected key, the text position and a short repeat
 counter separately. A held direction waits for the repeat counter; a new
 press moves immediately. The position helper translates each character into

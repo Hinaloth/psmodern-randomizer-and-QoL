@@ -614,6 +614,15 @@ FrameOutput FrameDriver::run(const FrameInput& input,bool last_in_batch) {
             wide_->capture(*machine_);
         }
         if (effective_interface()==InterfaceMode::enhanced) {
+            // Saving into an empty slot leaves the field Save command at
+            // 00:1D41 for the naming screen (mode 10h) without closing the
+            // slot window or the dialogue: the naming screen replaces the
+            // whole picture. The windows the interface followed are gone, so
+            // they must not come back over the map afterwards.
+            if ((machine_->peek(0xc202)&31)==16) {
+                retro_text_.reset();
+                retro_windows_={};
+            }
             retro_shown_=std::move(retro_next_);
             if (retro_shown_.windows.include_early_dialogue_row(retro_windows_,machine_->cycles())) {
                 // The border can reach the beam before the next snapshot.
