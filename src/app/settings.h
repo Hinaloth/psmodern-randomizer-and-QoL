@@ -17,6 +17,7 @@ struct SettingsRecord {
     bool automap=false;
     WidescreenMode widescreen=WidescreenMode::off;
     InterfaceMode interface_preference=InterfaceMode::original;
+    bool revealed_map=false;   // the automap shows each floor whole (with automap on)
     bool operator==(const SettingsRecord&) const = default;
 };
 struct SettingsImage {
@@ -27,10 +28,10 @@ struct SettingsImage {
     std::optional<SettingsRecord> select(std::string_view digest) const;
     std::optional<game::Options> matching(std::string_view digest) const;
 };
-// Format 6 adds the interface preference after widescreen. Format 5 allows FILL in the widescreen field added in format 3. The
+// Format 7 allows 2 in the automap field (on, revealed). Format 6 adds the interface preference after widescreen. Format 5 allows FILL in the widescreen field added in format 3. The
 // unpublished format 4 has a retired switch after the binary widescreen
 // field. Formats 1 and 2 have no widescreen field. Writes use the oldest
-// format covering all records (2, 3, 5 or 6). At most 1,024 bytes.
+// format covering all records (2, 3, 5, 6 or 7). At most 1,024 bytes.
 SettingsImage parse_settings(std::string_view text);
 std::string write_settings(const SettingsImage& image);
 }

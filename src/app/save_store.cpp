@@ -169,7 +169,7 @@ namespace {
 std::string read_settings_file(const std::filesystem::path& path) { return read_text_file(path,1024,"settings file"); }
 }
 game::Options SaveStore::load_preferences(const Memory::CartridgeRam& image) {
-    ensure_lock();settings_loaded_=true;settings_blocked_=false;settings_warning_.reset();preferences_={};automap_preference_=false;
+    ensure_lock();settings_loaded_=true;settings_blocked_=false;settings_warning_.reset();preferences_={};automap_preference_=false;revealed_preference_=false;
     widescreen_preference_=WidescreenMode::off;interface_preference_=InterfaceMode::original;
     const auto digest=sha256(image);settings_={{digest,{}},{},{}};
     if(!std::filesystem::exists(settings_path()))return preferences_;
@@ -177,7 +177,7 @@ game::Options SaveStore::load_preferences(const Memory::CartridgeRam& image) {
         settings_=parse_settings(read_settings_file(settings_path()));
         const auto selected=settings_.select(digest);
         if(!selected)throw std::runtime_error("Settings do not match the cartridge image.");
-        preferences_=selected->options;automap_preference_=selected->automap;widescreen_preference_=selected->widescreen;
+        preferences_=selected->options;automap_preference_=selected->automap;revealed_preference_=selected->revealed_map;widescreen_preference_=selected->widescreen;
         interface_preference_=selected->interface_preference;
     } catch(const std::exception& e) {
         settings_blocked_=true;
@@ -220,7 +220,7 @@ void SaveStore::stage(const Memory::CartridgeRam& image,const game::Options& pre
     const auto disk=load();
     const auto digest=sha256(disk);
     auto committed=settings_.select(digest).value_or(SettingsRecord{digest,{}});committed.digest=digest;
-    SettingsImage next{committed,SettingsRecord{sha256(image),preferences,automap_preference_,widescreen_preference_,interface_preference_},
+    SettingsImage next{committed,SettingsRecord{sha256(image),preferences,automap_preference_,widescreen_preference_,interface_preference_,revealed_map_preference()},
         session_backup_ ? session_backup_ : settings_.backup};
     publish_settings(std::move(next));
     // The pending digest must be durable before publishing its SRAM.
@@ -243,10 +243,12 @@ std::optional<std::string> SaveStore::choose(const game::Options& options,bool a
     try {
         ensure_lock();if(!settings_loaded_)load_preferences(load());
         ensure_backup();
-        SettingsRecord committed{sha256(load()),options,automap,wide,interface_preference};
-        SettingsRecord pending{sha256(image),options,automap,wide,interface_preference};
+        const bool revealed=automap && revealed_request_.value_or(revealed_preference_);
+        SettingsRecord committed{sha256(load()),options,automap,wide,interface_preference,revealed};
+        SettingsRecord pending{sha256(image),options,automap,wide,interface_preference,revealed};
         publish_settings({std::move(committed),std::move(pending),session_backup_ ? session_backup_ : settings_.backup});
         preferences_=options;automap_preference_=automap;widescreen_preference_=wide;widescreen_request_.reset();
+        revealed_preference_=revealed;revealed_request_.reset();
         interface_preference_=interface_preference;settings_blocked_=false;settings_warning_.reset();return {};
     } catch(const std::exception& e) { return "Settings write failed; choices were not applied: "+std::string(e.what()); }
 }

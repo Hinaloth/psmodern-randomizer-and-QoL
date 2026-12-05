@@ -682,7 +682,8 @@ FrameOutput FrameDriver::run(const FrameInput& input,bool last_in_batch) {
                     std::array<std::uint8_t,dungeon::game_block_bytes> block{};
                     for(unsigned i=0;i<block.size();++i)block[i]=machine_->peek(static_cast<std::uint16_t>(dungeon::game_block+i));
                     map_view_=game::build_view(*tables_,tracker_->exploration().floors[floor],floor,layout,
-                        machine_->peek(dungeon::position),static_cast<std::uint8_t>(machine_->peek(dungeon::facing)&3),block);
+                        machine_->peek(dungeon::position),static_cast<std::uint8_t>(machine_->peek(dungeon::facing)&3),block,
+                        store_.revealed_map_preference());
                 }
                 memory.write(lo,pc&0xff);memory.write(hi,pc>>8);cpu.sp.uint16_value=lo;
                 menu_active_=true;menu_closing_=menu_cancel_seen_=false;menu_purpose_=requested_purpose_;

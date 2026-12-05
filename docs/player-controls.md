@@ -107,7 +107,7 @@ the windows and the music keeps playing.
 | --- | --- | --- |
 | Encounters | 0, 25, 50, 100, 200% | Frequency of random fights. `0%` turns them off. Story and fixed fights never change. |
 | EXP / Meseta | 100, 200, 400% | Experience and meseta awarded per fight. Characters still gain at most one level per fight. |
-| Automap | Off, On (`NAO`, `SIM`) | Enables the dungeon floor map (`M` / `X`). Off is the original game. |
+| Automap | Off, On, Revealed (`NAO`, `SIM`, `REVELADO`) | Enables the dungeon floor map (`M` / `X`). Revealed shows each floor whole. Off is the original game. |
 | Widescreen | Off, On, Fill (`NAO`, `SIM`, `TOTAL`) | Off gives the original picture. On uses whole steps. Fill fits the wide picture into the available space with light smoothing. |
 | Interface | Original, Enhanced (`ORIGINAL`, `NOVA` in Portuguese) | Changes the game windows when you return to exploration. Original is the default. |
 | Controls | - | Button 1 opens the Controls screen to remap keys and buttons. |
@@ -160,6 +160,13 @@ bosses and guardians are never marked. Maps are saved per game slot so Continue
 restores that slot's map and a new game starts empty. Exploration is tracked
 even while Automap is off, so turning it on later shows everything you have
 already seen.
+
+**Revealed** shows the whole floor at once: every corridor, door, stairway,
+exit and chest of the dungeon you are in, as if already explored. Some small
+dungeons share a floor; Revealed shows only the one you are in, not what you
+explored in the other. A hidden passage still looks like a wall until you walk through it,
+and a pitfall like floor until you fall through it. Switching back to On shows
+only what you have explored, which is still recorded.
 
 ## Language
 

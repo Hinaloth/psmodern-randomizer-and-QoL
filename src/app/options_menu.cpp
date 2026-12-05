@@ -138,8 +138,9 @@ constexpr UiText widescreen_choices[]{UiText::off,UiText::on,UiText::fill};
 // one of them finds it.
 constexpr std::string_view language_names[]{"","ENGLISH","PORTUGUES"};
 }
-void OptionsMenu::open(game::Options options,bool pending,bool automap,WidescreenMode widescreen,InterfaceMode interface_preference) {
-    game::validate(options);draft_=options;pending_=pending;automap_=automap;widescreen_=widescreen;interface_=interface_preference;
+void OptionsMenu::open(game::Options options,bool pending,bool automap,WidescreenMode widescreen,InterfaceMode interface_preference,
+                       bool revealed_map) {
+    game::validate(options);draft_=options;pending_=pending;automap_=automap;revealed_=automap && revealed_map;widescreen_=widescreen;interface_=interface_preference;
     crt_=false;crt_failed_=false;
     visible_=true;armed_=false;failed_=language_failed_=sound_failed_=false;selected_=first_visible_=0;previous_={};next_repeat_=0;
 }
@@ -182,7 +183,11 @@ MenuAction OptionsMenu::update(const MenuInput& input,double now) {
         if(selected_==interface_row && input.left!=input.right)
             interface_=interface_==InterfaceMode::original ? InterfaceMode::enhanced : InterfaceMode::original;
         if(selected_==crt_row && input.left!=input.right) { crt_=!crt_;return MenuAction::crt; }
-        if(selected_==2 && input.left!=input.right)automap_=!automap_;
+        if(selected_==2 && input.left!=input.right) {
+            // OFF, ON, REVEALED, round again.
+            const auto at=(current(2)+(input.right ? 1 : 2))%3;
+            automap_=at!=0;revealed_=at==2;
+        }
         if(selected_==3 && input.left!=input.right) {
             constexpr auto count=std::size(widescreen_choices);
             widescreen_=static_cast<WidescreenMode>((current(3)+(input.right ? 1 : count-1))%count);
@@ -225,8 +230,9 @@ std::vector<std::string> OptionsMenu::choices(unsigned row,Language language) co
     switch(row) {
     case 0:return percents(game::encounter_percent_choices);
     case 1:return percents(game::experience_percent_choices);
-    case crt_row:
-    case 2:return {std::string(ui_text(UiText::off,language)),std::string(ui_text(UiText::on,language))};
+    case crt_row:return {std::string(ui_text(UiText::off,language)),std::string(ui_text(UiText::on,language))};
+    case 2:return {std::string(ui_text(UiText::off,language)),std::string(ui_text(UiText::on,language)),
+                   std::string(ui_text(UiText::revealed,language))};
     case 3: {
         std::vector<std::string> values;
         for(const auto choice:widescreen_choices)values.emplace_back(ui_text(choice,language));
@@ -252,7 +258,7 @@ std::size_t OptionsMenu::current(unsigned row) const {
     switch(row) {
     case 0:return index(game::encounter_percent_choices,draft_.encounter_percent);
     case 1:return index(game::experience_percent_choices,draft_.experience_percent);
-    case 2:return automap_ ? 1 : 0;
+    case 2:return !automap_ ? 0 : revealed_ ? 2 : 1;
     case crt_row:return crt_ ? 1 : 0;
     case 3:return std::size_t(widescreen_);
     case language_row:return std::size_t(language_);

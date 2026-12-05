@@ -306,6 +306,9 @@ is `2`. The writer checks the committed, pending and backup records. It
 uses format 6 when any retained record selects Enhanced. Otherwise it
 writes format 5 if any contains FILL, format 3 if any contains ON and none
 contains FILL, and format 2 without the widescreen field if all are OFF.
+Format 7 is format 6 with `2` allowed in the automap field (REVEALED); it is
+written only when a retained record selects REVEALED, so turning it back to
+ON or OFF returns the file to the older formats.
 Releases 1.3.2 and 0.4.0 can read formats 3 and 2, respectively. Applying ON before
 downgrading can leave the file in format 5 while its backup still holds FILL.
 
@@ -391,9 +394,18 @@ drawn over the captured picture (`src/app/automap_screen.cpp`), with the floor
 label (`FLOOR 2`, `FLOOR B1`) in the title row beside `MAP`, from
 `DungeonTables::floor_level`, which counts inside each stack of floors joined
 by stairs ([dungeons](how-it-works/dungeons.md#floors-in-stacks-and-the-maps-floor-label)); the Map, Options or Button 2
-binding closes it. The Options window has a third row, AUTOMAP OFF or ON,
-and the window title adds the Map binding (`Map: M / X` by default)
-while the option is on.
+binding closes it. The Options window has a third row, AUTOMAP OFF, ON or
+REVEALED. REVEALED builds the view from the dungeon the party stands in
+(`game::dungeon_cells`: from the party's cell through every door, fake wall
+and stairs cell, following stairs and pitfalls both ways through the other
+floors, without wrapping, plus the cells beside; an exit is shown and not
+walked through). Those cells count as seen and no others do, so what was
+explored in another dungeon sharing the floor stays hidden; the stored
+exploration is unchanged. The ROM check in `rando_tests` follows the stairs
+and pitfalls from all 44 entrances: every open cell belongs to one place, and
+revealing from any of a place's floors shows none of another's.
+The window title adds the Map binding (`Map: M / X` by default) while the
+option is on or REVEALED.
 
 **Tests.** `automap_unit` and `automap_store_unit` (ROM-free) cover the model
 and the file; `rom_<version>_automap_view` the real tables, and

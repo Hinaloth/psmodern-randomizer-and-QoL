@@ -83,7 +83,7 @@ class OptionsMenu {
 public:
     // Nine rows on seven visible lines. Up/down scrolls; left/right changes the selection.
     void open(game::Options options,bool pending,bool automap=false,WidescreenMode widescreen=WidescreenMode::off,
-              InterfaceMode interface_preference=InterfaceMode::original);
+              InterfaceMode interface_preference=InterfaceMode::original,bool revealed_map=false);
     // The global language preference and which preferences have a ROM
     // (indexed by LanguagePreference). Defaults: native, all available.
     void set_language(LanguagePreference preference,std::array<bool,3> available,bool offer_pack=false);
@@ -101,6 +101,8 @@ public:
     void resume() { armed_=false; previous_={}; }
     const game::Options& draft() const { return draft_; }
     bool automap_draft() const { return automap_; }
+    // The automap's third value, REVEALED (automap on, each floor whole).
+    bool revealed_draft() const { return automap_ && revealed_; }
     WidescreenMode widescreen_draft() const { return widescreen_; }
     LanguagePreference language_draft() const { return language_; }
     InterfaceMode interface_draft() const { return interface_; }
@@ -146,7 +148,7 @@ private:
     std::array<bool,pack_language_count> language_available_{true,true,true,false,false};
     SoundPreference sound_=SoundPreference::psg;
     SoundAvailability sound_availability_=SoundAvailability::no_rom;
-    bool visible_=false,armed_=false,pending_=false,failed_=false,language_failed_=false,sound_failed_=false,automap_=false;
+    bool visible_=false,armed_=false,pending_=false,failed_=false,language_failed_=false,sound_failed_=false,automap_=false,revealed_=false;
     bool crt_=false,crt_failed_=false;
     InterfaceMode interface_=InterfaceMode::original;
     WidescreenMode widescreen_=WidescreenMode::off;

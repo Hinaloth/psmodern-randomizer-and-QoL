@@ -3,6 +3,8 @@
 // and the settings text. With a cartridge: the catalog read from it, the
 // logic on the original placement, thousands of seeds (beatable, repeatable,
 // the same items moved), and the image patch.
+#include "game/automap.h"
+#include "game/dungeon_tables.h"
 #include "rando/patch.h"
 #include "rando/session.h"
 #include "rom/rom.h"
@@ -305,6 +307,55 @@ void with_cartridge(const Memory::Rom& image) {
             // dungeons (Iala and Naula, Camineet's warehouse and the passageway
             // to Dr. Mad's house) keep their places apart.
             for(std::size_t e=0;e<catalog.entrances().size();++e) check(!catalog.entrance_name(e).empty(),"entrance "+std::to_string(e)+" has a place");
+            if(shops==ShopMode::off && !money && extra==2) {   // once per cartridge
+                // The automap's REVEALED shows the dungeon the party stands in.
+                // Following the stairs and pitfalls from each entrance, every
+                // open cell belongs to one place; revealing from any of a
+                // place's floors never shows another place's open cell, even
+                // where they share a floor (Iala and Naula, the warehouse and
+                // the passageway, Medusa's tower and Baya Malay).
+                namespace d=game::dungeon;
+                const game::DungeonTables tables(image);
+                auto open=[](std::uint8_t v) { return !(d::kind(v)==d::CellKind::wall || (d::exit_bit(v) && !d::object_cell(v))); };
+                std::map<std::pair<unsigned,unsigned>,std::string> owner;
+                std::vector<std::pair<std::string,std::map<unsigned,unsigned>>> starts;   // a place, and one cell on each of its floors
+                for(std::size_t e=0;e<catalog.entrances().size();++e) {
+                    const auto place=catalog.entrance_name(e);
+                    std::map<unsigned,unsigned> first;
+                    std::vector<std::pair<unsigned,unsigned>> todo{{catalog.entrances()[e].floor,catalog.entrances()[e].cell}};
+                    std::set<std::pair<unsigned,unsigned>> started;
+                    while(!todo.empty()) {
+                        const auto [floor,cell]=todo.back(); todo.pop_back();
+                        if(floor>=d::floor_count || !started.insert({floor,cell}).second) continue;
+                        first.emplace(floor,cell);
+                        const auto layout=tables.layout(floor);
+                        const auto shown=game::dungeon_cells(tables,static_cast<std::uint8_t>(floor),layout,static_cast<std::uint8_t>(cell));
+                        for(unsigned c=0;c<d::cells_per_floor;++c) {
+                            if(!shown.test(c) || !open(layout[c])) continue;
+                            const auto [at,fresh]=owner.emplace(std::pair{floor,c},place);
+                            check(fresh || at->second==place,"floor "+std::to_string(floor)+": "+place+" and "+at->second+" reveal the same cell");
+                            const auto v=layout[c];
+                            if(d::kind(v)==d::CellKind::stairs_up && !d::exit_bit(v)) todo.push_back({floor+1,c});
+                            if(d::kind(v)==d::CellKind::stairs_down && !d::exit_bit(v) && floor>0) todo.push_back({floor-1,c});
+                            if(d::object_cell(v) && !tables.object_at(static_cast<std::uint8_t>(floor),static_cast<std::uint8_t>(c)) && floor>0)
+                                todo.push_back({floor-1,c});
+                        }
+                    }
+                    starts.emplace_back(place,first);
+                }
+                std::size_t views=0;
+                for(const auto& [place,first]:starts) for(const auto& [floor,cell]:first) {
+                    const auto layout=tables.layout(floor);
+                    const auto shown=game::dungeon_cells(tables,static_cast<std::uint8_t>(floor),layout,static_cast<std::uint8_t>(cell));
+                    ++views;
+                    for(unsigned c=0;c<d::cells_per_floor;++c)
+                        if(shown.test(c) && open(layout[c])) {
+                            const auto it=owner.find({floor,c});
+                            check(it!=owner.end() && it->second==place,"floor "+std::to_string(floor)+": "+place+" reveals another place's cell");
+                        }
+                }
+                std::cout<<"revealed maps: "<<owner.size()<<" open cells, "<<views<<" revealed floors, each showing one place\n";
+            }
             for(const auto& l:catalog.locations())
                 for(const auto e:l.entrances) check(catalog.entrance_name(e)==l.region_en,l.region_en+", "+l.name+": every entrance reaching it agrees");
             const std::map<std::string,std::string> sample{{"floor 1 chest at 17h","Camineet's Warehouse"},{"floor 1 money chest at 3Ah","Passageway to Dr. Mad's House"},

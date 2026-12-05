@@ -68,6 +68,10 @@ public:
     const std::optional<std::string>& durability_warning() const { return durability_warning_; }
     const game::Options& preferences() const { return preferences_; }
     bool automap_preference() const { return automap_preference_; }
+    // REVEALED, the automap's third value: each floor shown whole. Requested
+    // before choose() as the widescreen mode is; kept only with the automap on.
+    bool revealed_map_preference() const { return automap_preference_ && revealed_preference_; }
+    void request_revealed_map(bool revealed) { revealed_request_=revealed; }
     // The profile's widescreen mode sits beside the automap switch.
     // The host sets the wanted value before choose(), which stores it with the
     // options and keeps it only when the write succeeded.
@@ -119,7 +123,8 @@ private:
     SettingsWriter settings_writer_,automap_writer_;
     SettingsImage settings_;
     game::Options preferences_;
-    bool automap_preference_=false;
+    bool automap_preference_=false,revealed_preference_=false;
+    std::optional<bool> revealed_request_;
     WidescreenMode widescreen_preference_=WidescreenMode::off;
     std::optional<WidescreenMode> widescreen_request_;
     InterfaceMode interface_preference_=InterfaceMode::original;

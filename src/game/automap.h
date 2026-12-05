@@ -77,10 +77,21 @@ struct MapView {
     std::int8_t floor_level=0; // DungeonTables::floor_level of the floor: 1, 2... from FLOOR 1 up, -1, -2... below it; 0 is none
     bool operator==(const MapView&) const = default;
 };
+// The cells of `floor` that belong to the dungeon the party stands in, what a
+// fully revealed map shows: every cell the party could walk to from `cell`
+// through every door (locked and magic ones too), fake wall and stairs cell,
+// following stairs and pitfalls (both ways) through the other floors, plus
+// the cells beside them (walls, exits). The grid does not wrap; an exit is
+// shown, never walked through. Small dungeons share floors in separate parts
+// of the grid: the other dungeon's part is not included. `layout` is the
+// current floor as the game has it; the other floors come from the tables.
+CellSet dungeon_cells(const DungeonTables& tables, std::uint8_t floor, const DungeonLayout& layout, std::uint8_t cell);
 // The view of the current floor; done flags are read from the game block
 // ($C300-$C6FF). A cell neither seen nor found is unknown and its layout byte
-// is never read.
+// is never read. reveal (the Automap option's REVEALED): the dungeon's cells
+// (dungeon_cells) count as seen and nothing else does; a fake wall still
+// shows as a wall until it is found.
 MapView build_view(const DungeonTables& tables, const FloorExploration& floor_state, std::uint8_t floor,
                    const DungeonLayout& layout, std::uint8_t cell, std::uint8_t facing,
-                   std::span<const std::uint8_t,dungeon::game_block_bytes> game_block);
+                   std::span<const std::uint8_t,dungeon::game_block_bytes> game_block, bool reveal=false);
 }

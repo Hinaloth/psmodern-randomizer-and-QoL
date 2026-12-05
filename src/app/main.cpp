@@ -424,6 +424,7 @@ int play(const SessionRoms& session,Display* launcher_display,const std::optiona
                 const auto action=menu.update(menu_input,now());
                 if(action==MenuAction::apply) {
                     const auto began=now();
+                    driver.request_revealed_map(menu.revealed_draft());
                     const auto error=driver.choose_options(menu.draft(),menu.automap_draft(),menu.widescreen_draft(),menu.interface_draft());
                     report_slow("save-options",began,frames);
                     if(error) { report_save(error);menu.failed(); }
@@ -496,7 +497,8 @@ int play(const SessionRoms& session,Display* launcher_display,const std::optiona
                     if(driver.menu_purpose()==HostMenu::map) map_screen.open();
                     else {
                         options_open_frame=frames;
-                        menu.open(driver.chosen_options(),driver.options_pending(),driver.automap_option(),driver.widescreen_option(),driver.interface_preference());
+                        menu.open(driver.chosen_options(),driver.options_pending(),driver.automap_option(),driver.widescreen_option(),driver.interface_preference(),
+                                  driver.revealed_map_option());
                         menu.set_language(preference,{session.available(LanguagePreference::native),
                             session.available(LanguagePreference::english),session.available(LanguagePreference::portuguese)},bool(session.pack));
                         menu.set_sound(sound_preference,sound_availability());

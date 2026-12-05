@@ -120,7 +120,10 @@ on both cartridges in the tests, one route each, without a stop.
   scripted events are never marked. Exploration is recorded even with the
   option off and kept with each saved game. FLOOR 1 is the lowest floor with an
   exit to the outside, FLOOR 2 and up above it, FLOOR B1 and down below it; other
-  floors cannot be viewed.
+  floors cannot be viewed. The option's third value, REVEALED, shows the
+  whole floor of the dungeon the party is in, as if explored, and nothing of
+  another dungeon sharing the floor (hidden passages and pitfalls keep their
+  disguise).
 - **Options (off by default):** two flags after the ROM path, each a percentage
   of the original (100 is the original game): `--encounter-rate` 0, 25, 50, 100
   or 200 (how often random fights start, on the map and in dungeons; story and

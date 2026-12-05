@@ -146,6 +146,10 @@ public:
     bool automap_tracking() const { return bool(tracker_); }
     bool automap_enabled() const { return automap_ && tracker_; }
     bool automap_option() const { return automap_; }
+    // The automap's REVEALED value: the map shows each floor whole. Requested
+    // before choose_options, stored with the automap switch.
+    bool revealed_map_option() const { return store_.revealed_map_preference(); }
+    void request_revealed_map(bool revealed) { store_.request_revealed_map(revealed); }
     const game::Exploration* exploration() const { return tracker_ ? &tracker_->exploration() : nullptr; }
     const game::DungeonTables* dungeon_tables() const { return tables_.get(); }
     // The view built once when a map hold began, until the next one.

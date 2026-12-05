@@ -387,6 +387,46 @@ void unknown_cells_property() {
 }
 }
 
+// REVEALED: the floor as far as the party could walk, through every door,
+// fake wall and stairs cell, with the cells beside; an exit is shown, not
+// walked through; another room stays unknown; a fake wall still looks a wall.
+void revealed() {
+    const auto t=tables({},{});
+    auto layout=walls();
+    for (const unsigned c:{0x11u,0x12u,0x13u,0x14u,0x16u,0x17u,0x19u,0x1Bu,0x31u,0x80u,0x81u}) layout[c]=0;
+    layout[0x15]=4;                                // a door
+    layout[0x18]=7;                                // a fake wall
+    layout[0x1A]=4|8;                              // a door out of the dungeon
+    layout[0x21]=5;                                // a locked door to 31h
+    layout[0x22]=2;                                // stairs up
+    const std::array<std::uint8_t,dungeon::game_block_bytes> block{};
+    const game::FloorExploration none{};
+    const auto view=game::build_view(t,none,4,layout,0x11,1,block,true);
+    check(view.cells[0x14].kind==MapKind::floor && view.cells[0x15].kind==MapKind::door && view.cells[0x17].kind==MapKind::floor,
+          "revealed: the room and past its door");
+    check(view.cells[0x18].kind==MapKind::wall && view.cells[0x19].kind==MapKind::floor,"revealed: a fake wall stays a wall, the cell past it shows");
+    check(view.cells[0x1A].kind==MapKind::door && view.cells[0x1A].exit && view.cells[0x1B].kind==MapKind::unknown,
+          "revealed: an exit shows, nothing past it");
+    check(view.cells[0x21].kind==MapKind::locked_door && view.cells[0x31].kind==MapKind::floor,"revealed: through a locked door");
+    check(view.cells[0x22].kind==MapKind::stairs_up && view.cells[0x32].kind==MapKind::wall,"revealed: stairs and the cells beside them");
+    check(view.cells[0x01].kind==MapKind::wall && view.cells[0x00].kind==MapKind::unknown,"revealed: walls beside the walk, nothing beyond");
+    check(view.cells[0x80].kind==MapKind::unknown && view.cells[0x81].kind==MapKind::unknown,"revealed: an unconnected room stays unknown");
+    check(game::build_view(t,none,4,layout,0x11,1,block).cells[0x14].kind==MapKind::unknown,"not revealed: an unexplored floor is unknown");
+    game::FloorExploration walked{}; walked.found.set(0x18);
+    check(game::build_view(t,walked,4,layout,0x11,1,block,true).cells[0x18].kind==MapKind::floor,"revealed: a found fake wall shows as floor");
+    // The grid does not wrap: a room on the right edge does not reach the next row's left.
+    auto edge=walls(); edge[0x1F]=0; edge[0x20]=0;
+    check(game::dungeon_cells(t,4,edge,0x1F)==(game::CellSet{}.set(0x1F).set(0x0F).set(0x2F).set(0x1E)),"revealed: the grid does not wrap");
+    // Explored cells of another dungeon on the same floor are hidden while
+    // revealed, and shown again with the automap on.
+    game::FloorExploration both{}; both.seen.set(0x80); both.seen.set(0x81); both.seen.set(0x11);
+    const auto shared=game::build_view(t,both,4,layout,0x11,1,block,true);
+    check(shared.cells[0x80].kind==MapKind::unknown && shared.cells[0x14].kind==MapKind::floor,"revealed: only the dungeon the party is in");
+    check(game::build_view(t,both,4,layout,0x11,1,block).cells[0x80].kind==MapKind::floor,"on: every explored cell of the floor");
+    const auto other=game::build_view(t,both,4,layout,0x80,1,block,true);
+    check(other.cells[0x80].kind==MapKind::floor && other.cells[0x11].kind==MapKind::unknown,"revealed from the other room: only that one");
+}
+
 int main() {
     try {
         if (!game::Exploration{}.empty()) throw std::runtime_error("A new exploration is not empty.");
@@ -396,6 +436,7 @@ int main() {
         display();
         floor_keying();
         unknown_cells_property();
+        revealed();
         {   // Floors without stairs are stacks of one: FLOOR 1; the numbers outside the table have no label.
             const auto plain=tables({},{});
             check(plain.floor_level(0)==1 && plain.floor_level(60)==1 && plain.floor_level(61)==0,"floors without stairs are FLOOR 1");

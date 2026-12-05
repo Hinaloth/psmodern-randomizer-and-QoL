@@ -134,6 +134,17 @@ void interface_codec() {
  }
  for(auto token:{"","-1","2","01","1 0"})
   refuses([&]{parse_settings("psmodern-options 6\ncommitted "+a+" 100 100 1 2 "+token+"\npending -\nbackup -\n");});
+ // Format 7: the automap field takes 2, REVEALED. Written only when a record has it.
+ {
+  SettingsImage revealed{{a,{},true,fill},SettingsRecord{b,{25,400},false,on},{}};
+  revealed.committed.revealed_map=true;
+  const auto text=write_settings(revealed);
+  check(text.starts_with("psmodern-options 7\ncommitted "+a+" 100 100 2 2 0\n") && parse_settings(text)==revealed,"REVEALED writes format 7");
+  revealed.committed.revealed_map=false;
+  check(write_settings(revealed).starts_with("psmodern-options 5\n"),"without REVEALED the older format returns");
+  refuses([&]{parse_settings("psmodern-options 6\ncommitted "+a+" 100 100 2 2 0\npending -\nbackup -\n");});
+  refuses([&]{parse_settings("psmodern-options 7\ncommitted "+a+" 100 100 3 2 0\npending -\nbackup -\n");});
+ }
 }
 void interface_persistence() {
  Temporary t;Memory::CartridgeRam initial{};initial[0]=33;
@@ -217,6 +228,11 @@ void persistence(){
   check(!store.choose({0,200},true,initial) && store.widescreen_preference()==on && read(sidecar).rfind("psmodern-options 3\n",0)==0,"widescreen applied beside the options, file written as format 3");
   check(!store.choose({0,200},initial) && store.widescreen_preference()==on && store.automap_preference(),"applying options alone keeps the widescreen switch");
   store.request_widescreen(off);check(!store.choose({0,200},true,initial) && store.widescreen_preference()==off && read(sidecar).rfind("psmodern-options 2\n",0)==0,"widescreen off again returns to format 2");
+  store.request_revealed_map(true);check(!store.revealed_map_preference(),"a requested REVEALED is not stored until applied");
+  check(!store.choose({0,200},true,initial) && store.revealed_map_preference() && read(sidecar).rfind("psmodern-options 7\n",0)==0,"REVEALED applied, format 7");
+  check(!store.choose({0,200},initial) && store.revealed_map_preference(),"applying options alone keeps REVEALED");
+  store.request_revealed_map(true);check(!store.choose({0,200},false,initial) && !store.revealed_map_preference(),"REVEALED needs the automap on");
+  store.request_revealed_map(false);check(!store.choose({0,200},true,initial) && read(sidecar).rfind("psmodern-options 2\n",0)==0,"on again returns to format 2");
   store.request_widescreen(on);check(!store.choose({0,200},true,initial),"widescreen on for the restart");
  }
  {
@@ -515,8 +531,8 @@ void layout(){
   inner.column+inner.width<=outer.column+outer.width && inner.row+inner.height<=outer.row+outer.height;};
  const TileWindow screen{0,0,menu_style::columns,menu_style::rows};
  OptionsMenu labels;
- check(labels.choices(2,Language::english)==std::vector<std::string>{"OFF","ON"} &&
-       labels.choices(2,Language::portuguese)==std::vector<std::string>{"NAO","SIM"},"Automap keeps two localized choices");
+ check(labels.choices(2,Language::english)==std::vector<std::string>{"OFF","ON","REVEALED"} &&
+       labels.choices(2,Language::portuguese)==std::vector<std::string>{"NAO","SIM","REVELADO"},"Automap has three localized choices");
  check(labels.choices(3,Language::english)==std::vector<std::string>{"OFF","ON","FILL"},"English widescreen choices");
  check(labels.choices(3,Language::portuguese)==std::vector<std::string>{"NAO","SIM","TOTAL"},"Portuguese widescreen choices");
  check(OptionsMenu::explanation(3,Language::english)==std::array<std::string_view,3>{
@@ -581,7 +597,11 @@ void navigation(){
  menu.update({},6.2);menu.update({.down=true},6.3);check(menu.selected()==2 && !menu.automap_draft(),"third row is the automap switch, off by default");
  menu.update({},6.31);menu.update({.right=true},6.32);check(menu.automap_draft() && menu.draft()==game::Options{0,200},"right turns the automap on and leaves the rates");
  menu.update({},6.33);menu.update({.left=true},6.34);check(!menu.automap_draft(),"left turns it off");
- menu.update({},6.35);menu.update({.left=true},6.36);check(menu.automap_draft(),"either direction toggles");
+ menu.update({},6.35);menu.update({.left=true},6.36);check(menu.automap_draft() && menu.revealed_draft(),"left from off reaches REVEALED");
+ menu.update({},6.351);menu.update({.right=true},6.352);check(!menu.automap_draft() && !menu.revealed_draft(),"right from REVEALED wraps to off");
+ menu.update({},6.353);menu.update({.right=true},6.354);menu.update({},6.355);menu.update({.right=true},6.356);
+ check(menu.automap_draft() && menu.revealed_draft(),"right steps off, on, REVEALED");
+ menu.update({},6.357);menu.update({.left=true},6.358);check(menu.automap_draft() && !menu.revealed_draft(),"left steps back to on");
  check(menu.update({.accept=true},6.37)==MenuAction::apply,"confirm from the automap row");
  menu.update({},6.375);menu.update({.down=true},6.376);check(menu.selected()==3 && menu.widescreen_draft()==off,"the fourth row is the widescreen switch, off by default");
  auto cycle=[&](MenuInput direction,std::array<WidescreenMode,3> expected) {
