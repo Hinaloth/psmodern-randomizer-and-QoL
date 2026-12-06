@@ -129,9 +129,11 @@ void text(std::span<std::uint32_t> pixels,const RomFont& font,int column,int row
 }
 namespace {
 using namespace options_layout;
-constexpr UiText row_labels[]{UiText::encounters,UiText::experience_meseta_short,UiText::automap,UiText::widescreen,UiText::door_keys,UiText::remember_cursor,UiText::hover_button,UiText::interface_label,UiText::controls,UiText::language,UiText::sound,UiText::crt};
+constexpr UiText row_labels[]{UiText::encounters,UiText::experience_meseta_short,UiText::automap,UiText::widescreen,UiText::door_keys,UiText::remember_cursor,UiText::hover_button,UiText::interface_label,UiText::controls,UiText::language,UiText::sound,UiText::crt,
+    UiText::quality_of_life,UiText::graphics};
 constexpr UiText row_explanations[]{UiText::explain_encounters,UiText::explain_experience,UiText::explain_automap,
-    UiText::explain_widescreen,UiText::explain_door_keys,UiText::explain_remember_cursor,UiText::explain_hover_button,UiText::explain_interface,UiText::explain_controls,UiText::explain_language,UiText::explain_sound,UiText::explain_crt};
+    UiText::explain_widescreen,UiText::explain_door_keys,UiText::explain_remember_cursor,UiText::explain_hover_button,UiText::explain_interface,UiText::explain_controls,UiText::explain_language,UiText::explain_sound,UiText::explain_crt,
+    UiText::explain_quality_of_life,UiText::explain_graphics};
 static_assert(std::size(row_labels)==rows && std::size(row_explanations)==rows);
 constexpr UiText widescreen_choices[]{UiText::off,UiText::on,UiText::fill};
 // Each language is named in its own words, so that a player who reads only
@@ -142,7 +144,7 @@ void OptionsMenu::open(game::Options options,bool pending,bool automap,Widescree
                        bool revealed_map,bool door_keys,bool remember_cursor,bool hover_button) {
     game::validate(options);draft_=options;pending_=pending;automap_=automap;revealed_=automap && revealed_map;door_keys_=door_keys;remember_cursor_=remember_cursor;hover_button_=hover_button;widescreen_=widescreen;interface_=interface_preference;
     crt_=false;crt_failed_=false;
-    visible_=true;armed_=false;failed_=language_failed_=sound_failed_=false;selected_=first_visible_=0;previous_={};next_repeat_=0;
+    visible_=true;armed_=false;failed_=language_failed_=sound_failed_=false;page_=Page::main;position_=0;previous_={};next_repeat_=0;
 }
 void OptionsMenu::set_language(LanguagePreference preference,std::array<bool,3> available,bool offer_pack) {
     language_count_=offer_pack ? pack_language_count : cartridge_language_count;
@@ -165,20 +167,35 @@ MenuAction OptionsMenu::update(const MenuInput& input,double now) {
     // neutral focused snapshot before accepting held keys on focus regain.
     if(!input.focused){armed_=false;previous_=input;return MenuAction::none;}
     if(!armed_) { if(!input.any())armed_=true;previous_=input;return MenuAction::none; }
-    const bool cancel=(input.cancel&&!previous_.cancel)||(input.toggle&&!previous_.toggle);
+    const bool shortcut=input.toggle&&!previous_.toggle;
+    const bool cancel=input.cancel&&!previous_.cancel;
     const bool accept=input.accept&&!previous_.accept;
     const bool fresh=(input.up&&!previous_.up)||(input.down&&!previous_.down)||
         (input.left&&!previous_.left)||(input.right&&!previous_.right);
     const bool direction=input.up||input.down||input.left||input.right;
     const bool move=direction && (fresh||now>=next_repeat_);
     previous_=input;
+    if(shortcut)return MenuAction::apply;
+    // A page of its own: either button comes back to the first page, on its row.
+    if(page_!=Page::main && (cancel || accept)) {
+        const auto entry=page_==Page::quality ? quality_row : graphics_row;
+        page_=Page::main;
+        position_=unsigned(std::find(main_rows.begin(),main_rows.end(),entry)-main_rows.begin());
+        return MenuAction::none;
+    }
     if(cancel)return MenuAction::apply;
+    if(accept && (selected()==quality_row || selected()==graphics_row)) {
+        page_=selected()==quality_row ? Page::quality : Page::graphics;
+        position_=0;
+        return MenuAction::none;
+    }
+    auto selected_=selected();
     if(move) {
         next_repeat_=now+(fresh ? .35 : .12);
         if(input.up!=input.down) {
-            selected_=(selected_+(input.down ? 1 : rows-1))%rows;
-            if(selected_<first_visible_)first_visible_=selected_;
-            if(selected_>=first_visible_+visible_rows)first_visible_=selected_+1-visible_rows;
+            const auto count=unsigned(page_rows(page_).size());
+            position_=(position_+(input.down ? 1 : count-1))%count;
+            selected_=selected();
         }
         if(selected_==interface_row && input.left!=input.right)
             interface_=interface_==InterfaceMode::original ? InterfaceMode::enhanced : InterfaceMode::original;
@@ -241,7 +258,7 @@ std::vector<std::string> OptionsMenu::choices(unsigned row,Language language) co
         for(const auto choice:widescreen_choices)values.emplace_back(ui_text(choice,language));
         return values;
     }
-    case controls_row:return {};
+    case controls_row: case quality_row: case graphics_row:return {};
     case interface_row:return {std::string(ui_text(UiText::original,language)),std::string(ui_text(UiText::enhanced,language))};
     case language_row: {
         std::vector<std::string> result{std::string(ui_text(UiText::automatic_short,language)),
@@ -286,14 +303,14 @@ bool OptionsMenu::available(unsigned row,std::size_t choice) const {
     return row!=language_row || (choice<language_available_.size() && language_available_[choice]);
 }
 std::optional<menu_style::TileWindow> OptionsMenu::values_window(Language language) const {
-    const auto values=choices(selected_,language);
+    const auto values=choices(selected(),language);
     if(values.empty())return {};
     // Beside the selected row, over the list's right border, its first
     // choice on the row's line; moved up a line at a time when it would
     // reach below the list (Language), so the explanation stays apart.
     std::size_t longest=0;for(const auto& value:values)longest=std::max(longest,value.size());
     const int width=std::max(values_width,int(longest)+2);
-    menu_style::TileWindow window{std::min(values_column,menu_style::columns-width),line_row(selected_-first_visible_)-1,
+    menu_style::TileWindow window{std::min(values_column,menu_style::columns-width),line_row(position_)-1,
                                   width,line_step*int(values.size())+1};
     while(window.row+window.height>list.row+list.height)window.row-=line_step;
     return window;
@@ -310,6 +327,7 @@ std::array<std::string_view,explanation_lines> OptionsMenu::explanation(unsigned
     return lines;
 }
 std::array<std::string,explanation_lines> OptionsMenu::explanation_text(Language language) const {
+    const auto selected_=selected();
     const auto fixed=explanation(selected_,language);
     std::array<std::string,explanation_lines> lines{std::string(fixed[0]),std::string(fixed[1]),std::string(fixed[2])};
     // A language without its ROM: say which ROM it needs instead of how AUTO works.
@@ -346,10 +364,12 @@ void OptionsMenu::render(std::span<std::uint32_t> pixels,const RomFont& font,Lan
     const auto window=values_window(language);
     const int choice_rows=std::max(0,opening_rows-list.height);
     const int help_rows=std::max(0,choice_rows-(window ? window->height : 0));
-    const int cursor_row=help_rows>=options_layout::explanation.height ? line_row(selected_-first_visible_) : -1;
+    const int cursor_row=help_rows>=options_layout::explanation.height ? line_row(position_) : -1;
     menu_style::window(pixels,font,list,cursor_row,opening_rows);
-    for(unsigned row=first_visible_;row<first_visible_+visible_rows;++row) {
-        const int y=line_row(row-first_visible_);
+    const auto page=page_rows(page_);
+    for(unsigned line=0;line<page.size();++line) {
+        const auto row=page[line];
+        const int y=line_row(line);
         if (y-list.row>=opening_rows) break;
         menu_style::text(pixels,font,list.column+1,y,label(row,language),white);
         const auto value=inline_value(row,language);
@@ -362,10 +382,11 @@ void OptionsMenu::render(std::span<std::uint32_t> pixels,const RomFont& font,Lan
     // it has no cursor of its own. The current one is yellow.
     if(window && choice_rows>0) {
         menu_style::window(pixels,font,*window,-1,choice_rows);
-        const auto values=choices(selected_,language);
+        const auto row=selected();
+        const auto values=choices(row,language);
         for(std::size_t i=0;i<values.size() && 1+line_step*int(i)<choice_rows;++i)
             menu_style::text(pixels,font,window->column+window->width-1-int(values[i].size()),window->row+1+line_step*int(i),values[i],
-                i==current(selected_) ? menu_style::yellow : available(selected_,i) ? grey : menu_style::dim);
+                i==current(row) ? menu_style::yellow : available(row,i) ? grey : menu_style::dim);
     }
     if (help_rows==0) return;
     menu_style::window(pixels,font,options_layout::explanation,-1,help_rows);

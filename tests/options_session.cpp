@@ -179,23 +179,29 @@ app::MenuInput scripted_menu(SDL_Window* w,const app::Controller& controller){
         throw std::runtime_error("Open Options ignored one short Y exit tap");
     was_active=true;
     if(mode_under_test>=3) {
-        // Four ups reach CONTROLS through CRT, SOUND and LANGUAGE. Back in
-        // Options (re-armed by a neutral snapshot), four downs wrap to ENCOUNTERS,
-        // right changes 200 to 0 and either exit binding saves.
+        // Three ups reach CONTROLS through SOUND and LANGUAGE on the first
+        // page. Back in Options (re-armed by a neutral snapshot), two ups reach
+        // QUALITY OF LIFE, button 1 opens it on ENCOUNTERS, right changes 200
+        // to 0, and either exit binding saves (button 2 first comes back to
+        // the first page).
         if(mode_under_test==5) {
-            if (crt_stage<9) {
+            if (crt_stage<17) {
                 switch (crt_stage++) {
-                case 1:return {.up=true};
-                case 3:
+                case 1:return {.down=true};             // GRAPHICS
+                case 3:return {.accept=true};           // its page, on WIDESCREEN
+                case 5:return {.down=true};             // CRT TV
+                case 7:
                     std::filesystem::create_directory(controls_folder/"crt.txt");
                     return {.right=true};
-                case 5:
+                case 9:
                     if (!crt_error_shown) throw std::runtime_error("CRT save failure was not shown on the current row");
                     std::filesystem::remove(controls_folder/"crt.txt");
                     return {.left=true};
-                case 7:
+                case 11:
                     if (!app::load_crt_preference(controls_folder)) throw std::runtime_error("CRT was not saved immediately");
-                    return {.down=true}; // back to Encounters
+                    return {.cancel=true};              // back to the first page, on GRAPHICS
+                case 13:return {.up=true};              // QUALITY OF LIFE
+                case 15:return {.accept=true};          // its page, on ENCOUNTERS
                 default:return {};
                 }
             }
@@ -205,14 +211,17 @@ app::MenuInput scripted_menu(SDL_Window* w,const app::Controller& controller){
                 case 5:return {.right=true};
                 case 7:return {.down=true};
                 case 9:return {.right=true};
-                case 11:return {.down=true};
-                case 13:return {.right=true};
-                case 15:
+                case 11:return {.cancel=true};          // back to the first page, on QUALITY OF LIFE
+                case 13:return {.down=true};            // GRAPHICS
+                case 15:return {.accept=true};          // its page, on WIDESCREEN
+                case 17:return {.right=true};
+                case 19:return {.cancel=true};          // back to the first page
+                case 21:
                     blocked_options=tested->store().path();blocked_options+=".options";
                     std::filesystem::rename(blocked_options,controls_folder/"held-options");
                     std::filesystem::create_directory(blocked_options);
                     return {.cancel=true};
-                case 17:
+                case 23:
                     if(tested->chosen_options()!=game::Options{200,100} || tested->automap_option() || tested->widescreen_option()!=WidescreenMode::on)
                         throw std::runtime_error("Failed exit changed the active Options choice");
                     checked_options_failure=true;
@@ -227,27 +236,31 @@ app::MenuInput scripted_menu(SDL_Window* w,const app::Controller& controller){
             case 1:return {.up=true};
             case 3:return {.up=true};
             case 5:return {.up=true};
-            case 7:return {.up=true};
-            case 9:awaiting_controls=true;return {.accept=true};
-            case 11:return {.down=true};
-            case 13:return {.down=true};
-            case 15:return {.down=true};
-            case 17:return {.down=true};
-            case 19:return {.right=true};
-            case 21:return mode_under_test==3 ? MenuInput{.cancel=true} : MenuInput{.down=true};
-            case 23:return {.down=true};
-            case 25:return {.down=true};
-            case 27:return {.right=true};
-            case 29: // Exit by a complete Y tap between input snapshots.
+            case 7:awaiting_controls=true;return {.accept=true};
+            case 9:return {.up=true};
+            case 11:return {.up=true};
+            case 13:return {.accept=true};
+            case 15:return {.right=true};
+            case 17:return {.cancel=true};
+            case 19:return mode_under_test==3 ? MenuInput{.cancel=true} : MenuInput{.down=true};
+            case 21:return {.accept=true};
+            case 23:return {.right=true};
+            case 25: // Exit by a complete Y tap between input snapshots.
                 exit_tap=true;exit_sample=sampled;opening_edge=OpeningEdge::down;return {};
             default:return {};
         }
     }
+    // QUALITY OF LIFE, right on ENCOUNTERS (200 to 0), then button 2 twice:
+    // back to the first page, then out, saving.
     switch(stage++){
         case 0:return {};
-        case 1:return mode_under_test==0 ? MenuInput{.right=true} : MenuInput{};
+        case 1:return MenuInput{.accept=true};
         case 2:return {};
-        case 3:return MenuInput{.accept=true};
+        case 3:return mode_under_test==0 ? MenuInput{.right=true} : MenuInput{};
+        case 4:return {};
+        case 5:return MenuInput{.cancel=true};
+        case 6:return {};
+        case 7:return MenuInput{.cancel=true};
         default:return {};
     }
 }
@@ -293,7 +306,7 @@ app::InputSnapshot scripted_controls(SDL_Window*,const app::Controller& controll
 // Mode 5 starts in ON and attempts FILL. The failed exit leaves the
 // presenter in ON until retry. Modes 6 and 7 reopen that same profile.
 void checked_bands(app::Display& display,const app::WidePicture* wide,bool menu_visible) {
-    if ((mode_under_test==5 && display.crt_enabled!=(crt_stage>=6)) ||
+    if ((mode_under_test==5 && display.crt_enabled!=(crt_stage>=10)) ||
         (mode_under_test>=6 && display.crt_enabled!=(mode_under_test==6)))
         throw std::runtime_error("CRT change, restart, or recording override did not reach the presenter");
     if(mode_under_test==4 && tested) {
@@ -323,7 +336,7 @@ void checked_bands(app::Display& display,const app::WidePicture* wide,bool menu_
 }
 int checked_upload(const Machine& machine,unsigned speed,const app::OptionsMenu& menu,bool controls,bool active,const Vdp::Picture& background,const app::WidePicture* wide,SDL_Texture* texture,const SDL_Rect* rect,const void* pixels,int pitch){
     const bool visible=menu.visible();
-    if (visible && mode_under_test==5 && crt_stage==4)
+    if (visible && mode_under_test==5 && crt_stage==8)
         crt_error_shown=menu.selected()==app::options_layout::crt_row && !menu.crt_draft() &&
                         menu.state(app::Language::english)=="SAVE FAILED - RETRY";
     const auto* rendered=static_cast<const std::uint32_t*>(pixels);
@@ -517,9 +530,9 @@ int main(int argc,char**argv){
         const auto result=options_app_main(4,mode_under_test==1 || mode_under_test==7 ? recording_args : normal);
         if(result || (mode_under_test==1 || mode_under_test>=6 ? was_active : !was_active || modal_frames==0 || !restored_speed))
             throw std::runtime_error("Scripted options app session failed");
-        if((mode_under_test==3 || mode_under_test==4) && (!controls_closed || controls_frames==0 || stage<(mode_under_test==3 ? 22u : 30u)))
+        if((mode_under_test==3 || mode_under_test==4) && (!controls_closed || controls_frames==0 || stage<(mode_under_test==3 ? 20u : 26u)))
             throw std::runtime_error("Options -> Controls -> Options round trip incomplete");
-        if(mode_under_test==5 && (!checked_options_failure || stage<18 || !kept_wide_history))
+        if(mode_under_test==5 && (!checked_options_failure || stage<24 || !kept_wide_history))
             throw std::runtime_error("Failed Options exit did not keep all values for a successful retry");
         if(mode_under_test>=4 && !saw_expected_display)
             throw std::runtime_error("Missing presentation with the expected widescreen mode");

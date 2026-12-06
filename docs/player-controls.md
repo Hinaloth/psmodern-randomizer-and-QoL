@@ -93,14 +93,19 @@ speed. `1x` is unchanged: it always runs at the console's own rate.
 ## In-game options
 
 Press Options (`Escape` or controller `Y` by default) while walking freely in a
-town, on the world map, or in a dungeon. The twelve options scroll through seven visible rows.
+town, on the world map, or in a dungeon. The first page lists QUALITY OF LIFE
+(`QUALIDADE DE VIDA`) and GRAPHICS (`GRAFICOS`), then Controls, Language and
+Sound. Button 1 (`Z`/`A`) on QUALITY OF LIFE opens its page: Encounters, EXP /
+Meseta, Automap, Door keys, Menu cursor, Hover button and Interface. On
+GRAPHICS it opens Widescreen and CRT TV. On those two pages, button 1 or 2 goes
+back to the first page.
 The list on the left shows each active value in grey,
 the choices for the selected row beside it (current choice in yellow), and a
 description at the bottom whose last line shows the save state (`SAVES ON
 EXIT`, waiting to take effect, or save failed; `SAVES WHEN CHANGED` on
 Language, Sound and CRT TV). Up/Down selects a row and
-Left/Right changes its value; leaving with `Z`/`A`, `X`/`B`, or `Escape`/`Y`
-saves automatically. Recording mode disables Options. The scene stays behind
+Left/Right changes its value. Leaving with `Z`/`A` or `X`/`B` from the first
+page, or with `Escape`/`Y` from any page, saves automatically. Recording mode disables Options. The scene stays behind
 the windows and the music keeps playing.
 
 | Option | Values | What it does |

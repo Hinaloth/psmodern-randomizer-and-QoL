@@ -8,6 +8,7 @@
 #include "app/controls_screen.h"
 #include "app/automap_screen.h"
 #include "temporary_cleanup.h"
+#include <algorithm>
 #include <chrono>
 #include <fstream>
 #include <iostream>
@@ -152,14 +153,14 @@ void five_choice_frames(const RomFont& font,Language language) {
     rig.down();check(rig.tap({.accept=true})==LanguageAction::save,"Save follows the fifth choice");
     rig.down();check(rig.tap({.accept=true})==LanguageAction::close,"Cancel follows Save");
     OptionsMenu menu;menu.open({},false);menu.update({},0);
-    menu.update({.up=true},1);menu.update({},2);menu.update({.up=true},3);menu.update({},4);menu.update({.up=true},5);
-    check(menu.selected()==options_layout::language_row && menu.first_visible()==5,"language selected on scrolled page");
+    menu.update({.up=true},1);menu.update({},2);menu.update({.up=true},3);
+    check(menu.selected()==options_layout::language_row && menu.page()==options_layout::Page::main,"language selected on the first page");
     for(auto p:{P::sms_english,P::sms_literal,P::portuguese}) {
         menu.set_language(p,{true,true,true},true);
         menu.render(pixels,font,language);
         const auto win=menu.values_window(language);
         check(win && win->column+win->width==32 && win->column==19 && win->height==11,"five full popup values fit the native viewport");
-        const int y=8*options_layout::line_row(menu.selected()-menu.first_visible());
+        const int y=8*options_layout::line_row(menu.position());
         const auto value=p==P::sms_english ? "SMS EN" : p==P::sms_literal ? "SMS LIT" : "PORTUGUES";
         check(shows(pixels,font,16,y,ui_text(UiText::language,language)) &&
               shows(pixels,font,8*(win->column-int(std::string_view(value).size())),y,value,menu_style::grey),
@@ -195,14 +196,33 @@ void localized_screens(const RomFont& font,Language language,const std::filesyst
     // Options: seven rows per page, the state on the
     // explanation window's last line; options_tests checks the layout in full.
     OptionsMenu menu;menu.open({25,400},false,true,WidescreenMode::fill);menu.update({},0);
-    for(unsigned row=0;row<options_layout::rows;++row) {
+    double now=0;
+    auto tap=[&](MenuInput input){menu.update({},now+=1);menu.update(input,now+=1);menu.update({},now+=1);};
+    // Each page in turn: the first one, then each page of its own, opened from
+    // its row and left with button 2.
+    std::vector<unsigned> order;
+    for(auto page:{options_layout::Page::main,options_layout::Page::quality,options_layout::Page::graphics})
+        for(auto row:options_layout::page_rows(page))order.push_back(row);
+    for(const auto row:order) {
+        if(menu.page()!=options_layout::Page::main && menu.selected()!=row) {
+            const auto rows=options_layout::page_rows(menu.page());
+            if(std::find(rows.begin(),rows.end(),row)==rows.end())tap({.cancel=true});
+        }
+        const auto rows=options_layout::page_rows(menu.page());
+        if(std::find(rows.begin(),rows.end(),row)==rows.end()) {
+            const bool quality=std::find(options_layout::quality_rows.begin(),options_layout::quality_rows.end(),row)!=options_layout::quality_rows.end();
+            while(menu.selected()!=(quality ? options_layout::quality_row : options_layout::graphics_row))tap({.down=true});
+            tap({.accept=true});
+        }
+        while(menu.selected()!=row)tap({.down=true});
         Frame pixels(256*192,0xff123456);menu.render(pixels,font,language);
         // Language and Sound save when changed; the other rows when Options closes.
         const bool at_once=row==options_layout::language_row || row==options_layout::sound_row || row==options_layout::crt_row;
         check(shows(pixels,font,16,8*options_layout::state_row,ui_text(at_once ? UiText::saves_when_changed : UiText::saves_on_exit,language),0xffaaaaaa),
             "Options explains when it saves in the current language");
-        for(unsigned r=menu.first_visible();r<menu.first_visible()+options_layout::visible_rows;++r)
-            check(shows(pixels,font,16,8*options_layout::line_row(r-menu.first_visible()),OptionsMenu::label(r,language)),"visible Options rows match the scroll position");
+        const auto page=options_layout::page_rows(menu.page());
+        for(unsigned line=0;line<page.size();++line)
+            check(shows(pixels,font,16,8*options_layout::line_row(line),OptionsMenu::label(page[line],language)),"the page's rows are shown");
         const auto explanation=OptionsMenu::explanation(row,language);
         check(shows(pixels,font,16,8*(options_layout::explanation.row+1),explanation[0]),"the selected row is explained");
         for(int y=0;y<192;++y)for(int x=0;x<256;++x)
@@ -211,19 +231,18 @@ void localized_screens(const RomFont& font,Language language,const std::filesyst
         if(row==3) {
             auto check_value=[&](const Frame& frame,std::string_view english,std::string_view portuguese) {
                 const auto state=language==Language::english ? english : portuguese;
-                check(shows(frame,font,160-8*int(state.size()),8*options_layout::line_row(row),state,0xffaaaaaa),
+                check(shows(frame,font,160-8*int(state.size()),8*options_layout::line_row(menu.position()),state,0xffaaaaaa),
                     "selected widescreen value is localized");
             };
             check_value(pixels,"FILL","TOTAL");
             auto on=menu;
-            on.update({.left=true},2*row+.5);
+            on.update({.left=true},now+.5);
             Frame on_pixels(256*192);
             on.render(on_pixels,font,language);
             check_value(on_pixels,"ON","SIM");
         }
         if(row==options_layout::language_row)preview(output,"options-language",language,pixels);
         if(row==options_layout::sound_row)preview(output,"options-sound",language,pixels);
-        menu.update({.down=true},2*row+1);menu.update({},2*row+2);
     }
     menu.failed();Frame failed(256*192);menu.render(failed,font,language);
     check(shows(failed,font,16,8*options_layout::state_row,ui_text(UiText::save_failed,language)),"localized save failure fits Options");

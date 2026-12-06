@@ -5,6 +5,7 @@
 #include "rom/sha256.h"
 #include "rom/sha1.h"
 #include "temporary_cleanup.h"
+#include <algorithm>
 #include <fstream>
 #include <iostream>
 #include <optional>
@@ -22,6 +23,27 @@ struct Temporary {
 };
 std::shared_ptr<Memory::Rom> program(){auto rom=std::make_shared<Memory::Rom>(512*1024,0);(*rom)[0]=0xc3;(*rom)[1]=0xaf;(*rom)[0xaf]=0xc3;(*rom)[0xb0]=0xaf;(*rom)[0x100]=0xc3;(*rom)[0x102]=1;return rom;}
 void change(Memory& memory,unsigned value){memory.write(0xfffc,8);memory.write(0x8000,value);}
+// The page a row is on (options_layout), and a walk to it with taps from
+// wherever the menu is: back to the first page, down to the page's entry and
+// in, then down to the row.
+options_layout::Page page_of(unsigned row){
+ namespace l=options_layout;
+ for(auto page:{l::Page::main,l::Page::quality,l::Page::graphics}){const auto rows=l::page_rows(page);if(std::find(rows.begin(),rows.end(),row)!=rows.end())return page;}
+ throw std::out_of_range("a row on no page");
+}
+void reach(OptionsMenu& menu,unsigned row,double& now){
+ namespace l=options_layout;
+ auto tap=[&](MenuInput input){menu.update({},now+=1);menu.update(input,now+=1);menu.update({},now+=1);};
+ const auto page=page_of(row);
+ if(menu.page()!=l::Page::main && menu.page()!=page)tap({.cancel=true});
+ if(menu.page()!=page){
+  const auto entry=page==l::Page::quality ? l::quality_row : l::graphics_row;
+  for(unsigned i=0;i<8 && menu.selected()!=entry;++i)tap({.down=true});
+  tap({.accept=true});
+ }
+ for(unsigned i=0;i<8 && menu.selected()!=row;++i)tap({.down=true});
+ check(menu.selected()==row && menu.page()==page,"the walk reaches the row");
+}
 std::string read(const std::filesystem::path& path){std::ifstream f(path,std::ios::binary);return {std::istreambuf_iterator<char>(f),{}};}
 void codec(){
  const std::string a(64,'a'),b(64,'b'),c(64,'c');
@@ -452,11 +474,11 @@ void widescreen_driver(){
 // The encounter row visits 0, 25, 50, 100 and 200 in order, in both directions.
 void encounter_choices(){
  OptionsMenu menu;menu.open({},false);menu.update({},1);
- double now=2;
+ double now=2;reach(menu,0,now);
  for(unsigned expected:{200u,0u,25u,50u,100u}){menu.update({.right=true},now);now+=1;menu.update({},now);now+=1;check(menu.draft().encounter_percent==expected,"right walks the encounter choices");}
  for(unsigned expected:{50u,25u,0u,200u,100u}){menu.update({.left=true},now);now+=1;menu.update({},now);now+=1;check(menu.draft().encounter_percent==expected,"left walks the encounter choices back");}
  // A saved 50 from before the 25 choice opens on 50 and still steps to its neighbours.
- menu.open({50,400},false);menu.update({},now);now+=1;
+ menu.open({50,400},false);menu.update({},now);now+=1;reach(menu,0,now);
  menu.update({.right=true},now);now+=1;menu.update({},now);now+=1;check(menu.draft().encounter_percent==100,"saved 50 steps to 100");
  menu.update({.left=true},now);now+=1;menu.update({},now);now+=1;menu.update({.left=true},now);now+=1;menu.update({},now);now+=1;
  check(menu.draft().encounter_percent==25,"saved 50 steps back to 25");
@@ -469,7 +491,7 @@ void language_row(){
  auto tap=[&](MenuInput input){menu.update({},now+=1);auto action=menu.update(input,now+=1);menu.update({},now+=1);return action;};
  menu.open({},false);menu.update({},now);
  check(menu.language_draft()==P::native,"the language defaults to AUTO");
- tap({.up=true});tap({.up=true});tap({.up=true});check(menu.selected()==options_layout::language_row,"up wraps through CRT and Sound to Language");
+ tap({.up=true});tap({.up=true});check(menu.selected()==options_layout::language_row && menu.page()==options_layout::Page::main,"up wraps through Sound to Language");
  check(tap({.right=true})==MenuAction::language && menu.language_draft()==P::english,"right: AUTO to ENGLISH, handed to the owner");
  menu.language_saved();
  check(tap({.right=true})==MenuAction::language && menu.language_draft()==P::portuguese,"right: ENGLISH to PORTUGUES");
@@ -508,7 +530,7 @@ void sound_row(){
  auto tap=[&](MenuInput input){menu.update({},now+=1);auto action=menu.update(input,now+=1);menu.update({},now+=1);return action;};
  menu.open({},false);menu.update({},now);
  check(menu.sound_draft()==S::psg && menu.current(l::sound_row)==0 && !menu.available(l::sound_row,1),"Sound defaults to PSG without the Japanese ROM");
- tap({.up=true});tap({.up=true});check(menu.selected()==l::sound_row,"up wraps past CRT to Sound");
+ tap({.up=true});check(menu.selected()==l::sound_row,"up wraps to Sound, the first page's last row");
  check(menu.choices(l::sound_row,Language::english)==std::vector<std::string>{"PSG","FM"} &&
   menu.choices(l::sound_row,Language::portuguese)==std::vector<std::string>{"PSG","FM"},"the chips keep their names in both languages");
  check(OptionsMenu::label(l::sound_row,Language::english)=="SOUND" && OptionsMenu::label(l::sound_row,Language::portuguese)=="SOM","the Sound label");
@@ -555,7 +577,7 @@ void sound_row(){
  // The routine options' pending state shows on their rows, not on Sound's.
  menu.open({},true);menu.set_sound(S::psg,A::available);menu.update({},now+=1);
  check(menu.state(Language::english)=="SAVED - WAITING" && !menu.state_quiet(),"pending on a routine row");
- tap({.up=true});tap({.up=true});check(menu.selected()==l::sound_row && menu.state(Language::english)=="SAVES WHEN CHANGED" && menu.state_quiet(),"Sound says how it saves");
+ tap({.up=true});check(menu.selected()==l::sound_row && menu.state(Language::english)=="SAVES WHEN CHANGED" && menu.state_quiet(),"Sound says how it saves");
  tap({.up=true});check(menu.selected()==l::language_row && menu.state(Language::english)=="SAVES WHEN CHANGED","so does Language");
  check(tap({.cancel=true})==MenuAction::apply && menu.sound_draft()==S::psg,"leaving keeps the sound");
  refuses([&]{menu.set_sound(static_cast<S>(7),A::available);});
@@ -593,20 +615,22 @@ void layout(){
   check(!state.empty() && state.size()<=l::line_limit,"the state line fits");
   menu.failed();check(menu.state(language).size()<=l::line_limit,"the failure line fits");
   menu.open(choices,pending,on,on ? WidescreenMode::off : WidescreenMode::fill);menu.update({},0);
+  double now=0;
   for(unsigned row=0;row<l::rows;++row) {
-   check(menu.selected()==row,"walking the rows");
+   reach(menu,row,now);
+   const int line=l::line_row(menu.position());
    const auto label=OptionsMenu::label(row,language);const auto values=menu.choices(row,language);
    // Label, a blank column, the value right-aligned against the right border.
    std::size_t longest=0;for(const auto& value:values)longest=std::max(longest,value.size());
    check(label.size()+(values.empty() ? 0 : 1+longest)<=std::size_t(l::list.width-2),"the label and its value fit the list");
-   check(values.empty()==(row==l::controls_row),"every row but Controls has values");
+   check(values.empty()==(row==l::controls_row || row==l::quality_row || row==l::graphics_row),"every row but Controls and the two pages has values");
    const auto window=menu.values_window(language);
    check(window.has_value()==!values.empty(),"a values window for every row with values");
    if(window) {
     check(window->column==l::values_column && window->width==l::values_width && window->height==l::line_step*int(values.size())+1,"the values window's size");
     // Its first choice on the row's line, or moved up whole lines only as far as needed to end with the list.
-    check((window->row+1-l::line_row(0))%l::line_step==0 && window->row<=l::line_row(row-menu.first_visible())-1 && window->row+window->height>=l::line_row(row-menu.first_visible())+1 &&
-     (window->row==l::line_row(row-menu.first_visible())-1 || window->row+window->height+l::line_step>l::list.row+l::list.height),"the values window sits beside the row");
+    check((window->row+1-l::line_row(0))%l::line_step==0 && window->row<=line-1 && window->row+window->height>=line+1 &&
+     (window->row==line-1 || window->row+window->height+l::line_step>l::list.row+l::list.height),"the values window sits beside the row");
     check(inside(screen,*window) && window->row+window->height<=l::list.row+l::list.height,"the values window stays on the screen, apart from the explanation");
     check(longest<=std::size_t(window->width-2) && menu.current(row)<values.size(),"every value fits the values window");
    }
@@ -614,9 +638,14 @@ void layout(){
     check(!line.empty() && line.size()<=l::line_limit,"explanation line fits");
     for(char c:line)check((c>='A'&&c<='Z')||(c>='0'&&c<='9')||std::string_view(" .,%/-").find(c)!=std::string_view::npos,"explanations use plain uppercase");
    }
-   menu.update({.down=true},1+row*2.0);menu.update({},2+row*2.0);
   }
  }
+ // Each page fits the list's seven lines.
+ for(auto page:{l::Page::main,l::Page::quality,l::Page::graphics})check(l::page_rows(page).size()<=l::visible_rows,"a page fits the list");
+ std::vector<unsigned> every;
+ for(auto page:{l::Page::main,l::Page::quality,l::Page::graphics})for(auto row:l::page_rows(page))every.push_back(row);
+ std::sort(every.begin(),every.end());
+ check(every.size()==l::rows && std::adjacent_find(every.begin(),every.end())==every.end() && every.back()==l::rows-1,"every row on exactly one page");
  check(OptionsMenu::label(1,Language::english)=="EXP / MESETA" && OptionsMenu::label(1,Language::portuguese)=="EXP / MESETA" &&
   OptionsMenu::label(3,Language::english)=="WIDESCREEN" && OptionsMenu::label(3,Language::portuguese)=="WIDESCREEN","the short labels");
  // The old suffixes left the values for the explanations.
@@ -626,102 +655,101 @@ void layout(){
  check(game::switch_like_encounter_percent==25 && game::switch_like_experience_percent==400,"the recommended values named in the texts");
 }
 void navigation(){
+ namespace l=options_layout;using A=MenuAction;
+ constexpr auto en=Language::english, pt=Language::portuguese;
  OptionsMenu menu;menu.open({},false);
- check(menu.update({.accept=true},0)==MenuAction::none,"opening held buttons consumed");menu.update({},1);
- menu.update({.right=true},2);check(menu.draft().encounter_percent==200,"right cycles encounter choices");
- menu.update({.right=true},2.1);check(menu.draft().encounter_percent==200,"held input delay");
- menu.update({.right=true},2.4);check(menu.draft().encounter_percent==0,"held repeat bounded");menu.update({},3);
- menu.update({.down=true},4);menu.update({},5);menu.update({.right=true},6);check(menu.draft().experience_percent==200,"XP choices");
- check(menu.update({.accept=true},6.1)==MenuAction::apply,"confirm persists from experience row");
- menu.update({},6.2);menu.update({.down=true},6.3);check(menu.selected()==2 && !menu.automap_draft(),"third row is the automap switch, off by default");
- menu.update({},6.31);menu.update({.right=true},6.32);check(menu.automap_draft() && menu.draft()==game::Options{0,200},"right turns the automap on and leaves the rates");
- menu.update({},6.33);menu.update({.left=true},6.34);check(!menu.automap_draft(),"left turns it off");
- menu.update({},6.35);menu.update({.left=true},6.36);check(menu.automap_draft() && menu.revealed_draft(),"left from off reaches REVEALED");
- menu.update({},6.351);menu.update({.right=true},6.352);check(!menu.automap_draft() && !menu.revealed_draft(),"right from REVEALED wraps to off");
- menu.update({},6.353);menu.update({.right=true},6.354);menu.update({},6.355);menu.update({.right=true},6.356);
- check(menu.automap_draft() && menu.revealed_draft(),"right steps off, on, REVEALED");
- menu.update({},6.357);menu.update({.left=true},6.358);check(menu.automap_draft() && !menu.revealed_draft(),"left steps back to on");
- check(menu.update({.accept=true},6.37)==MenuAction::apply,"confirm from the automap row");
- menu.update({},6.375);menu.update({.down=true},6.376);check(menu.selected()==3 && menu.widescreen_draft()==off,"the fourth row is the widescreen switch, off by default");
+ check(menu.update({.accept=true},0)==A::none,"opening held buttons consumed");menu.update({},1);
+ check(menu.page()==l::Page::main && menu.selected()==l::quality_row && menu.position()==0,"Options opens on the first page, on QUALITY OF LIFE");
+ check(OptionsMenu::label(l::quality_row,en)=="QUALITY OF LIFE" && OptionsMenu::label(l::quality_row,pt)=="QUALIDADE DE VIDA" &&
+       OptionsMenu::label(l::graphics_row,en)=="GRAPHICS" && OptionsMenu::label(l::graphics_row,pt)=="GRAFICOS","the two pages are named in both languages");
+ double now=2;
+ auto tap=[&](MenuInput input){menu.update({},now+=1);const auto action=menu.update(input,now+=1);menu.update({},now+=1);return action;};
+ // The first page: QUALITY OF LIFE, GRAPHICS, CONTROLS, LANGUAGE, SOUND, round again.
+ for(auto row:{l::graphics_row,l::controls_row,l::language_row,l::sound_row,l::quality_row}){tap({.down=true});check(menu.selected()==row && menu.page()==l::Page::main,"down walks the first page");}
+ tap({.up=true});check(menu.selected()==l::sound_row && menu.position()==4,"up wraps to SOUND");
+ tap({.down=true});
+ check(tap({.right=true})==A::none && tap({.left=true})==A::none && menu.page()==l::Page::main && menu.draft()==game::Options{},"left and right do nothing on a page's row");
+ // Quality of life.
+ check(tap({.accept=true})==A::none && menu.page()==l::Page::quality && menu.selected()==0 && menu.position()==0,"button 1 on QUALITY OF LIFE opens its page on ENCOUNTERS");
+ menu.update({.right=true},now+=1);check(menu.draft().encounter_percent==200,"right cycles encounter choices");
+ menu.update({.right=true},now+=.1);check(menu.draft().encounter_percent==200,"held input delay");
+ menu.update({.right=true},now+=.3);check(menu.draft().encounter_percent==0,"held repeat bounded");menu.update({},now+=1);
+ tap({.down=true});tap({.right=true});check(menu.selected()==1 && menu.draft().experience_percent==200,"XP choices");
+ tap({.down=true});check(menu.selected()==2 && !menu.automap_draft(),"the automap switch, off by default");
+ tap({.right=true});check(menu.automap_draft() && !menu.revealed_draft() && menu.draft()==game::Options{0,200},"right turns the automap on and leaves the rates");
+ tap({.left=true});check(!menu.automap_draft(),"left turns it off");
+ tap({.left=true});check(menu.automap_draft() && menu.revealed_draft(),"left from off reaches REVEALED");
+ tap({.right=true});check(!menu.automap_draft() && !menu.revealed_draft(),"right from REVEALED wraps to off");
+ tap({.right=true});tap({.right=true});check(menu.automap_draft() && menu.revealed_draft(),"right steps off, on, REVEALED");
+ tap({.left=true});check(menu.automap_draft() && !menu.revealed_draft(),"left steps back to on");
+ tap({.down=true});
+ check(menu.selected()==l::door_keys_row && !menu.door_keys_draft() && menu.current(l::door_keys_row)==0,"Door keys follows the automap, off");
+ check(menu.choices(l::door_keys_row,en)==std::vector<std::string>{"OFF","ON"} && menu.label(l::door_keys_row,en)=="DOOR KEYS" &&
+       menu.label(l::door_keys_row,pt)=="CHAVES","Door keys is named in both languages");
+ tap({.right=true});check(menu.door_keys_draft(),"right turns Door keys on");
+ tap({.left=true});check(!menu.door_keys_draft(),"left turns it off");
+ tap({.left=true});check(menu.door_keys_draft() && menu.automap_draft(),"either direction toggles, the rest untouched");
+ tap({.down=true});
+ check(menu.selected()==l::cursor_row && !menu.remember_cursor_draft() && menu.label(l::cursor_row,en)=="MENU CURSOR","Menu cursor follows Door keys, off");
+ tap({.right=true});check(menu.remember_cursor_draft() && menu.door_keys_draft(),"right turns Menu cursor on");
+ tap({.down=true});
+ check(menu.selected()==l::hover_row && !menu.hover_button_draft() && menu.label(l::hover_row,en)=="HOVER BUTTON","Hover button follows, off");
+ tap({.left=true});check(menu.hover_button_draft() && menu.remember_cursor_draft(),"left turns Hover button on");
+ tap({.down=true});check(menu.selected()==l::interface_row && menu.interface_draft()==InterfaceMode::original,"Interface ends the page, ORIGINAL");
+ tap({.right=true});check(menu.interface_draft()==InterfaceMode::enhanced,"Interface changes to ENHANCED");
+ tap({.down=true});check(menu.selected()==0 && menu.page()==l::Page::quality,"the page wraps down to ENCOUNTERS");
+ tap({.up=true});check(menu.selected()==l::interface_row,"and up to INTERFACE");
+ check(tap({.accept=true})==A::none && menu.page()==l::Page::main && menu.selected()==l::quality_row,"button 1 comes back to the first page, on its row");
+ tap({.accept=true});tap({.down=true});
+ check(tap({.cancel=true})==A::none && menu.page()==l::Page::main && menu.selected()==l::quality_row,"so does button 2");
+ tap({.accept=true});check(tap({.toggle=true})==A::apply,"the Options shortcut saves and leaves from a page");
+ check(menu.draft()==game::Options{0,200} && menu.automap_draft() && menu.door_keys_draft() && menu.remember_cursor_draft() && menu.hover_button_draft() &&
+       menu.interface_draft()==InterfaceMode::enhanced,"with every value shown");
+ // Graphics.
+ menu.open({},false);menu.update({},now+=1);
+ tap({.down=true});check(tap({.accept=true})==A::none && menu.page()==l::Page::graphics && menu.selected()==3 && menu.widescreen_draft()==off,
+  "button 1 on GRAPHICS opens its page on WIDESCREEN, off by default");
  auto cycle=[&](MenuInput direction,std::array<WidescreenMode,3> expected) {
-  double time=6.376;
   for(const auto mode:expected) {
-   menu.update({},time+=.0005);menu.update(direction,time+=.0005);
-   check(menu.widescreen_draft()==mode && menu.current(3)==std::size_t(mode),
-         direction.right ? "right cycles OFF, ON, FILL" : "left reverses the widescreen cycle");
+   tap(direction);
+   check(menu.widescreen_draft()==mode && menu.current(3)==std::size_t(mode),direction.right ? "right cycles OFF, ON, FILL" : "left reverses the widescreen cycle");
   }
  };
  cycle({.right=true},{on,fill,off});
  cycle({.left=true},{fill,on,off});
- menu.update({},6.380);menu.update({.left=true},6.382);
- check(menu.widescreen_draft()==fill && menu.automap_draft() && menu.draft()==game::Options{0,200},"widescreen cycles leave the other drafts alone");
- check(menu.update({.accept=true},6.383)==MenuAction::apply,"confirm from the widescreen row");
- menu.update({},6.384);menu.update({.down=true},6.385);
- check(menu.selected()==options_layout::door_keys_row && !menu.door_keys_draft() && menu.current(options_layout::door_keys_row)==0,"Door keys follows Widescreen, off");
- check(menu.choices(options_layout::door_keys_row,Language::english)==std::vector<std::string>{"OFF","ON"} &&
-       menu.label(options_layout::door_keys_row,Language::english)=="DOOR KEYS" &&
-       menu.label(options_layout::door_keys_row,Language::portuguese)=="CHAVES","Door keys is named in both languages");
- menu.update({},6.3851);menu.update({.right=true},6.3852);check(menu.door_keys_draft(),"right turns Door keys on");
- menu.update({},6.3853);menu.update({.left=true},6.3854);check(!menu.door_keys_draft(),"left turns it off");
- menu.update({},6.3855);menu.update({.left=true},6.3856);check(menu.door_keys_draft() && menu.automap_draft() && menu.widescreen_draft()==fill,"either direction toggles, the rest untouched");
- menu.update({},6.3857);menu.update({.down=true},6.3858);
- check(menu.selected()==options_layout::cursor_row && !menu.remember_cursor_draft() &&
-       menu.label(options_layout::cursor_row,Language::english)=="MENU CURSOR","Menu cursor follows Door keys, off");
- menu.update({},6.38581);menu.update({.right=true},6.38582);check(menu.remember_cursor_draft() && menu.door_keys_draft(),"right turns Menu cursor on");
- menu.update({},6.38583);menu.update({.down=true},6.38584);
- check(menu.selected()==options_layout::hover_row && !menu.hover_button_draft() &&
-       menu.label(options_layout::hover_row,Language::english)=="HOVER BUTTON","Hover button follows, off");
- menu.update({},6.38585);menu.update({.left=true},6.38586);check(menu.hover_button_draft() && menu.remember_cursor_draft(),"left turns Hover button on");
- menu.update({},6.38587);menu.update({.down=true},6.38588);
- check(menu.selected()==options_layout::interface_row && menu.interface_draft()==InterfaceMode::original,"Interface defaults to ORIGINAL");
- menu.update({},6.386);menu.update({.right=true},6.387);
- check(menu.interface_draft()==InterfaceMode::enhanced,"Interface changes to ENHANCED");
- menu.update({},6.388);menu.update({.down=true},6.389);
- check(menu.selected()==options_layout::controls_row,"Interface is followed by Controls");
- menu.update({},6.391);menu.update({.right=true},6.392);menu.update({},6.393);menu.update({.left=true},6.394);
- check(menu.automap_draft() && menu.widescreen_draft()==fill && menu.draft()==game::Options{0,200} && menu.language_draft()==LanguagePreference::native,"left and right do nothing on CONTROLS");
- menu.update({},6.395);menu.update({.down=true},6.396);check(menu.selected()==options_layout::language_row,"Language follows Controls");
- menu.update({},6.397);check(menu.update({.accept=true},6.398)==MenuAction::apply,"accept on Language saves and leaves, as on the value rows");
- menu.update({},6.399);menu.update({.down=true},6.40);check(menu.selected()==options_layout::sound_row && menu.first_visible()==4,"Sound scrolls into view");
- menu.update({},6.401);menu.update({.right=true},6.402);menu.update({},6.403);menu.update({.left=true},6.404);
- check(menu.sound_draft()==SoundPreference::psg,"without the Japanese ROM left and right leave Sound on PSG");
- menu.update({},6.405);check(menu.update({.accept=true},6.406)==MenuAction::apply,"accept on Sound saves and leaves, as on the value rows");
- menu.update({},6.407);menu.update({.down=true},6.408);
- check(menu.selected()==options_layout::crt_row && !menu.crt_draft() && menu.first_visible()==5,"CRT is the last row and defaults off");
- menu.update({},6.409);check(menu.update({.right=true},6.410)==MenuAction::crt && menu.crt_draft(),"CRT applies immediately");
+ tap({.left=true});check(menu.widescreen_draft()==fill && menu.draft()==game::Options{},"widescreen cycles leave the other drafts alone");
+ tap({.down=true});check(menu.selected()==l::crt_row && !menu.crt_draft() && menu.position()==1,"CRT TV follows Widescreen and defaults off");
+ menu.update({},now+=1);check(menu.update({.right=true},now+=1)==A::crt && menu.crt_draft(),"CRT applies immediately");
  menu.crt_failed(false);check(!menu.crt_draft() && !menu.state_quiet(),"failed CRT save restores the old setting");
- menu.update({},6.411);check(menu.update({.left=true},6.412)==MenuAction::crt && menu.crt_draft(),"left retries the CRT toggle");
+ menu.update({},now+=1);check(menu.update({.left=true},now+=1)==A::crt && menu.crt_draft(),"left retries the CRT toggle");
  menu.set_crt(true);check(menu.state_quiet(),"saved CRT choice clears the error");
- menu.update({},6.413);menu.update({.down=true},6.414);check(menu.selected()==0 && !menu.first_visible(),"twelve rows wrap down to the first page");
- menu.update({},6.415);menu.update({.up=true},6.416);check(menu.selected()==options_layout::crt_row && menu.first_visible()==5,"wrap up to CRT");
- menu.update({},6.417);menu.update({.up=true},6.418);check(menu.selected()==options_layout::sound_row,"up from CRT reaches Sound");
- menu.update({},6.421);menu.update({.up=true},6.422);check(menu.selected()==options_layout::language_row,"up reaches Language");
- menu.update({},6.43);menu.update({.up=true},6.44);check(menu.selected()==options_layout::controls_row,"up reaches Controls");
- menu.update({},6.445);menu.update({.up=true},6.446);
- menu.update({},6.45);menu.update({.up=true},6.46);menu.update({},6.47);menu.update({.up=true},6.48);menu.update({},6.49);menu.update({.up=true},6.50);
- menu.update({},6.501);menu.update({.up=true},6.502);menu.update({},6.503);menu.update({.up=true},6.504);
- menu.update({},6.505);menu.update({.up=true},6.506);menu.update({},6.507);menu.update({.up=true},6.508);
- check(menu.selected()==0 && !menu.first_visible(),"up reaches the first row");
- menu.update({},6.51);check(menu.update({.map=true},6.52)==MenuAction::none,"the map key does nothing in Options");
- menu.update({},6.53);check(menu.update({.accept=true},6.54)==MenuAction::apply,"confirm persists from encounter row");
- menu.update({},6.6);check(menu.update({.toggle=true},6.7)==MenuAction::apply,"options toggle saves draft on exit");
- // (Milestone 14 removed the read-only Options state with --no-routines.)
- menu.open({},false);menu.update({},10);menu.update({.right=true},10.1);menu.update({},10.2);menu.update({.up=true},10.3);
- menu.update({},10.31);menu.update({.up=true},10.32);menu.update({},10.33);menu.update({.up=true},10.34);
- menu.update({},10.35);menu.update({.up=true},10.36);
- check(menu.selected()==options_layout::controls_row && menu.update({.accept=true},10.4)==MenuAction::controls,"accept on Controls opens Controls");
- menu.resume();check(menu.visible() && menu.selected()==options_layout::controls_row && menu.draft().encounter_percent==200,"resume keeps row and draft");
- check(menu.update({.toggle=true},10.5)==MenuAction::none && menu.update({.accept=true},10.6)==MenuAction::none,"resume waits for neutral input");
- menu.update({},10.7);check(menu.update({.accept=true},10.8)==MenuAction::controls,"re-armed after resume");
- menu.resume();menu.update({},10.9);check(menu.update({.toggle=true},11)==MenuAction::apply,"Options saves on exit after round trip");
- // Both exit bindings save all three displayed values from every row,
- // including the child-screen entries.
- for(bool toggle:{false,true})for(unsigned row=0;row<options_layout::rows;++row) {
-  menu.open({50,400},false,true,fill);menu.update({},20);
-  menu.update({.right=true},21);menu.update({},22);
-  for(unsigned i=0;i<row;++i){menu.update({.down=true},23+i*2);menu.update({},24+i*2);}
-  const MenuInput exit=toggle ? MenuInput{.toggle=true} : MenuInput{.cancel=true};
-  check(menu.update(exit,40)==MenuAction::apply,"exit saves from every editable row");
+ tap({.down=true});check(menu.selected()==3,"the page wraps down to WIDESCREEN");
+ tap({.up=true});check(menu.selected()==l::crt_row,"and up to CRT TV");
+ check(tap({.cancel=true})==A::none && menu.page()==l::Page::main && menu.selected()==l::graphics_row,"button 2 comes back on GRAPHICS");
+ // Controls, Language and Sound on the first page.
+ tap({.down=true});check(menu.selected()==l::controls_row,"CONTROLS follows GRAPHICS");
+ check(tap({.right=true})==A::none && tap({.left=true})==A::none && menu.widescreen_draft()==fill,"left and right do nothing on CONTROLS");
+ menu.update({},now+=1);check(menu.update({.accept=true},now+=1)==A::controls,"accept on Controls opens Controls");
+ menu.resume();check(menu.visible() && menu.selected()==l::controls_row && menu.widescreen_draft()==fill,"resume keeps row and draft");
+ check(menu.update({.toggle=true},now+=1)==A::none && menu.update({.accept=true},now+=1)==A::none,"resume waits for neutral input");
+ menu.update({},now+=1);check(menu.update({.accept=true},now+=1)==A::controls,"re-armed after resume");
+ menu.resume();menu.update({},now+=1);check(menu.update({.toggle=true},now+=1)==A::apply,"Options saves on exit after round trip");
+ menu.open({},false);menu.update({},now+=1);
+ tap({.down=true});tap({.down=true});tap({.down=true});check(menu.selected()==l::language_row,"Language follows Controls");
+ check(tap({.accept=true})==A::apply,"accept on Language saves and leaves, as on the value rows");
+ tap({.down=true});check(menu.selected()==l::sound_row,"Sound ends the first page");
+ tap({.right=true});tap({.left=true});check(menu.sound_draft()==SoundPreference::psg,"without the Japanese ROM left and right leave Sound on PSG");
+ check(tap({.accept=true})==A::apply,"accept on Sound saves and leaves, as on the value rows");
+ menu.update({},now+=1);check(menu.update({.map=true},now+=1)==A::none,"the map key does nothing in Options");
+ // Every row: the shortcut saves and leaves at once; button 2 leaves from the
+ // first page and comes back to it from the others; the values are kept.
+ for(bool toggle:{false,true})for(unsigned row=0;row<l::rows;++row) {
+  menu.open({50,400},false,true,fill);menu.update({},now+=1);
+  reach(menu,0,now);tap({.right=true});
+  reach(menu,row,now);
+  if(toggle) check(tap({.toggle=true})==A::apply,"the shortcut saves from every row");
+  else if(menu.page()==l::Page::main) check(tap({.cancel=true})==A::apply,"button 2 saves from every row of the first page");
+  else check(tap({.cancel=true})==A::none && menu.page()==l::Page::main && tap({.cancel=true})==A::apply,"button 2 leaves a page, then Options");
   check(menu.draft()==game::Options{100u,400} && menu.automap_draft() && menu.widescreen_draft()==fill,"exit retains the displayed rates, automap and widescreen");
  }
  InputRelease release;release.consume();FrameInput held;held.pause=true;held.reset=true;held.pads[0].one=true;
@@ -777,7 +805,7 @@ void options_frames(const RomFont& font,const std::filesystem::path& output){
    if(state.failed)menu.failed();
    if(state.language_failed)menu.language_failed(LanguagePreference::english);
    if(state.sound_failed)menu.sound_failed(SoundPreference::fm);
-   menu.update({},0);for(unsigned i=0;i<row;++i){menu.update({.down=true},1+2.0*i);menu.update({},2+2.0*i);}
+   menu.update({},0);double now=0;reach(menu,row,now);
    Frame pixels(256*192,backdrop);menu.render(pixels,font,language);
    for(int y=0;y<192;++y)for(int x=0;x<256;++x) {
     const auto p=pixels[y*256+x];
@@ -788,15 +816,17 @@ void options_frames(const RomFont& font,const std::filesystem::path& output){
    for(int y=0;y<8*l::explanation.row;++y)for(int x=0;x<256;++x)
     if(y>=8*(l::list.row+l::list.height) || x>=8*(l::values_column+l::values_width))check(pixels[y*256+x]==backdrop,"the scene shows at the right and between the windows");
    // Labels and grey values in the list, the cursor in its left border.
-   for(unsigned r=menu.first_visible();r<menu.first_visible()+l::visible_rows;++r) {
-    check(shows(pixels,font,l::list.column+1,l::line_row(r-menu.first_visible()),OptionsMenu::label(r,language),white),"list label");
+   const auto page=l::page_rows(menu.page());
+   for(unsigned line=0;line<page.size();++line) {
+    const auto r=page[line];
+    check(shows(pixels,font,l::list.column+1,l::line_row(line),OptionsMenu::label(r,language),white),"list label");
     const auto values=menu.choices(r,language);
     if(!values.empty()) {
      const auto value=menu.inline_value(r,language);
-     check(shows(pixels,font,l::list.column+l::list.width-1-int(value.size()),l::line_row(r-menu.first_visible()),value,grey),"the current value repeated in grey");
+     check(shows(pixels,font,l::list.column+l::list.width-1-int(value.size()),l::line_row(line),value,grey),"the current value repeated in grey");
     }
    }
-   Frame cursor(256*192,backdrop);menu_style::window(cursor,font,l::list,l::line_row(row-menu.first_visible()));
+   Frame cursor(256*192,backdrop);menu_style::window(cursor,font,l::list,l::line_row(menu.position()));
    for(int y=8*l::list.row;y<8*(l::list.row+l::list.height);++y)for(int x=8*l::list.column;x<8*(l::list.column+1);++x)
     check(pixels[y*256+x]==cursor[y*256+x],"the cursor sits in the list's border on the selected row");
    // The values window: current yellow, the others grey (dark grey without their ROM).
@@ -805,7 +835,7 @@ void options_frames(const RomFont& font,const std::filesystem::path& output){
     for(std::size_t i=0;i<values.size();++i)
      check(shows(pixels,font,window->column+window->width-1-int(values[i].size()),window->row+1+l::line_step*int(i),values[i],
       i==menu.current(row) ? yellow : menu.available(row,i) ? grey : dim),"a choice in the values window");
-   } else check(row==l::controls_row,"only Controls has no values window");
+   } else check(row==l::controls_row || row==l::quality_row || row==l::graphics_row,"only Controls and the pages have no values window");
    const auto lines=menu.explanation_text(language);
    for(unsigned i=0;i<l::explanation_lines;++i)check(shows(pixels,font,l::explanation.column+1,l::explanation.row+1+l::line_step*int(i),lines[i],white),"explanation line");
    const bool quiet=!state.failed && !state.language_failed && !state.sound_failed && (!state.pending || row==l::language_row || row==l::sound_row || row==l::crt_row);

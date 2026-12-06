@@ -156,8 +156,8 @@ int inspected_upload(const FrameDriver& driver,const OptionsMenu& parent,Languag
 void tap(MenuInput input,Hook hook=Hook::none) {commands.push_back({input,hook});commands.push_back({{}});}
 void script() {
     commands.clear();commands.push_back({{}}); // arm Options
-    tap({.right=true});                      // rates draft 100 -> 200
-    tap({.up=true});tap({.up=true});tap({.up=true}); // past CRT and Sound to Language
+    tap({.accept=true});tap({.right=true});tap({.cancel=true}); // QUALITY OF LIFE: rates draft 100 -> 200, back
+    tap({.up=true});tap({.up=true});         // past Sound to Language
     // From AUTO, right is ENGLISH and left PORTUGUES: one step, one save.
     const MenuInput step=target_language==Language::english ? MenuInput{.right=true} : MenuInput{.left=true};
     if(mode==2) {
@@ -166,7 +166,8 @@ void script() {
     }
     tap(step);                               // saved at once
     if(mode==1) {
-        tap({.down=true});tap({.down=true});tap({.down=true});tap({.right=true});tap({.accept=true}); // wrap to encounters; parent Apply 200 -> 0
+        tap({.down=true});tap({.down=true});tap({.accept=true});tap({.right=true});  // wrap to QUALITY OF LIFE, encounters 200 -> 0
+        tap({.cancel=true});tap({.cancel=true}); // back to the first page, then the parent's Apply
     } else if(mode!=3)tap({.cancel=true});   // saves parent rates; mode 3 quits with the parent held
 }
 }

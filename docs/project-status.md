@@ -146,13 +146,16 @@ on both cartridges in the tests, one route each, without a stop.
 - **In-game options:** the Options shortcut (Escape or Y) opens one page of
   three windows in the game's own style (cartridge font and borders) during
   free exploration in towns, on the world map and in dungeons; the scene stays
-  behind it and music continues. The twelve rows scroll through seven visible
-  slots. INTERFACE follows WIDESCREEN, and CRT TV follows SOUND. The current
+  behind it and music continues. The first page holds QUALITY OF LIFE and
+  GRAPHICS, which open pages of their own, then CONTROLS, LANGUAGE and SOUND;
+  QUALITY OF LIFE holds the rates, the automap, Door keys, Menu cursor, Hover
+  button and INTERFACE, GRAPHICS holds WIDESCREEN and CRT TV (maintainer
+  decision, 2026-12-06). Every page fits seven lines, so nothing scrolls. The current
   value appears in grey on the left and in yellow in the choice window.
   The bottom window explains the row and reports whether the choice is saved.
   Language, Sound and CRT TV save each change immediately. Left/Right changes
   a value. Button 1 on CONTROLS opens its own screen, which saves independently.
-  Leaving with button 1, button 2 or the shortcut saves the displayed values.
+  Leaving the first page with button 1, button 2, or any page with the shortcut, saves the displayed values.
   Combat, title, dialogue and other menus ignore the shortcut. The
   explanations name 100% as the original and recommend encounters 25% and
   experience/meseta 400%. In Portuguese ON/OFF read SIM/NAO and the automap

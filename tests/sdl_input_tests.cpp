@@ -60,11 +60,15 @@ int main() {try {
     focused=window;input=sample_menu_input(window,controller);
     check(menu.update(input,now++)==MenuAction::none && menu.draft()==psmodern::game::Options{},"regaining focus with opening keys held cannot close or change menu");
     keys={};menu.update(sample_menu_input(window,controller),now++);
+    keys[SDL_SCANCODE_Z]=1;menu.update(sample_menu_input(window,controller),now++);   // QUALITY OF LIFE's page, on ENCOUNTERS
+    keys={};menu.update(sample_menu_input(window,controller),now++);
     keys[SDL_SCANCODE_RIGHT]=1;menu.update(sample_menu_input(window,controller),now++);
     check(menu.draft().encounter_percent==200,"fresh focused direction edits one rate");
     focused=nullptr;menu.update(sample_menu_input(window,controller),now++);
     focused=window;menu.update(sample_menu_input(window,controller),now++);
     check(menu.draft().encounter_percent==200,"held direction does not repeat across focus regain");
+    keys={};menu.update(sample_menu_input(window,controller),now++);
+    keys[SDL_SCANCODE_X]=1;menu.update(sample_menu_input(window,controller),now++);   // back to the first page
     keys={};menu.update(sample_menu_input(window,controller),now++);
     keys[SDL_SCANCODE_X]=keys[SDL_SCANCODE_Z]=keys[SDL_SCANCODE_RETURN]=keys[SDL_SCANCODE_BACKSPACE]=1;
     check(menu.update(sample_menu_input(window,controller),now++)==MenuAction::apply,"fresh keyboard X saves on exit after focus regain");
@@ -176,14 +180,17 @@ int main() {try {
         button(SDL_CONTROLLER_BUTTON_Y,false);button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT,false);
         menu.update(sample_menu_input(window,real_controller),now++);
         button(SDL_CONTROLLER_BUTTON_DPAD_DOWN,true);menu.update(sample_menu_input(window,real_controller),now++);
-        check(menu.selected()==1,"real controller navigates armed modal");
-        for(unsigned row=2;row<options_layout::rows;++row) {
+        check(menu.selected()==options_layout::graphics_row,"real controller navigates armed modal");
+        for(const auto row:{options_layout::controls_row,options_layout::language_row,options_layout::sound_row,options_layout::quality_row,options_layout::graphics_row}) {
             button(SDL_CONTROLLER_BUTTON_DPAD_DOWN,false);menu.update(sample_menu_input(window,real_controller),now++);
             button(SDL_CONTROLLER_BUTTON_DPAD_DOWN,true);menu.update(sample_menu_input(window,real_controller),now++);
-            check(menu.selected()==row,"controller navigates the logical rows");
+            check(menu.selected()==row,"controller walks the first page round");
         }
-        check(menu.first_visible()==options_layout::rows-options_layout::visible_rows &&
-              menu.selected()==options_layout::crt_row,"controller scrolls to CRT on the last page");
+        button(SDL_CONTROLLER_BUTTON_DPAD_DOWN,false);menu.update(sample_menu_input(window,real_controller),now++);
+        button(SDL_CONTROLLER_BUTTON_A,true);menu.update(sample_menu_input(window,real_controller),now++);
+        button(SDL_CONTROLLER_BUTTON_A,false);menu.update(sample_menu_input(window,real_controller),now++);
+        button(SDL_CONTROLLER_BUTTON_DPAD_DOWN,true);menu.update(sample_menu_input(window,real_controller),now++);
+        check(menu.page()==options_layout::Page::graphics && menu.selected()==options_layout::crt_row,"the controller opens GRAPHICS and reaches CRT TV");
         button(SDL_CONTROLLER_BUTTON_DPAD_DOWN,false);menu.update(sample_menu_input(window,real_controller),now++);
         button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT,true);
         check(menu.update(sample_menu_input(window,real_controller),now++)==MenuAction::crt && menu.crt_draft(),
@@ -206,6 +213,9 @@ int main() {try {
         check(!input.any(),"detached controller leaves no stuck Y or direction");
         neutral(sample_input(window,real_controller,enter),"detached controller leaves no gameplay input");
         menu.update(input,now++);keys[SDL_SCANCODE_X]=1;
+        check(menu.update(sample_menu_input(window,real_controller),now++)==MenuAction::none && menu.page()==options_layout::Page::main,
+              "keyboard X leaves the GRAPHICS page after controller removal");
+        keys={};menu.update(sample_menu_input(window,real_controller),now++);keys[SDL_SCANCODE_X]=1;
         check(menu.update(sample_menu_input(window,real_controller),now++)==MenuAction::apply,"keyboard saves on exit after controller removal");
         menu.close();release.consume();input=sample_menu_input(window,real_controller);
         neutral(release.filter(sample_input(window,real_controller,enter),input.any(),input.focused),"keyboard close does not leak after detach");

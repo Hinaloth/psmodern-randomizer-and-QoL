@@ -172,11 +172,11 @@ int inspected_upload(const FrameDriver& driver,const OptionsMenu& parent,Languag
         if(parent.selected()==l::sound_row) {
             ++sound_frames;
             // Inspect the actual frame rather than a test callback.
-            if(drawn(pixels,font,l::list.column+1,l::line_row(l::sound_row-parent.first_visible()),ui_text(UiText::sound,ui),menu_style::white))
+            if(drawn(pixels,font,l::list.column+1,l::line_row(parent.position()),ui_text(UiText::sound,ui),menu_style::white))
                 label_seen[ui==Language::english ? 0 : 1]=true;
             // The value shown is the sound heard, on every frame.
             const std::string_view value=driver.fm_selected() ? "FM" : "PSG";
-            check(drawn(pixels,font,l::list.column+l::list.width-1-int(value.size()),l::line_row(l::sound_row-parent.first_visible()),value,menu_style::grey),
+            check(drawn(pixels,font,l::list.column+l::list.width-1-int(value.size()),l::line_row(parent.position()),value,menu_style::grey),
                 "the Sound row does not show the sound heard");
             const auto third=mode==2 ? ui_text(UiText::fm_needs_rom,ui) : mode==3 ? ui_text(UiText::fm_unavailable,ui) :
                 OptionsMenu::explanation(l::sound_row,ui)[2];
@@ -200,7 +200,7 @@ void tap(MenuInput input) {commands.push_back({input});commands.push_back({{}});
 void expect(Hook hook) {commands.push_back({{},hook});}
 void script() {
     commands.clear();commands.push_back({{}}); // arm Options
-    tap({.up=true});tap({.up=true});           // CRT, then Sound
+    tap({.up=true});                           // Sound, the first page's last row
     if(mode==0) {
         tap({.right=true});expect(Hook::expect_fm);    // PSG to FM, heard and saved at once
         tap({.left=true});expect(Hook::expect_psg);    // and back

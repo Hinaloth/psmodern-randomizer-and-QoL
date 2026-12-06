@@ -8,6 +8,7 @@
 #include "app/interface_mode.h"
 #include <array>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -59,8 +60,21 @@ void text(std::span<std::uint32_t> pixels,const RomFont& font,int column,int row
 // lines are two tile rows apart, as in the game's own windows. Milestone 17's
 // seventh row moved the list up to the screen's top tile row (approved
 // mockups, 2026-11-22), as the explanation already reached its bottom one.
+//
+// Pages (maintainer decision, 2026-12-06): the first page holds QUALITY OF
+// LIFE and GRAPHICS, which open pages of their own, then CONTROLS, LANGUAGE
+// and SOUND. Every row keeps its number below whichever page shows it; a page
+// fits the seven lines, so nothing scrolls.
 namespace options_layout {
-inline constexpr unsigned rows=12, visible_rows=7, door_keys_row=4, cursor_row=5, hover_row=6, interface_row=7, controls_row=8, language_row=9, sound_row=10, crt_row=11, explanation_lines=3;
+inline constexpr unsigned rows=14, visible_rows=7, door_keys_row=4, cursor_row=5, hover_row=6, interface_row=7, controls_row=8, language_row=9, sound_row=10, crt_row=11,
+    quality_row=12, graphics_row=13, explanation_lines=3;
+enum class Page { main, quality, graphics };
+inline constexpr std::array<unsigned,5> main_rows{quality_row,graphics_row,controls_row,language_row,sound_row};
+inline constexpr std::array<unsigned,7> quality_rows{0,1,2,door_keys_row,cursor_row,hover_row,interface_row};
+inline constexpr std::array<unsigned,2> graphics_rows{3,crt_row};
+constexpr std::span<const unsigned> page_rows(Page page) {
+    return page==Page::quality ? std::span<const unsigned>(quality_rows) : page==Page::graphics ? std::span<const unsigned>(graphics_rows) : std::span<const unsigned>(main_rows);
+}
 inline constexpr int line_step=2;
 inline constexpr menu_style::TileWindow list{1,0,20,15};
 inline constexpr menu_style::TileWindow explanation{1,15,30,9};
@@ -81,7 +95,9 @@ enum class MenuAction { none,apply,close,controls,language,sound,crt };
 enum class SoundAvailability { available,no_rom,failed };
 class OptionsMenu {
 public:
-    // Nine rows on seven visible lines. Up/down scrolls; left/right changes the selection.
+    // Opens on the first page. Up/down moves within the page; left/right
+    // changes the selection; button 1 on QUALITY OF LIFE or GRAPHICS opens
+    // that page, and button 1 or 2 there comes back to the first one.
     void open(game::Options options,bool pending,bool automap=false,WidescreenMode widescreen=WidescreenMode::off,
               InterfaceMode interface_preference=InterfaceMode::original,bool revealed_map=false,bool door_keys=false,
               bool remember_cursor=false,bool hover_button=false);
@@ -113,8 +129,12 @@ public:
     WidescreenMode widescreen_draft() const { return widescreen_; }
     LanguagePreference language_draft() const { return language_; }
     InterfaceMode interface_draft() const { return interface_; }
-    unsigned selected() const { return selected_; }
-    unsigned first_visible() const { return first_visible_; }
+    // The selected row's number (options_layout), on whichever page.
+    unsigned selected() const { return options_layout::page_rows(page_)[position_]; }
+    options_layout::Page page() const { return page_; }
+    // The selected row's line on its page.
+    unsigned position() const { return position_; }
+    unsigned first_visible() const { return 0; }        // every page fits
     std::string inline_value(unsigned row,Language language) const;
     MenuAction update(const MenuInput& input,double now);
     void render(std::span<std::uint32_t> pixels,const RomFont& font,Language language=Language::english,
@@ -150,7 +170,8 @@ public:
 private:
     game::Options draft_;
     MenuInput previous_;
-    unsigned selected_=0,first_visible_=0,language_count_=cartridge_language_count;
+    options_layout::Page page_=options_layout::Page::main;
+    unsigned position_=0,language_count_=cartridge_language_count;
     LanguagePreference language_=LanguagePreference::native;
     std::array<bool,pack_language_count> language_available_{true,true,true,false,false};
     SoundPreference sound_=SoundPreference::psg;
@@ -160,7 +181,7 @@ private:
     InterfaceMode interface_=InterfaceMode::original;
     WidescreenMode widescreen_=WidescreenMode::off;
     // The row saves when changed rather than when Options closes.
-    bool saves_at_once() const { return selected_==options_layout::language_row || selected_==options_layout::sound_row || selected_==options_layout::crt_row; }
+    bool saves_at_once() const { const auto s=selected(); return s==options_layout::language_row || s==options_layout::sound_row || s==options_layout::crt_row; }
     double next_repeat_=0;
 };
 // Menu buttons are consumed until every gameplay button is released.
