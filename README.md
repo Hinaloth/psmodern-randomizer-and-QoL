@@ -79,6 +79,32 @@ controller `Y` while exploring):
   and sound effects.
 - **Full control remapping:** keyboard and gamepad work together, and every key
   and button can be remapped from the in-game **Controls** screen.
+- **More quality-of-life switches:** Automap `REVEALED` shows the whole floor
+  of the dungeon you are in; **Door keys** opens a locked or magic door with a
+  button press when its key is in the bag; **Menu cursor** reopens menus where
+  you left their cursor; **Hover button** boards the Hovercraft with a button
+  press when you face the sea, and gets off when you face land.
+
+Options keeps these on two pages of their own:
+
+| Quality of life | Graphics |
+| --- | --- |
+| ![The QUALITY OF LIFE page of Options: rates, automap, door keys, menu cursor, hover button and interface](docs/images/options-quality-of-life.png) | ![The GRAPHICS page of Options: widescreen and CRT TV](docs/images/options-graphics.png) |
+
+## Item randomizer
+
+**RANDOMIZER**, under **PLAY** on the start screen, starts a game where the
+items have moved between dungeon chests, boss rewards, story gifts, the two
+buried items and the shops. Every seed can be finished. Type or draw a seed and
+choose what moves: shop stock, money chests, companions as items, people who
+give an item and a hint, cheap key items, empty chests and experience as an
+item. Notes at the bottom of the screen name what you receive; the game's own
+text never changes. Each seed keeps its own saves and a spoiler list
+([details][randomizer]).
+
+| Start screen | Randomizer settings |
+| --- | --- |
+| ![The start screen with RANDOMIZER under PLAY](docs/images/randomizer-start.png) | ![The randomizer screen: seed, settings, Start](docs/images/randomizer-settings.png) |
 
 ## How to install and play
 
@@ -238,6 +264,7 @@ listed in the release zip's `THIRD-PARTY.txt`.
 [sms-power-release]: https://github.com/maxim-zhao/psrp/releases/tag/v2.6.1
 [how-it-works]: docs/how-it-works/README.md
 [controls]: docs/player-controls.md
+[randomizer]: docs/player-controls.md#randomizer
 [status]: docs/project-status.md
 [roadmap]: docs/roadmap.md
 [history]: docs/project-history.md
