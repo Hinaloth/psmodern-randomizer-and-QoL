@@ -79,13 +79,14 @@ controller `Y` while exploring):
   and sound effects.
 - **Full control remapping:** keyboard and gamepad work together, and every key
   and button can be remapped from the in-game **Controls** screen.
-- **More quality-of-life switches:** Automap `REVEALED` shows the whole floor
-  of the dungeon you are in; **Door keys** opens a locked or magic door with a
-  button press when its key is in the bag; **Menu cursor** reopens menus where
-  you left their cursor; **Hover button** boards the Hovercraft with a button
-  press when you face the sea, and gets off when you face land.
+- **More quality-of-life switches:** the automap's `REVEALED` option shows the
+  whole floor of the dungeon you are in; **Door keys** opens a locked or magic
+  door with a button press when its key is in the bag; **Menu cursor** lets
+  menus remember where you left their cursor; **Hover button** boards the
+  Hovercraft, once you have it, with just a button press when you face the sea,
+  and gets off when you face land.
 
-Options keeps these on two pages of their own, QUALITY OF LIFE and GRAPHICS:
+Options are sorted into pages so you can find them quicker:
 
 <p align="center">
   <img src="docs/images/options-pages.png" alt="The first page of Options, the QUALITY OF LIFE page on MENU CURSOR, and the GRAPHICS page in Portuguese on CRT TV">
@@ -98,9 +99,8 @@ items have moved between dungeon chests, boss rewards, story gifts, the two
 buried items and the shops. Every seed can be finished. Type or draw a seed and
 choose what moves: shop stock, money chests, companions as items, people who
 give an item and a hint, cheap key items, empty chests and experience as an
-item. Notes at the bottom of the screen name what you receive; the game's own
-text never changes. Each seed keeps its own saves and a spoiler list
-([details][randomizer]).
+item. Notes at the bottom of the screen name what you receive. Each seed
+keeps its own saves and a spoiler list ([details][randomizer]).
 
 <p align="center">
   <img src="docs/images/randomizer.png" alt="The start screen with RANDOMIZER under PLAY, and the randomizer screen with a seed and its settings">

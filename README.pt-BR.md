@@ -85,14 +85,14 @@ jogo (`Escape` ou botão `Y` no controle durante a exploração):
   música e os efeitos sonoros em FM.
 - **Controles configuráveis:** teclado e controle funcionam juntos, e todas as
   teclas e botões podem ser alterados na tela **CONTROLES** dentro do jogo.
-- **Mais opções de conforto:** o Automapa `REVELADO` mostra o andar inteiro da
-  masmorra em que você está; **Chaves** abre uma porta trancada ou mágica com
-  um botão quando a chave está na bolsa; **Cursor** reabre os menus onde você
-  deixou o cursor; **Hovercraft** embarca no Hovercraft com um botão quando
-  você está de frente para o mar, e desembarca de frente para a terra.
+- **Mais opções de conforto:** a opção `REVELADO` do automapa mostra o andar
+  inteiro da masmorra em que você está; **Chaves** abre uma porta trancada ou
+  mágica com um botão quando a chave está na bolsa; **Cursor** faz os menus
+  lembrarem onde você deixou o cursor; **Hovercraft** embarca no Hovercraft,
+  depois que você o tiver, com só um botão quando você está de frente para o
+  mar, e desembarca de frente para a terra.
 
-O menu Opções agrupa essas opções em duas páginas próprias, QUALIDADE DE VIDA e
-GRÁFICOS:
+As opções são organizadas em páginas para você encontrá-las mais rápido:
 
 <p align="center">
   <img src="docs/images/options-pages.png" alt="A primeira página das Opções, a página QUALIDADE DE VIDA em CURSOR e a página GRÁFICOS em português, em TV DE TUBO">
@@ -106,9 +106,8 @@ presentes da história, os dois itens enterrados e as lojas. Toda semente pode
 ser terminada. Digite ou sorteie uma semente e escolha o que muda: o estoque
 das lojas, os baús de dinheiro, companheiros como itens, pessoas que dão um
 item e uma dica, itens-chave baratos, baús vazios e experiência como item.
-Avisos no pé da tela dizem o que você recebeu; o texto do próprio jogo nunca
-muda. Cada semente tem seus próprios saves e uma lista de onde tudo foi parar
-([detalhes][randomizer]).
+Avisos no pé da tela dizem o que você recebeu. Cada semente tem seus próprios
+saves e uma lista de onde tudo foi parar ([detalhes][randomizer]).
 
 <p align="center">
   <img src="docs/images/randomizer.png" alt="A tela inicial com RANDOMIZER abaixo de PLAY, e a tela do randomizador com uma semente e suas configurações">
