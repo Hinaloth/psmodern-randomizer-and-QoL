@@ -16,7 +16,7 @@ struct Entry {
 // The milestone 21 credits of the English scripts (upstream README).
 constexpr Entry maxim{"Maxim","Project lead and programming","project lead and programming",
                       "Coordenação e programação","coordenação e programação"};
-constexpr Entry z80_gaiden{"Z80 Gaiden","Programming","programming","Programação","programação"};
+constexpr Entry gaiden{"Z80 Gaiden","Programming","programming","Programação","programação"};
 constexpr Entry jensen{"Paul Jensen","Translation and editing","translation and editing","Tradução e edição","tradução e edição"};
 constexpr Entry satsu{"Satsu","Additional translation","additional translation","Tradução adicional","tradução adicional"};
 constexpr Entry popfan{"Popfan","Literal script revisions","literal script revisions",
@@ -46,7 +46,7 @@ constexpr Entry german{"Popfan","German translation","German translation",
                        "Tradução alemã","tradução alemã"};
 
 std::vector<const Entry*> entries(ScriptId script,CreditSurface surface) {
-    std::vector<const Entry*> shared{&maxim,&z80_gaiden,&jensen,&satsu};
+    std::vector<const Entry*> shared{&maxim,&gaiden,&jensen,&satsu};
     const auto with=[&](std::initializer_list<const Entry*> more) {
         auto all=shared;
         all.insert(all.end(),more);
