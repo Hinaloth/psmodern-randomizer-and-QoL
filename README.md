@@ -85,11 +85,11 @@ controller `Y` while exploring):
   you left their cursor; **Hover button** boards the Hovercraft with a button
   press when you face the sea, and gets off when you face land.
 
-Options keeps these on two pages of their own:
+Options keeps these on two pages of their own, QUALITY OF LIFE and GRAPHICS:
 
-| Quality of life | Graphics |
-| --- | --- |
-| ![The QUALITY OF LIFE page of Options: rates, automap, door keys, menu cursor, hover button and interface](docs/images/options-quality-of-life.png) | ![The GRAPHICS page of Options: widescreen and CRT TV](docs/images/options-graphics.png) |
+<p align="center">
+  <img src="docs/images/options-pages.png" alt="The first page of Options, the QUALITY OF LIFE page on MENU CURSOR, and the GRAPHICS page in Portuguese on CRT TV">
+</p>
 
 ## Item randomizer
 
@@ -102,9 +102,9 @@ item. Notes at the bottom of the screen name what you receive; the game's own
 text never changes. Each seed keeps its own saves and a spoiler list
 ([details][randomizer]).
 
-| Start screen | Randomizer settings |
-| --- | --- |
-| ![The start screen with RANDOMIZER under PLAY](docs/images/randomizer-start.png) | ![The randomizer screen: seed, settings, Start](docs/images/randomizer-settings.png) |
+<p align="center">
+  <img src="docs/images/randomizer.png" alt="The start screen with RANDOMIZER under PLAY, and the randomizer screen with a seed and its settings">
+</p>
 
 ## How to install and play
 

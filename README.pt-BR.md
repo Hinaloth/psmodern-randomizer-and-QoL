@@ -91,11 +91,12 @@ jogo (`Escape` ou botão `Y` no controle durante a exploração):
   deixou o cursor; **Hovercraft** embarca no Hovercraft com um botão quando
   você está de frente para o mar, e desembarca de frente para a terra.
 
-O menu Opções agrupa essas opções em duas páginas próprias:
+O menu Opções agrupa essas opções em duas páginas próprias, QUALIDADE DE VIDA e
+GRÁFICOS:
 
-| Qualidade de vida | Gráficos |
-| --- | --- |
-| ![A página QUALIDADE DE VIDA das Opções: taxas, automapa, chaves, cursor, hovercraft e interface](docs/images/options-quality-of-life.png) | ![A página GRÁFICOS das Opções: tela larga e TV de tubo](docs/images/options-graphics.png) |
+<p align="center">
+  <img src="docs/images/options-pages.png" alt="A primeira página das Opções, a página QUALIDADE DE VIDA em CURSOR e a página GRÁFICOS em português, em TV DE TUBO">
+</p>
 
 ## Randomizador de itens
 
@@ -109,9 +110,9 @@ Avisos no pé da tela dizem o que você recebeu; o texto do próprio jogo nunca
 muda. Cada semente tem seus próprios saves e uma lista de onde tudo foi parar
 ([detalhes][randomizer]).
 
-| Tela inicial | Configurações do randomizador |
-| --- | --- |
-| ![A tela inicial com RANDOMIZER abaixo de PLAY](docs/images/randomizer-start.png) | ![A tela do randomizador: semente, configurações, Start](docs/images/randomizer-settings.png) |
+<p align="center">
+  <img src="docs/images/randomizer.png" alt="A tela inicial com RANDOMIZER abaixo de PLAY, e a tela do randomizador com uma semente e suas configurações">
+</p>
 
 ## Como instalar e jogar
 
