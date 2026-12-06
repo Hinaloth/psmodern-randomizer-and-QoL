@@ -457,3 +457,14 @@ complete run of 460 tests covers the same game code. Windows and macOS CI
 passed, and all three downloaded packages matched their local SHA-256.
 Release tag `v1.6.0` points to `9814286`.
 [GitHub release](https://github.com/carbiecarbie/psmodern/releases/tag/v1.6.0)
+
+## Release 1.6.1 - RecompLauncher setup (2026-12-05)
+
+The Windows x64 and universal macOS ZIPs ship `recomplauncher.json`, which
+lets RecompLauncher start PSModern with the player's US Rev-A or Brazilian
+cartridge. No game code changed. The strict complete suite passed 460/460
+with zero skips on the release commit. Windows and macOS CI passed, the
+maintainer's play-test of the exact packages passed, and all three
+downloaded packages matched their local SHA-256.
+Release tag `v1.6.1` points to `1def906`.
+[GitHub release](https://github.com/carbiecarbie/psmodern/releases/tag/v1.6.1)

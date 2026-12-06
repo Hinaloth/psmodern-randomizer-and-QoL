@@ -52,6 +52,8 @@ and Android, 2026-11-29). Release 1.5.1 adds direct download and installation
 of the supported SMS Power! scripts from the launcher (2026-11-29).
 Release 1.6.0 ships the optional CRT picture on Windows, Android and macOS
 (2026-12-01).
+Release 1.6.1 adds the RecompLauncher setup file to the Windows and macOS
+downloads (2026-12-05).
 
 ## Next milestones
 

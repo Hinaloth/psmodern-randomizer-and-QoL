@@ -1,24 +1,28 @@
 # Session handoff
 
-Last updated: 2026-12-02
+Last updated: 2026-12-05
 
-[PSModern 1.6.0](https://github.com/carbiecarbie/psmodern/releases/tag/v1.6.0)
-is the published version for Windows, macOS and Android. Its desktop ZIPs
-predate RecompLauncher Easy Setup.
+[PSModern 1.6.1](https://github.com/carbiecarbie/psmodern/releases/tag/v1.6.1)
+is published, tagged at `1def906`. Its Windows x64 and universal macOS ZIPs
+include `recomplauncher.json` for RecompLauncher Easy Setup; the game is the
+same as in 1.6.0. The Android APK has versionCode 10601 and the previous
+official certificate. The maintainer reported that the play-test of the exact
+packages passed.
 
-[PR 13](https://github.com/carbiecarbie/psmodern/pull/13) adds a launcher
-manifest to future Windows x64 and universal macOS ZIPs. It starts the
-existing program with one positional cartridge path. The US Rev-A and
-Brazilian checks match the sizes and CRC32s in [the design](design.md).
-No game code or save format changed. The manifest passed the official schema.
-Both [native package checks](https://github.com/carbiecarbie/psmodern/actions/runs/46893531293)
-passed on the extracted ZIPs: unmodified startup opened the file picker, and
-a zero-byte test file in a path with spaces and accents reached the size check.
-The Windows check ran with only System32 on PATH. The macOS check verified
-both CPU slices, the app signature and the package file inventory.
+The strict complete suite passed 460/460 with zero skips on the release
+commit. A background PowerShell ran it with UCRT64 on PATH,
+PSMODERN_LOCKSTEP_STRICT=1 and 16 logical processors, and its completion
+notification was awaited. The log is `build-rel/release-1.6.1-complete.log`.
+The extracted Windows ZIP printed `PSModern 1.6.1` and opened the game both
+with a cartridge path and with no arguments, with only System32 on PATH.
+Both [CI jobs](https://github.com/carbiecarbie/psmodern/actions/runs/47591489077)
+and the [macOS packaging run](https://github.com/carbiecarbie/psmodern/actions/runs/47591495394)
+passed. All three assets downloaded from the release matched their local
+SHA-256. Evidence is in `../release-1.6.1/`.
 
-Before tagging another release, run the private complete suite, sign the
-Android build, and play-test the exact release packages as described in
-[release packaging](development.md#release-packaging). The published 1.6.0
-play-test and suite remain evidence for that release. Catalog approval is
-tracked separately from releasing the game.
+The packaged `THIRD-PARTY.txt` now mixes CRLF and LF line endings: under
+`.gitattributes`, `tools/package-release.ps1` is checked out with LF, and its
+here-string keeps the script's line endings. The text is unchanged.
+RecompLauncher catalog approval is tracked separately; the README badge links
+to the launcher home until the project has a catalog ID. The next milestone
+awaits a maintainer decision.

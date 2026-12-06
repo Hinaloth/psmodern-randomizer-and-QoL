@@ -6,11 +6,13 @@ light spread follow the picture through scrolling, battles and dialogue.
 The setting starts off and can be changed during exploration.
 [Milestone 22 results](milestone-22-plan.md)
 
-The latest published release, **1.6.0** (2026-12-01), brings CRT TV to Windows
-x64, Android ARM64 and ARMv7 (signed APK, `versionCode 10600`), and macOS
-on Apple silicon and Intel. The launcher can also download and install both
-SMS Power! v2.6.1 English scripts.
-[GitHub release](https://github.com/carbiecarbie/psmodern/releases/tag/v1.6.0)
+The latest published release, **1.6.1** (2026-12-05), adds RecompLauncher
+Easy Setup to the Windows x64 and universal macOS downloads; the game is the
+same as in 1.6.0, which brought CRT TV. It ships on Windows x64, Android ARM64
+and ARMv7 (signed APK, `versionCode 10601`), and macOS on Apple silicon and
+Intel. The launcher can also download and install both SMS Power! v2.6.1
+English scripts.
+[GitHub release](https://github.com/carbiecarbie/psmodern/releases/tag/v1.6.1)
 
 Phantasy Star runs from the player's US Rev-A or Brazilian cartridge image.
 The whole game runs in C++ (milestone 14, see its [plan](milestone-14-plan.md)).
