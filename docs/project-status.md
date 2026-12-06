@@ -9,14 +9,13 @@ language, the slot window and save dialogue that stayed on the screen after
 the first save into an unused slot.
 [Milestone 23 results](milestone-23-plan.md)
 
-The latest published release, **1.6.1** (2026-12-05), adds RecompLauncher
-Easy Setup to the Windows x64 and universal macOS downloads; the game is the
-same as in 1.6.0, which brought CRT TV (milestone 22). It ships on Windows
-x64, Android ARM64 and ARMv7 (signed APK, `versionCode 10601`), and macOS on
-Apple silicon and Intel. Its launcher downloads and installs the two
-SMS Power! v2.6.1 English scripts. Milestone 23 is in `main` and not yet in
-a release.
-[GitHub release](https://github.com/carbiecarbie/psmodern/releases/tag/v1.6.1)
+The latest published release, **1.7.0** (2026-12-06), ships milestone 23:
+the six more SMS Power! v2.6.1 scripts, which its launcher downloads and
+installs with the two English ones, and the fix of the Enhanced windows left
+on the screen after the first save. It ships on Windows x64, Android ARM64
+and ARMv7 (signed APK, `versionCode 10700`), and macOS on Apple silicon and
+Intel.
+[GitHub release](https://github.com/carbiecarbie/psmodern/releases/tag/v1.7.0)
 
 Phantasy Star runs from the player's US Rev-A or Brazilian cartridge image.
 The whole game runs in C++ (milestone 14, see its [plan](milestone-14-plan.md)).

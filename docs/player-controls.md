@@ -202,9 +202,10 @@ other six. The import never deletes the older file. If the chosen script
 becomes unavailable, play starts in the cartridge's own language with a
 warning and the saved choice is kept. Import the ZIP again to recover it.
 
-The start screen and Options also offer Language. It changes the game and
-PSModern's own screens between English and Portuguese when the corresponding
-ROM is available. On the start screen, LANGUAGE opens a Language screen with
+The start screen and Options also offer Language. It switches the game
+between the cartridges' English and Portuguese, when the corresponding ROM
+is available, and the installed scripts above; PSModern's own screens follow
+as described above. On the start screen, LANGUAGE opens a Language screen with
 its own Save/Cancel, like Controls. Its list scrolls with seven rows visible
 and MORE ABOVE and MORE BELOW hints: AUTO, ENGLISH, PORTUGUES, each installed
 script, SAVE and CANCEL. In Options, on the Language row,

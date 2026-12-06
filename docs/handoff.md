@@ -2,38 +2,38 @@
 
 Last updated: 2026-12-06
 
-[PSModern 1.6.1](https://github.com/carbiecarbie/psmodern/releases/tag/v1.6.1)
-is the latest published release, tagged at `1def906`. RecompLauncher
-catalog approval is tracked separately.
+[PSModern 1.7.0](https://github.com/carbiecarbie/psmodern/releases/tag/v1.7.0)
+is published, tagged at `09bd44b`, with milestone 23's six more SMS Power!
+scripts and the first-save window fix. Nothing is pending for it.
+RecompLauncher catalog approval is tracked separately.
 
-## Milestone 23 is closed and accepted
+No milestone is chosen next; the maintainer starts each one explicitly.
 
-The maintainer accepted [milestone 23](milestone-23-plan.md) on 2026-12-06
-after a reduced play-test on the Galaxy S24 with a test APK of the final
-build: the Language list by touch, a language switch through Options, a
-save into an unused slot and a battle, all fine. He waived the guide's
-Windows items to publish the save window fix sooner; they rest on tests and
-agent-rendered frames.
+## Cleanup, with the maintainer's word
 
-The branch `milestone-23` (worktree `../m23-wt`, with its own `build-rel`)
-holds `f3933a5` (implementation), `8c72d50` (save window fix) and the
-closure commit, and is about to be merged into `main` by fast-forward.
+The worktree `../m23-wt` and its branch `milestone-23` (merged, at the same
+commit as `main`) can be removed, and so can the snapshot worktrees
+`../m23-fit`, `../m23-review-a`, `../m23-review-c` and `../m23-review-d`.
 
-Evidence stays outside the repository: `../m23-evidence/` (briefs, reports,
-the three review reports, fit sweep frames, final packages and the save
-window diagnosis) and `../m23-playtest/` (the kit and `anotacoes.md`).
+Kept outside the repository: evidence in `../m23-evidence/`, the play-test
+kit in `../m23-playtest/`, the release packages and logs in
+`../release-1.7.0/`, the release notes in
+`../releases/release-notes-1.7.0.md`.
 
-## Next step
+## Lesson for the next milestone that adds source files
 
-Release 1.7.0, authorized by the maintainer on 2026-12-06 ("Pode fazer a
-publicação"): the version commit, packages for Windows, Android and macOS,
-the tag, the GitHub release, then a commit recording the release.
+During the milestone's package check, run
+`tools/package-android-release.ps1 -AllowDirty -UseWorkingTree`. The debug
+build does not run the release script's symbol check, which refuses any
+`z80_*` symbol in `libmain.so`; release 1.7.0 needed a rename for it.
 
 ## Open points for later
 
 - The roadmap candidates: a native-speaker review of the French, Spanish,
   Catalan and German in-play text, and the three Enhanced-interface
   oddities release 1.6.1 already had.
-- `docs/design.md` goals still say "English and Portuguese to begin with",
-  and the root `AGENTS.md` "No new art" line does not cite the letters
-  approved on 2026-12-05. Both edits need the maintainer's approval.
+- Need the maintainer's approval: the `docs/design.md` goals line
+  ("English and Portuguese to begin with"); the root `AGENTS.md` "No new
+  art" line, which does not cite the letters approved on 2026-12-05; its
+  "Project language" paragraph, which describes only English and Portuguese
+  player-facing screens.
