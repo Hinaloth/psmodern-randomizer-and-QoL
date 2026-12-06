@@ -442,6 +442,10 @@ FrameOutput FrameDriver::run(const FrameInput& input,bool last_in_batch) {
             mapping==Memory::Mapping{Memory::Kind::rom,0}) {
             if (pc==0x00af) {
                 retro_windows_.field_rows.reset();
+                // Saving into an unused slot leaves the field Save for the
+                // name editor (mode 16, 00:1D41-1D4C) without closing the
+                // slot window or the dialogue; the field is rebuilt after it.
+                if ((machine_->peek(0xc202)&31)==16) reset_retro();
             }
             if (pc==0x05f4) opening_=true;
             if (pc==0x00af && machine_->peek(0xc202)!=3) opening_=false;
