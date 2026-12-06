@@ -1,17 +1,21 @@
 # PSModern - Project Status
 
-**Milestone 22 was completed and accepted on 2026-12-01.** PSModern offers
-one optional CRT picture for the launcher and game. Its phosphor grille and
-light spread follow the picture through scrolling, battles and dialogue.
-The setting starts off and can be changed during exploration.
-[Milestone 22 results](milestone-22-plan.md)
+**Milestone 23 was completed and accepted on 2026-12-06.** Besides the two
+English scripts, the imported SMS Power! v2.6.1 source ZIP now gives six
+more scripts on either cartridge: French, French with added lore, Brazilian
+Portuguese, Spanish, Catalan and German. The Enhanced interface shows its
+own in-play text in the script's language. It also fixes, for every
+language, the slot window and save dialogue that stayed on the screen after
+the first save into an unused slot.
+[Milestone 23 results](milestone-23-plan.md)
 
 The latest published release, **1.6.1** (2026-12-05), adds RecompLauncher
 Easy Setup to the Windows x64 and universal macOS downloads; the game is the
-same as in 1.6.0, which brought CRT TV. It ships on Windows x64, Android ARM64
-and ARMv7 (signed APK, `versionCode 10601`), and macOS on Apple silicon and
-Intel. The launcher can also download and install both SMS Power! v2.6.1
-English scripts.
+same as in 1.6.0, which brought CRT TV (milestone 22). It ships on Windows
+x64, Android ARM64 and ARMv7 (signed APK, `versionCode 10601`), and macOS on
+Apple silicon and Intel. Its launcher downloads and installs the two
+SMS Power! v2.6.1 English scripts. Milestone 23 is in `main` and not yet in
+a release.
 [GitHub release](https://github.com/carbiecarbie/psmodern/releases/tag/v1.6.1)
 
 Phantasy Star runs from the player's US Rev-A or Brazilian cartridge image.
@@ -97,14 +101,24 @@ on both cartridges in the tests, one route each, without a stop.
   at normal tempo; an indicator shows the new speed for two seconds after
   each press. Options and loss of
   focus temporarily use 1x; new sessions, F5 and recording start at 1x.
-- **Language:** on the start screen Language has its own SAVE/CANCEL. In
-  Options it is the sixth row: Left and Right step through AUTO, ENGLISH and
-  PORTUGUES (each in its own words; a language without its ROM is skipped), and
-  each step is saved and switches PSModern's screens at once; the game's own
-  text changes when Options closes, and a failed save restores the previous
-  choice. AUTO follows the ROM played. A saved choice is global, the scene and
-  progress are kept across a switch, and if the preferred ROM is absent the
-  available language is used with a warning.
+- **Language:** on the start screen Language has its own SAVE/CANCEL and one
+  scrolling list with seven rows visible. In Options it is the sixth row:
+  Left and Right step through AUTO, ENGLISH and PORTUGUES (each in its own
+  words; a language without its ROM is skipped) and each installed
+  SMS Power! v2.6.1 script: localized and literal English, French, French
+  with added lore, Brazilian Portuguese, Spanish, Catalan and German, on
+  either cartridge; its values window shows seven choices at a time. Each
+  step is saved and switches PSModern's screens at once; the game's own text
+  changes when Options closes, and a failed save restores the previous
+  choice. AUTO follows the ROM played. A saved choice is global, the scene
+  and progress are kept across a switch, and if the preferred ROM or script
+  is absent the cartridge's language is used with a warning. A script turns
+  the Enhanced interface on while selected; its in-play helps, prompts and
+  short labels follow the script's language, and PSModern's menus are in
+  Portuguese for the Portuguese script and in English for the others. An
+  installation that has only the English scripts' pack of an earlier release
+  keeps them; importing the ZIP again adds the other six
+  ([Language](player-controls.md#language)).
 - **Saves:** the game's own save menu writes one shared cartridge file,
   `phantasy-star.sav`, under `%APPDATA%\PSModern\shared` on Windows or
   `Android/data/org.psmodern.game/files/shared/` on Android, with options and automap
@@ -281,17 +295,23 @@ the [per-recording census](coverage.md).
 - **Text and languages:** both-ROM segment probes and a Brazilian text
   recording check the distinct text paths; switching and legacy-import tests
   cover preserved state, cancellation, missing or locked files, concurrency
-  and crashes.
+  and crashes. With the real ZIP, all eight SMS Power! scripts import and
+  play their sessions on both cartridges; article and case tables are
+  compared with a transcription made apart from the code, and a fit sweep
+  checks composed rows, dialogue and credits in every script.
 - **FM sound:** each of the Japanese driver's 191 C++ pieces matched the
   original Japanese driver on the Z80 over every request, which in turn
   matched the reference emulator's FM writes on the opening. With FM on and
   off the game is identical at every frame (state, cycles, picture, PSG and
   saves), and a forced engine failure falls back to PSG.
 - **Review and acceptance.** Independent reviews covered the timing mechanism,
-  game routines, the Android host, the FM sound and the playthrough harness.
+  game routines, the Android host, the FM sound, the playthrough harness and
+  the SMS Power! script imports.
   The maintainer passed the FM play-test on Windows and the S24. At milestone
   19 the Windows suite passed 438/438 with zero skips in 1,735 seconds, and
-  the playthrough group passed 378 of 378 with no skip in 2,409.73 s. On the S24, the Android build
+  the playthrough group passed 378 of 378 with no skip in 2,409.73 s; at
+  milestone 23 the suite passed 480 of 480 and the playthrough group 378 of
+  378, both with no skip. On the S24, the Android build
   sustained 1x, 2x and 4x, also with FM ([milestone 16](milestone-16-plan.md#verification),
   [milestone 17](milestone-17-plan.md#verification)).
 
@@ -361,6 +381,16 @@ the [per-recording census](coverage.md).
   repeat those at the left; on some routes the last take-off frames show map
   bands beside a partial top row of stars (at most 7 lines, 3 frames).
 - **No aspect correction of the picture** yet.
+- **Translated scripts.** No native speaker has reviewed PSModern's own
+  in-play text in French, Spanish, Catalan and German. The fit sweep does
+  not cover the motion of the status, equipment, shop and save windows or of
+  the Options and Language screens. The system file dialog for
+  importing the ZIP on Windows has not been played. In the Enhanced
+  interface, as in release 1.6.1, the enemy name window shrinks to its top
+  border while the battle item list is open, the first two party cards lose
+  their name row while the battle magic list is open, and the edges of the
+  field menu and of "Who?" show under the status windows
+  ([roadmap](roadmap.md)).
 - **FM sound limits.** The FM engine runs whenever the Japanese image is
   registered, also while PSG is heard; 4x with FM is measured only on a
   64-bit phone. Switching can sound an already-held note again, and effect

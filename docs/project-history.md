@@ -468,3 +468,18 @@ maintainer's play-test of the exact packages passed, and all three
 downloaded packages matched their local SHA-256.
 Release tag `v1.6.1` points to `1def906`.
 [GitHub release](https://github.com/carbiecarbie/psmodern/releases/tag/v1.6.1)
+
+## Milestone 23 - SMS Power! v2.6.1 scripts in five more languages (2026-12-05 to 2026-12-06)
+
+The imported v2.6.1 ZIP now also gives French, French with added lore,
+Brazilian Portuguese, Spanish, Catalan and German scripts on either
+cartridge, in a second pack beside the English one, with seventeen new
+letters, a scrolling Language list, the Enhanced interface's own text in
+each language and credits per script. A save into an unused slot no longer
+leaves the Enhanced windows on the screen, a defect release 1.6.1 has. Codex
+`gpt-6.2-astra` reviewed the implementation in three rounds, all findings
+fixed. The suite passed 480/480 and the playthrough group 378/378 with no
+skip; Windows and macOS CI passed. The maintainer accepted it after a
+reduced play-test on the Galaxy S24 and waived the Windows items.
+Plan: `7bc14bd`; implementation: `f3933a5`; save fix: `8c72d50`.
+[Milestone 23 results](milestone-23-plan.md)

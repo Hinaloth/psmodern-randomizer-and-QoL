@@ -467,6 +467,14 @@ the routine drops its own return address and the menu's with two pops before it 
 (`00:1D41`-`00:1D4C`). A slot that was in use shows a fourth message and closes the slot
 window and the dialogue (`00:1D35`-`00:1D3E`).
 
+**ROM run (Enhanced).** On the unused-slot path the cartridge closes neither the
+slot window nor the dialogue before it leaves for the name editor (mode 16); the
+field is rebuilt afterwards. Enhanced draws its own windows over the picture
+and used to clear these two only when the cartridge closed them, so both stayed
+on the screen after the first save of a slot (release 1.6.1 has this defect).
+Since milestone 23 Enhanced resets its window state when mode 16 is dispatched.
+This was checked with both cartridges at 1x and 4x.
+
 **Lockstep.** The C++ save path invalidates the selected slot before the
 first data write. The copy can stop at a frame or interrupt with the slot
 still invalid. After the last byte the game sets its flag to one. The host
