@@ -60,7 +60,7 @@ void text(std::span<std::uint32_t> pixels,const RomFont& font,int column,int row
 // seventh row moved the list up to the screen's top tile row (approved
 // mockups, 2026-11-22), as the explanation already reached its bottom one.
 namespace options_layout {
-inline constexpr unsigned rows=9, visible_rows=7, interface_row=4, controls_row=5, language_row=6, sound_row=7, crt_row=8, explanation_lines=3;
+inline constexpr unsigned rows=10, visible_rows=7, door_keys_row=4, interface_row=5, controls_row=6, language_row=7, sound_row=8, crt_row=9, explanation_lines=3;
 inline constexpr int line_step=2;
 inline constexpr menu_style::TileWindow list{1,0,20,15};
 inline constexpr menu_style::TileWindow explanation{1,15,30,9};
@@ -83,7 +83,7 @@ class OptionsMenu {
 public:
     // Nine rows on seven visible lines. Up/down scrolls; left/right changes the selection.
     void open(game::Options options,bool pending,bool automap=false,WidescreenMode widescreen=WidescreenMode::off,
-              InterfaceMode interface_preference=InterfaceMode::original,bool revealed_map=false);
+              InterfaceMode interface_preference=InterfaceMode::original,bool revealed_map=false,bool door_keys=false);
     // The global language preference and which preferences have a ROM
     // (indexed by LanguagePreference). Defaults: native, all available.
     void set_language(LanguagePreference preference,std::array<bool,3> available,bool offer_pack=false);
@@ -103,6 +103,8 @@ public:
     bool automap_draft() const { return automap_; }
     // The automap's third value, REVEALED (automap on, each floor whole).
     bool revealed_draft() const { return automap_ && revealed_; }
+    // Door keys: a button opens a locked or magic door when the bag holds its key.
+    bool door_keys_draft() const { return door_keys_; }
     WidescreenMode widescreen_draft() const { return widescreen_; }
     LanguagePreference language_draft() const { return language_; }
     InterfaceMode interface_draft() const { return interface_; }
@@ -148,7 +150,7 @@ private:
     std::array<bool,pack_language_count> language_available_{true,true,true,false,false};
     SoundPreference sound_=SoundPreference::psg;
     SoundAvailability sound_availability_=SoundAvailability::no_rom;
-    bool visible_=false,armed_=false,pending_=false,failed_=false,language_failed_=false,sound_failed_=false,automap_=false,revealed_=false;
+    bool visible_=false,armed_=false,pending_=false,failed_=false,language_failed_=false,sound_failed_=false,automap_=false,revealed_=false,door_keys_=false;
     bool crt_=false,crt_failed_=false;
     InterfaceMode interface_=InterfaceMode::original;
     WidescreenMode widescreen_=WidescreenMode::off;

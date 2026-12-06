@@ -173,8 +173,7 @@ template<class Z> Exit field_menu_again(Z& z) {
     auto& r=z.r;
     z.load_immediate(0x1C51,r.a);
     z.store_a_direct(0x1C53);                                        // C2DC
-    (void)z.jump(0x1C56);
-    return field_menu_open(z);
+    return z.final_jump(0x1C56);                                     // jp 1BE1: the observed entry (Door keys) is entered, not inlined
 }
 // 00:1C5E: 8 and up. A sound request, the game mode set to 8 (map loading),
 // the transport byte (C30E) cleared (on foot), then the three-byte transfer
@@ -1037,12 +1036,18 @@ void register_all(RoutineRegistry& registry) {
 
     // ---- the field menu ----
     const auto menu_unit=menu::field_menu_unit;
-    add(0x1BE1,menu_unit,{F(0x1BE8)},{},[](auto& z) -> Exit { return field_menu_open(z); });
+    // Observed: with the Door keys option, the host turns a dungeon button
+    // press on a locked or magic door into the door's opening (01:681B)
+    // when the bag holds its key, instead of this menu.
+    {
+    auto spec=mk::segment(menu_unit,{F(0x1BE8)},{}); spec.observe_entry=true;
+    mk::add_segment(registry,at0(0x1BE1),std::move(spec),[](auto& z) -> Exit { return field_menu_open(z); });
+    }
     add(0x1BEE,menu_unit,{F(0x1BFF),F(0x1C23,-2)},{.scratch_stack=2},[](auto& z) -> Exit { return field_menu_loop(z); });   // after the windows are drawn (00:2ED9) or a command returns (00:36EF)
     add(0x1C02,menu_unit,{F(0x1C0A),F(0x1C23,-2)},{.scratch_stack=2},[](auto& z) -> Exit { return field_menu_chosen(z); });  // after the cursor loop (00:2D51)
     add(0x1C29,menu_unit,{R(0x1C2C,2),R(0x1C2F,2),F(0x1C35,2),F(0x1C3C,2),F(0x1C4B,2),C(0x1C5B,2)},{.inherited_stack=2},
         [](auto& z) -> Exit { return field_menu_result(z); });                                                              // after both windows are closed (00:36FB)
-    add(0x1C51,menu_unit,{F(0x1BE8)},{},[](auto& z) -> Exit { return field_menu_again(z); });                               // after the second palette effect (01:7CBB)
+    add(0x1C51,menu_unit,{F(0x1C56)},{},[](auto& z) -> Exit { return field_menu_again(z); });                               // after the second palette effect (01:7CBB)
     add(0x1C5E,menu_unit,{F(0x1C79)},{},[](auto& z) -> Exit { return field_menu_transfer(z); });                            // the jp c at 00:1C5B was not taken
 
     // ---- STATS ----

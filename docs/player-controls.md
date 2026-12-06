@@ -108,6 +108,7 @@ the windows and the music keeps playing.
 | Encounters | 0, 25, 50, 100, 200% | Frequency of random fights. `0%` turns them off. Story and fixed fights never change. |
 | EXP / Meseta | 100, 200, 400% | Experience and meseta awarded per fight. Characters still gain at most one level per fight. |
 | Automap | Off, On, Revealed (`NAO`, `SIM`, `REVELADO`) | Enables the dungeon floor map (`M` / `X`). Revealed shows each floor whole. Off is the original game. |
+| Door keys | Off, On (`NAO`, `SIM`) | In a dungeon, button 1 or 2 opens a locked door when the Dungeon Key or the Miracle Key is in the bag, and a magic door when the Miracle Key is, as a plain door opens. Off is the original game (the key is used from the field menu). |
 | Widescreen | Off, On, Fill (`NAO`, `SIM`, `TOTAL`) | Off gives the original picture. On uses whole steps. Fill fits the wide picture into the available space with light smoothing. |
 | Interface | Original, Enhanced (`ORIGINAL`, `NOVA` in Portuguese) | Changes the game windows when you return to exploration. Original is the default. |
 | Controls | - | Button 1 opens the Controls screen to remap keys and buttons. |

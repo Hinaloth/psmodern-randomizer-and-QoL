@@ -31,7 +31,8 @@ SettingsImage parse_settings(std::string_view text) {
     if(text.empty() || text.size()>1024)throw std::runtime_error("Invalid settings file size.");
     std::istringstream input{std::string(text)};std::string line;
     if(!std::getline(input,line) || (line!="psmodern-options 1" && line!="psmodern-options 2" && line!="psmodern-options 3" &&
-        line!="psmodern-options 4" && line!="psmodern-options 5" && line!="psmodern-options 6" && line!="psmodern-options 7"))
+        line!="psmodern-options 4" && line!="psmodern-options 5" && line!="psmodern-options 6" && line!="psmodern-options 7" &&
+        line!="psmodern-options 8"))
         throw std::runtime_error("Unsupported settings format or version.");
     const int version=line.back()-'0';
     auto record=[&](std::string_view name,bool optional)->std::optional<SettingsRecord> {
@@ -64,6 +65,12 @@ SettingsImage parse_settings(std::string_view text) {
                 throw std::runtime_error("Invalid settings interface token.");
             result.interface_preference=token=="1" ? InterfaceMode::enhanced : InterfaceMode::original;
         }
+        if(version>=8) {
+            std::string token;
+            if(!(row>>token) || (token!="0" && token!="1"))
+                throw std::runtime_error("Invalid settings door keys token.");
+            result.door_keys=token=="1";
+        }
         if(row>>extra)throw std::runtime_error("Trailing settings record data.");
         auto percent=[](const std::string& text) {
             unsigned value=0;
@@ -89,7 +96,9 @@ std::string write_settings(const SettingsImage& image) {
         (image.backup && image.backup->interface_preference==InterfaceMode::enhanced);
     auto revealed=[](const std::optional<SettingsRecord>& r) { return r && r->automap && r->revealed_map; };
     const bool reveal=revealed(image.committed) || revealed(image.pending) || revealed(image.backup);
-    const int version=reveal ? 7 : enhanced ? 6 : widest==WidescreenMode::fill ? 5 : uses_wide_canvas(widest) ? 3 : 2;
+    auto doors=[](const std::optional<SettingsRecord>& r) { return r && r->door_keys; };
+    const bool keys=doors(image.committed) || doors(image.pending) || doors(image.backup);
+    const int version=keys ? 8 : reveal ? 7 : enhanced ? 6 : widest==WidescreenMode::fill ? 5 : uses_wide_canvas(widest) ? 3 : 2;
     std::string result="psmodern-options "+std::to_string(version)+"\n";
     auto record=[&](std::string_view name,const std::optional<SettingsRecord>& value) {
         result+=name;result+=' ';
@@ -98,6 +107,7 @@ std::string write_settings(const SettingsImage& image) {
             std::to_string(value->options.experience_percent)+" "+(!value->automap ? "0" : version>=7 && value->revealed_map ? "2" : "1");
         if(version>=3)result+=" "+std::to_string(static_cast<int>(value->widescreen));
         if(version>=6)result+=value->interface_preference==InterfaceMode::enhanced ? " 1" : " 0";
+        if(version>=8)result+=value->door_keys ? " 1" : " 0";
         result+='\n';
     };
     record("committed",image.committed);record("pending",image.pending);record("backup",image.backup);return result;

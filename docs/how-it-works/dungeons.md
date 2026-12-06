@@ -156,6 +156,25 @@ actions of the field menu reach the same opening routine (`00:1C35`). **ROM
 run.** In the walk recording the door opened with button 1 and Up against it
 only bumped.
 
+**Door keys (an option).** **ROM static.** The buttons' branch ends with
+`call 681B` for a plain door (C = 2) and `call 1BE1`, the field menu,
+otherwise; both calls return to `01:681A`, a `ret`. The Dungeon Key's use
+(`00:24E9`) accepts a closed door of kind 5 and ends the menu with 3; the
+Miracle Key's (`00:267C`) accepts kind 5 (3) or kind 6 (4); `00:1C35` passes
+that value to `01:681B` in C, the base of the rows the opening redraws.
+**Host.** With the Door keys switch on, `00:1BE1` is an observed entry. When
+it is entered from `01:681A` (bank 1) and the cell ahead in `$CB00` is a
+closed locked door with the Dungeon Key or the Miracle Key in the bag, or a
+closed magic door with the Miracle Key, the host sets C to 3 or 4 and resumes
+at `01:681B` instead: the door opens as the key's use would open it, without
+the menu and its message, and its `ret` reaches `01:681A` as the menu's
+would. Anything else opens the menu as in the original. **ROM run.**
+`door_keys_session` makes the cell ahead a closed door in a real session of
+each cartridge's first-dungeon recording, in Original and Enhanced: a locked
+door with the Dungeon Key and a magic door with the Miracle Key open at one
+press, with no window and the key kept; a magic door with only the Dungeon
+Key, and a locked door with the switch off, open the field menu.
+
 **Opened doors do not last.** **ROM static.** Bit 7 is in the expanded floor
 in RAM only, and every floor load expands the floor again from the ROM. Stairs,
 a pitfall, resuming from a save and returning from an exit all load the floor,

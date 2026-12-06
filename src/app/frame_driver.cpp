@@ -492,6 +492,41 @@ FrameOutput FrameDriver::run(const FrameInput& input,bool last_in_batch) {
             }
             return {};
         }
+        // Door keys (an option): in a dungeon, buttons 1 and 2 open a plain
+        // door ahead and open the field menu on anything else (01:6802; the
+        // menu's call returns to 01:681A, a ret). When the door ahead is a
+        // closed locked door and the bag holds the Dungeon Key or the Miracle
+        // Key, or a closed magic door and it holds the Miracle Key, the menu
+        // is replaced by the door's opening (01:681B) with the value the key
+        // would have given it (C = 3 locked, 4 magic; 00:2511, 00:269E); its
+        // ret reaches 01:681A as the menu's would have.
+        if (pc==0x1be1 && mapping==Memory::Mapping{Memory::Kind::rom,0} && !machine_->depth() && store_.door_keys_preference()) {
+            auto& memory=machine_->memory();
+            const auto sp=machine_->cpu().sp.uint16_value;
+            const auto back=static_cast<std::uint16_t>(machine_->peek(sp)|(machine_->peek(static_cast<std::uint16_t>(sp+1))<<8));
+            if (back==0x681a && memory.mapping(0x681a)==Memory::Mapping{Memory::Kind::rom,1}) {
+                const auto facing=static_cast<unsigned>(machine_->peek(game::dungeon::facing)&3);
+                const auto step=static_cast<std::int8_t>(machine_->peek(static_cast<std::uint16_t>(0x6c06+facing*16+game::dungeon::ahead)));
+                const auto cell=static_cast<std::uint8_t>(machine_->peek(game::dungeon::position)+step);
+                const auto value=machine_->peek(static_cast<std::uint16_t>(game::dungeon::layout+cell));
+                bool dungeon_key=false, miracle_key=false;
+                const unsigned count=std::min<unsigned>(machine_->peek(0xc4e2),24);
+                for (unsigned k=0;k<count;++k) {
+                    const auto item=machine_->peek(static_cast<std::uint16_t>(0xc4c0+k));
+                    dungeon_key|=item==0x2d; miracle_key|=item==0x3e;
+                }
+                const unsigned kind=value&0x07;
+                std::uint8_t opening=0;
+                if (!(value&0x80) && kind==5 && (dungeon_key || miracle_key)) opening=3;
+                if (!(value&0x80) && kind==6 && miracle_key) opening=4;
+                if (opening) {
+                    top_level("door key");
+                    auto& cpu=machine_->cpu();
+                    cpu.bc.uint16_value=static_cast<std::uint16_t>((cpu.bc.uint16_value&0xff00)|opening);
+                    return std::uint16_t{0x681b};
+                }
+            }
+        }
         // Milestone 24: a message starting through 01:575A may be a hint
         // person's telling, which repeats their hint.
         if (rando_ && pc==0x575a && mapping==Memory::Mapping{Memory::Kind::rom,1} && !machine_->depth())

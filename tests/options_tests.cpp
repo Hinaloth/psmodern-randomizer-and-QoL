@@ -134,6 +134,18 @@ void interface_codec() {
  }
  for(auto token:{"","-1","2","01","1 0"})
   refuses([&]{parse_settings("psmodern-options 6\ncommitted "+a+" 100 100 1 2 "+token+"\npending -\nbackup -\n");});
+ // Format 8: a door keys switch after the interface field, written only when a record has it on.
+ {
+  SettingsImage keys{{a,{},true,fill},SettingsRecord{b,{25,400},false,on},{}};
+  keys.committed.door_keys=true;
+  const auto text=write_settings(keys);
+  check(text.starts_with("psmodern-options 8\ncommitted "+a+" 100 100 1 2 0 1\n") && parse_settings(text)==keys,"Door keys writes format 8");
+  keys.committed.door_keys=false;
+  check(!write_settings(keys).starts_with("psmodern-options 8\n"),"without Door keys an older format returns");
+  refuses([&]{parse_settings("psmodern-options 7\ncommitted "+a+" 100 100 1 2 0 1\npending -\nbackup -\n");});
+  refuses([&]{parse_settings("psmodern-options 8\ncommitted "+a+" 100 100 1 2 0 2\npending -\nbackup -\n");});
+  refuses([&]{parse_settings("psmodern-options 8\ncommitted "+a+" 100 100 1 2 0\npending -\nbackup -\n");});
+ }
  // Format 7: the automap field takes 2, REVEALED. Written only when a record has it.
  {
   SettingsImage revealed{{a,{},true,fill},SettingsRecord{b,{25,400},false,on},{}};
@@ -228,6 +240,11 @@ void persistence(){
   check(!store.choose({0,200},true,initial) && store.widescreen_preference()==on && read(sidecar).rfind("psmodern-options 3\n",0)==0,"widescreen applied beside the options, file written as format 3");
   check(!store.choose({0,200},initial) && store.widescreen_preference()==on && store.automap_preference(),"applying options alone keeps the widescreen switch");
   store.request_widescreen(off);check(!store.choose({0,200},true,initial) && store.widescreen_preference()==off && read(sidecar).rfind("psmodern-options 2\n",0)==0,"widescreen off again returns to format 2");
+  store.request_door_keys(true);check(!store.door_keys_preference(),"a requested Door keys is not stored until applied");
+  check(!store.choose({0,200},true,initial) && store.door_keys_preference() && read(sidecar).rfind("psmodern-options 8\n",0)==0,"Door keys applied, format 8");
+  check(!store.choose({0,200},initial) && store.door_keys_preference(),"applying options alone keeps Door keys");
+  store.request_door_keys(false);check(!store.choose({0,200},true,initial) && !store.door_keys_preference() &&
+                                       read(sidecar).rfind("psmodern-options 8\n",0)!=0,"Door keys off returns to an older format");
   store.request_revealed_map(true);check(!store.revealed_map_preference(),"a requested REVEALED is not stored until applied");
   check(!store.choose({0,200},true,initial) && store.revealed_map_preference() && read(sidecar).rfind("psmodern-options 7\n",0)==0,"REVEALED applied, format 7");
   check(!store.choose({0,200},initial) && store.revealed_map_preference(),"applying options alone keeps REVEALED");
@@ -618,6 +635,14 @@ void navigation(){
  check(menu.widescreen_draft()==fill && menu.automap_draft() && menu.draft()==game::Options{0,200},"widescreen cycles leave the other drafts alone");
  check(menu.update({.accept=true},6.383)==MenuAction::apply,"confirm from the widescreen row");
  menu.update({},6.384);menu.update({.down=true},6.385);
+ check(menu.selected()==options_layout::door_keys_row && !menu.door_keys_draft() && menu.current(options_layout::door_keys_row)==0,"Door keys follows Widescreen, off");
+ check(menu.choices(options_layout::door_keys_row,Language::english)==std::vector<std::string>{"OFF","ON"} &&
+       menu.label(options_layout::door_keys_row,Language::english)=="DOOR KEYS" &&
+       menu.label(options_layout::door_keys_row,Language::portuguese)=="CHAVES","Door keys is named in both languages");
+ menu.update({},6.3851);menu.update({.right=true},6.3852);check(menu.door_keys_draft(),"right turns Door keys on");
+ menu.update({},6.3853);menu.update({.left=true},6.3854);check(!menu.door_keys_draft(),"left turns it off");
+ menu.update({},6.3855);menu.update({.left=true},6.3856);check(menu.door_keys_draft() && menu.automap_draft() && menu.widescreen_draft()==fill,"either direction toggles, the rest untouched");
+ menu.update({},6.3857);menu.update({.down=true},6.3858);
  check(menu.selected()==options_layout::interface_row && menu.interface_draft()==InterfaceMode::original,"Interface defaults to ORIGINAL");
  menu.update({},6.386);menu.update({.right=true},6.387);
  check(menu.interface_draft()==InterfaceMode::enhanced,"Interface changes to ENHANCED");
@@ -627,24 +652,24 @@ void navigation(){
  check(menu.automap_draft() && menu.widescreen_draft()==fill && menu.draft()==game::Options{0,200} && menu.language_draft()==LanguagePreference::native,"left and right do nothing on CONTROLS");
  menu.update({},6.395);menu.update({.down=true},6.396);check(menu.selected()==options_layout::language_row,"Language follows Controls");
  menu.update({},6.397);check(menu.update({.accept=true},6.398)==MenuAction::apply,"accept on Language saves and leaves, as on the value rows");
- menu.update({},6.399);menu.update({.down=true},6.40);check(menu.selected()==options_layout::sound_row && menu.first_visible()==1,"Sound scrolls into view");
+ menu.update({},6.399);menu.update({.down=true},6.40);check(menu.selected()==options_layout::sound_row && menu.first_visible()==2,"Sound scrolls into view");
  menu.update({},6.401);menu.update({.right=true},6.402);menu.update({},6.403);menu.update({.left=true},6.404);
  check(menu.sound_draft()==SoundPreference::psg,"without the Japanese ROM left and right leave Sound on PSG");
  menu.update({},6.405);check(menu.update({.accept=true},6.406)==MenuAction::apply,"accept on Sound saves and leaves, as on the value rows");
  menu.update({},6.407);menu.update({.down=true},6.408);
- check(menu.selected()==options_layout::crt_row && !menu.crt_draft() && menu.first_visible()==2,"CRT is the last row and defaults off");
+ check(menu.selected()==options_layout::crt_row && !menu.crt_draft() && menu.first_visible()==3,"CRT is the last row and defaults off");
  menu.update({},6.409);check(menu.update({.right=true},6.410)==MenuAction::crt && menu.crt_draft(),"CRT applies immediately");
  menu.crt_failed(false);check(!menu.crt_draft() && !menu.state_quiet(),"failed CRT save restores the old setting");
  menu.update({},6.411);check(menu.update({.left=true},6.412)==MenuAction::crt && menu.crt_draft(),"left retries the CRT toggle");
  menu.set_crt(true);check(menu.state_quiet(),"saved CRT choice clears the error");
- menu.update({},6.413);menu.update({.down=true},6.414);check(menu.selected()==0 && !menu.first_visible(),"nine rows wrap down to the first page");
- menu.update({},6.415);menu.update({.up=true},6.416);check(menu.selected()==options_layout::crt_row && menu.first_visible()==2,"wrap up to CRT");
+ menu.update({},6.413);menu.update({.down=true},6.414);check(menu.selected()==0 && !menu.first_visible(),"ten rows wrap down to the first page");
+ menu.update({},6.415);menu.update({.up=true},6.416);check(menu.selected()==options_layout::crt_row && menu.first_visible()==3,"wrap up to CRT");
  menu.update({},6.417);menu.update({.up=true},6.418);check(menu.selected()==options_layout::sound_row,"up from CRT reaches Sound");
  menu.update({},6.421);menu.update({.up=true},6.422);check(menu.selected()==options_layout::language_row,"up reaches Language");
  menu.update({},6.43);menu.update({.up=true},6.44);check(menu.selected()==options_layout::controls_row,"up reaches Controls");
  menu.update({},6.445);menu.update({.up=true},6.446);
  menu.update({},6.45);menu.update({.up=true},6.46);menu.update({},6.47);menu.update({.up=true},6.48);menu.update({},6.49);menu.update({.up=true},6.50);
- menu.update({},6.501);menu.update({.up=true},6.502);
+ menu.update({},6.501);menu.update({.up=true},6.502);menu.update({},6.503);menu.update({.up=true},6.504);
  check(menu.selected()==0 && !menu.first_visible(),"up reaches the first row");
  menu.update({},6.51);check(menu.update({.map=true},6.52)==MenuAction::none,"the map key does nothing in Options");
  menu.update({},6.53);check(menu.update({.accept=true},6.54)==MenuAction::apply,"confirm persists from encounter row");

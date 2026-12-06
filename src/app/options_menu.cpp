@@ -129,9 +129,9 @@ void text(std::span<std::uint32_t> pixels,const RomFont& font,int column,int row
 }
 namespace {
 using namespace options_layout;
-constexpr UiText row_labels[]{UiText::encounters,UiText::experience_meseta_short,UiText::automap,UiText::widescreen,UiText::interface_label,UiText::controls,UiText::language,UiText::sound,UiText::crt};
+constexpr UiText row_labels[]{UiText::encounters,UiText::experience_meseta_short,UiText::automap,UiText::widescreen,UiText::door_keys,UiText::interface_label,UiText::controls,UiText::language,UiText::sound,UiText::crt};
 constexpr UiText row_explanations[]{UiText::explain_encounters,UiText::explain_experience,UiText::explain_automap,
-    UiText::explain_widescreen,UiText::explain_interface,UiText::explain_controls,UiText::explain_language,UiText::explain_sound,UiText::explain_crt};
+    UiText::explain_widescreen,UiText::explain_door_keys,UiText::explain_interface,UiText::explain_controls,UiText::explain_language,UiText::explain_sound,UiText::explain_crt};
 static_assert(std::size(row_labels)==rows && std::size(row_explanations)==rows);
 constexpr UiText widescreen_choices[]{UiText::off,UiText::on,UiText::fill};
 // Each language is named in its own words, so that a player who reads only
@@ -139,8 +139,8 @@ constexpr UiText widescreen_choices[]{UiText::off,UiText::on,UiText::fill};
 constexpr std::string_view language_names[]{"","ENGLISH","PORTUGUES"};
 }
 void OptionsMenu::open(game::Options options,bool pending,bool automap,WidescreenMode widescreen,InterfaceMode interface_preference,
-                       bool revealed_map) {
-    game::validate(options);draft_=options;pending_=pending;automap_=automap;revealed_=automap && revealed_map;widescreen_=widescreen;interface_=interface_preference;
+                       bool revealed_map,bool door_keys) {
+    game::validate(options);draft_=options;pending_=pending;automap_=automap;revealed_=automap && revealed_map;door_keys_=door_keys;widescreen_=widescreen;interface_=interface_preference;
     crt_=false;crt_failed_=false;
     visible_=true;armed_=false;failed_=language_failed_=sound_failed_=false;selected_=first_visible_=0;previous_={};next_repeat_=0;
 }
@@ -188,6 +188,7 @@ MenuAction OptionsMenu::update(const MenuInput& input,double now) {
             const auto at=(current(2)+(input.right ? 1 : 2))%3;
             automap_=at!=0;revealed_=at==2;
         }
+        if(selected_==door_keys_row && input.left!=input.right) door_keys_=!door_keys_;
         if(selected_==3 && input.left!=input.right) {
             constexpr auto count=std::size(widescreen_choices);
             widescreen_=static_cast<WidescreenMode>((current(3)+(input.right ? 1 : count-1))%count);
@@ -230,7 +231,7 @@ std::vector<std::string> OptionsMenu::choices(unsigned row,Language language) co
     switch(row) {
     case 0:return percents(game::encounter_percent_choices);
     case 1:return percents(game::experience_percent_choices);
-    case crt_row:return {std::string(ui_text(UiText::off,language)),std::string(ui_text(UiText::on,language))};
+    case crt_row: case door_keys_row:return {std::string(ui_text(UiText::off,language)),std::string(ui_text(UiText::on,language))};
     case 2:return {std::string(ui_text(UiText::off,language)),std::string(ui_text(UiText::on,language)),
                    std::string(ui_text(UiText::revealed,language))};
     case 3: {
@@ -260,6 +261,7 @@ std::size_t OptionsMenu::current(unsigned row) const {
     case 1:return index(game::experience_percent_choices,draft_.experience_percent);
     case 2:return !automap_ ? 0 : revealed_ ? 2 : 1;
     case crt_row:return crt_ ? 1 : 0;
+    case door_keys_row:return door_keys_ ? 1 : 0;
     case 3:return std::size_t(widescreen_);
     case language_row:return std::size_t(language_);
     case interface_row:return std::size_t(interface_);

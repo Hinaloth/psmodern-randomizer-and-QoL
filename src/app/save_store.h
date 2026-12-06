@@ -72,6 +72,10 @@ public:
     // before choose() as the widescreen mode is; kept only with the automap on.
     bool revealed_map_preference() const { return automap_preference_ && revealed_preference_; }
     void request_revealed_map(bool revealed) { revealed_request_=revealed; }
+    // Door keys: a button opens a locked or magic door when the bag holds its
+    // key. Requested before choose() as REVEALED is.
+    bool door_keys_preference() const { return door_keys_preference_; }
+    void request_door_keys(bool on) { door_keys_request_=on; }
     // The profile's widescreen mode sits beside the automap switch.
     // The host sets the wanted value before choose(), which stores it with the
     // options and keeps it only when the write succeeded.
@@ -125,6 +129,8 @@ private:
     game::Options preferences_;
     bool automap_preference_=false,revealed_preference_=false;
     std::optional<bool> revealed_request_;
+    bool door_keys_preference_=false;
+    std::optional<bool> door_keys_request_;
     WidescreenMode widescreen_preference_=WidescreenMode::off;
     std::optional<WidescreenMode> widescreen_request_;
     InterfaceMode interface_preference_=InterfaceMode::original;

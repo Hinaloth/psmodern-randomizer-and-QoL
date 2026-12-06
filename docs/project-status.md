@@ -124,6 +124,10 @@ on both cartridges in the tests, one route each, without a stop.
   whole floor of the dungeon the party is in, as if explored, and nothing of
   another dungeon sharing the floor (hidden passages and pitfalls keep their
   disguise).
+- **Door keys (an Options switch).** In a dungeon, button 1 or 2 opens a
+  locked or magic door when the bag holds its key, through the game's own
+  opening routine with the value the key's use gives it; off is the original
+  (the key is used from the field menu).
 - **Options (off by default):** two flags after the ROM path, each a percentage
   of the original (100 is the original game): `--encounter-rate` 0, 25, 50, 100
   or 200 (how often random fights start, on the map and in dungeons; story and

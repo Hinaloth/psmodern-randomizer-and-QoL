@@ -306,6 +306,8 @@ is `2`. The writer checks the committed, pending and backup records. It
 uses format 6 when any retained record selects Enhanced. Otherwise it
 writes format 5 if any contains FILL, format 3 if any contains ON and none
 contains FILL, and format 2 without the widescreen field if all are OFF.
+Format 8 is format 7 with a door keys token (`0` or `1`) after the interface
+field; it is written only when a retained record has the Door keys switch on.
 Format 7 is format 6 with `2` allowed in the automap field (REVEALED); it is
 written only when a retained record selects REVEALED, so turning it back to
 ON or OFF returns the file to the older formats.

@@ -54,7 +54,7 @@ std::vector<Expected> expected_catalog() {
         {0x1BEE,0x1BE1,{core_final_at(0x1BFF),core_final_at(0x1C23,-2)},2,0,false},
         {0x1C02,0x1BE1,{core_final_at(0x1C0A),core_final_at(0x1C23,-2)},2,0,false},
         {0x1C29,0x1BE1,{returned_at(0x1C2C,2),returned_at(0x1C2F,2),core_final_at(0x1C35,2),core_final_at(0x1C3C,2),core_final_at(0x1C4B,2),conditional_at(0x1C5B,2)},0,2,false},
-        {0x1C51,0x1BE1,{core_final_at(0x1BE8)},0,0,false},
+        {0x1C51,0x1BE1,{core_final_at(0x1C56)},0,0,false},          // jp 1BE1: the observed entry is entered
         {0x1C5E,0x1BE1,{core_final_at(0x1C79)},0,0,false},
         {0x1CA4,0x1CA1,{core_final_at(0x1CA8),core_final_at(0x1CDC)},0,0,false},
         {0x1CAB,0x1CA1,{core_final_at(0x1CAE,-2),core_final_at(0x1CDC)},2,0,false},
