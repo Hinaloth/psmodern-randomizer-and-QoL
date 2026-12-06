@@ -99,14 +99,15 @@ Sound. Button 1 (`Z`/`A`) on QUALITY OF LIFE opens its page: Encounters, EXP /
 Meseta, Automap, Door keys, Menu cursor, Hover button and Interface. On
 GRAPHICS it opens Widescreen and CRT TV. On those two pages, button 1 or 2 goes
 back to the first page.
-The list on the left shows each active value in grey,
-the choices for the selected row beside it (current choice in yellow), and a
-description at the bottom whose last line shows the save state (`SAVES ON
-EXIT`, waiting to take effect, or save failed; `SAVES WHEN CHANGED` on
-Language, Sound and CRT TV). Up/Down selects a row and
-Left/Right changes its value. Leaving with `Z`/`A` or `X`/`B` from the first
-page, or with `Escape`/`Y` from any page, saves automatically. Recording mode disables Options. The scene stays behind
-the windows and the music keeps playing.
+
+The list on the left shows each active value in grey, the choices for the
+selected row beside it (current choice in yellow), and a description at the
+bottom whose last line shows the save state (`SAVES ON EXIT`, waiting to take
+effect, or save failed; `SAVES WHEN CHANGED` on Language, Sound and CRT TV).
+Up/Down selects a row and Left/Right changes its value. Leaving with `Z`/`A`
+or `X`/`B` from the first page, or with `Escape`/`Y` from any page, saves
+automatically. Recording mode disables Options. The scene stays behind the
+windows and the music keeps playing.
 
 | Option | Values | What it does |
 | --- | --- | --- |
@@ -172,9 +173,9 @@ already seen.
 **Revealed** shows the whole floor at once: every corridor, door, stairway,
 exit and chest of the dungeon you are in, as if already explored. Some small
 dungeons share a floor; Revealed shows only the one you are in, not what you
-explored in the other. A hidden passage still looks like a wall until you walk through it,
-and a pitfall like floor until you fall through it. Switching back to On shows
-only what you have explored, which is still recorded.
+explored in the other. A hidden passage still looks like a wall until you walk
+through it, and a pitfall like floor until you fall through it. Switching back
+to On shows only what you have explored, which is still recorded.
 
 ## Language
 
@@ -189,7 +190,7 @@ language. Import the ZIP again to recover the saved choice.
 The start screen and Options also offer Language. It changes the game and
 PSModern's own screens between English and Portuguese when the corresponding
 ROM is available. On the start screen, LANGUAGE opens a Language screen with
-its own Save/Cancel, like Controls. In Options, LANGUAGE is the sixth row:
+its own Save/Cancel, like Controls. In Options, LANGUAGE is on the first page:
 left and right step through AUTO and the available cartridge and SMS choices,
 and each step is saved at once and switches PSModern's screens at once.
 During play, finish the current dialogue or battle first; the game's own text
@@ -226,7 +227,7 @@ time during fast-forward.
 ## Options: widescreen
 
 The Options screen has a WIDESCREEN row (the same word in Portuguese), the
-fourth after Encounters, EXP / Meseta and Automap. Left or right cycles OFF,
+first of the GRAPHICS page (`GRAFICOS`). Left or right cycles OFF,
 ON and FILL (NAO, SIM and TOTAL in Portuguese). OFF is the default. The
 choice takes effect when you leave Options and is saved with your other options.
 
@@ -268,8 +269,8 @@ choice takes effect when you leave Options and is saved with your other options.
 
 - On the **start screen**, choose CONTROLS. Closing the Controls screen puts
   you back on it.
-- **During play**, open the Options window and choose its fifth row,
-  CONTROLS. The game stays held behind it. Closing the Controls screen puts
+- **During play**, open the Options window and choose CONTROLS on its first
+  page. The game stays held behind it. Closing the Controls screen puts
   you back in the Options window.
 
 The screen lists the 13 actions with their keyboard key and controller
@@ -455,19 +456,7 @@ the options; a raw save without its companion file runs with original rules.
 Returning rates to `100%` keeps all experience and meseta already earned. Only
 one running copy of PSModern can use a save at a time.
 
-## Command line
-
-`psmodern.exe` accepts a ROM path and session-only rate flags:
-
-```sh
-psmodern.exe "path/to/your-game.sms" --encounter-rate 25 --experience-rate 400
-psmodern.exe --version
-```
-
-- `--encounter-rate` accepts `0`, `25`, `50`, `100`, or `200`.
-- `--experience-rate` accepts `100`, `200`, or `400`.
-
-### Randomizer
+## Randomizer
 
 **RANDOMIZER** on the start screen, under PLAY, starts a randomized game.
 Its screen shows the seed (type digits and Backspace, or step it with Left and
@@ -492,6 +481,14 @@ folder** and **Back**.
   much you received. Everyone in the party gets the whole amount, and levels
   come at once (a note names each). A companion who has not joined yet keeps
   the experience and joins at the level it is worth.
+- **NPC checks:** Suelo in Camineet, the villagers of Uzo and Casba,
+  Sopia's leader and Eppi's elder each give an item the first time you talk
+  to them; a note at the bottom of the screen says what you received. The
+  last four add a hint about where an important item is, every time they tell
+  you their story. A hint stays at the bottom of the screen until you press
+  button 1 or 2; that press only closes the hint.
+- **Scion's secret** is listed under the name of the item it gives (you
+  still have to ask three times).
 
 In a randomized game a shop will not sell you a second copy of an item the
 game never lets you throw away (vehicles, keys, the Road Pass, quest items,
@@ -499,15 +496,6 @@ the Mirror Shield): the shopkeeper says goodbye, no money is taken, and a
 note says you already have it. A second Laconian Pot is still sold, since
 the game uses two. Items you can throw away (the Passport, for one) are sold
 as often as you like.
-- **Scion's secret** is listed under the name of the item it gives (you
-  still have to ask three times).
-- **NPC checks:** Suelo in Camineet, the villagers of Uzo and Casba,
-  Sopia's leader and Eppi's elder each give an item the first time you talk
-  to them; a note at the bottom of the screen says what you received. The
-  last four add a hint
-  about where an important item is, every time they tell you their story.
-  A hint stays at the bottom of the screen until you press button 1 or 2;
-  that press only closes the hint.
 
 In every seed, companions join in their usual order, Myau, Odin and then
 Noah, whichever event brings them. What people give you, story gifts and
@@ -515,13 +503,14 @@ dungeon sellers included, is named in a note at the bottom of the screen
 ("Received …"), since their own words still name the original item; a
 companion joining, money and hints appear there too. Each note stays, with a
 blinking arrow, until you press button 1 or 2 (that press only closes the
-note) or for 30 seconds; then the next one, if any, takes its place. The game's text is
-never changed. The screen remembers the last seed you started and says
-when that seed already has a save, which Start then continues.
+note) or for 30 seconds; then the next one, if any, takes its place. The
+game's text is never changed. The screen remembers the last seed you started
+and says when that seed already has a save, which Start then continues.
 
-From the command line, `--randomizer <seed>` does the same. The items move between the
-places that give them: dungeon chests, boss rewards, story gifts, the two
-buried items and, by default, the shops' stock. Every seed can be finished.
+From the command line, `--randomizer <seed>` does the same. The items move
+between the places that give them: dungeon chests, boss rewards, story gifts,
+the two buried items and, by default, the shops' stock. Every seed can be
+finished.
 
 ```sh
 psmodern.exe "path/to/your-game.sms" --randomizer 2026
@@ -530,8 +519,13 @@ psmodern.exe "path/to/your-game.sms" --randomizer 2026-off-1
 
 The long form is `<seed>-<shops>-<money chests>`: `stock` shuffles what the
 shops sell and `off` leaves them as they are; `1` also shuffles the money in
-the dungeon chests. Add `-<companions>-<npc checks>` (`1` or `0` each) to
-turn on the two options. A seed alone means `<seed>-stock-0`.
+the dungeon chests. Further fields turn on the other settings, in the
+screen's order: `-<companions>-<npc checks>` (`1` or `0` each), then
+`-<cheap key items>` (`1` or `0`), then `-<empty chests>` (`shuffled` or
+`filled`), and `-xp` last for XP as Item, written after every other field
+(with `vanilla` for empty chests left as they are). A seed alone means
+`<seed>-stock-0`. The spoiler's first line and the seed's folder show the
+exact form, for example `4101710790-stock-1-1-1-1-shuffled-xp`.
 
 A seed has its own saves, in `PSModern\randomizer\<seed>-<shops>-<money>`
 next to your ordinary saves, which it never touches. The same folder holds
@@ -541,10 +535,25 @@ never moves items under your saves. Play the same seed again with the same
 flag to continue it. Your ROM file is never changed: the seed
 changes the game's copy of it in memory.
 
+## Command line
+
+`psmodern.exe` accepts a ROM path and session-only rate flags:
+
+```sh
+psmodern.exe "path/to/your-game.sms" --encounter-rate 25 --experience-rate 400
+psmodern.exe --version
+```
+
+- `--encounter-rate` accepts `0`, `25`, `50`, `100`, or `200`.
+- `--experience-rate` accepts `100`, `200`, or `400`.
+- `--randomizer` plays a seed ([Randomizer](#randomizer)).
+
 On macOS the program is `PSModern.app/Contents/MacOS/PSModern` and takes the
 same arguments. Started from Finder, its diagnostics go to
 `~/Library/Logs/PSModern.log`.
 
+The other options (Automap, Door keys, Menu cursor, Hover button, Widescreen,
+Interface, CRT TV, Language and Sound) have no flags; set them in Options.
 Omitted flags use your saved preferences, and an explicit `100` overrides a
 saved rate for that session. Opening and closing the Options window saves the
 currently displayed values, including any launch flags. The developer flag
