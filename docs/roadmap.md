@@ -5,7 +5,7 @@ with the maintainer on 2026-11-13; milestones 10 to 14 renumbered on
 2026-11-14.** It orders the stages of
 [design](design.md) section 8 and names what each needs; it starts nothing.
 The maintainer starts each milestone explicitly, and each gets its own plan.
-It was last revised at the closure of milestone 22 on 2026-12-01.
+It was last revised when milestone 23 was planned on 2026-12-05.
 
 ## Done so far
 
@@ -58,7 +58,12 @@ downloads (2026-12-05).
 ## Next milestones
 
 Milestones 1 through 17 and 19 through 22 are complete. Milestone 18 was withdrawn.
-The next milestone is open.
+
+The next milestone is [23](milestone-23-plan.md): the SMS Power! v2.6.1
+scripts in French, French with added lore, Brazilian Portuguese, Spanish,
+Catalan and German, from the same archive the two English scripts come from.
+The maintainer approved its plan on 2026-12-05; implementation awaits his
+start.
 
 Candidates left by milestone 19, none decided and none needing a release:
 
