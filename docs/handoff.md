@@ -12,9 +12,9 @@ project has a catalog ID.
 
 The maintainer chose the next milestone on 2026-12-05: the other languages of
 the SMS Power! v2.6.1 retranslation. He approved
-[milestone-23-plan.md](milestone-23-plan.md) (Tier A) the same day. The plan,
-its [roadmap](roadmap.md) entry and this file are uncommitted in the working
-tree. Nothing else in the repository changed.
+[milestone-23-plan.md](milestone-23-plan.md) (Tier A) the same day. The plan
+and its [roadmap](roadmap.md) entry are in commit `7bc14bd` on local `main`,
+which is not pushed. Nothing else in the repository changed.
 
 Maintainer decisions of 2026-12-05, all recorded in the plan:
 
@@ -37,7 +37,7 @@ The plan has 200 lines, above the 100 to 150 editorial target for Tier A.
 
 ## Next steps
 
-1. Commit the three documents, with the maintainer's authorization.
+1. Push `main` when the maintainer asks.
 2. Implementation needs the maintainer's explicit start. It begins with
    part A (importer and grammar). Real-ZIP evidence goes to
    `../m23-evidence/`; the pinned archive is
