@@ -67,7 +67,10 @@ saves automatically.
   Widescreen    Off or On; widens the world map, towns, and spaceship flights
                 to 344x192 (16:9). Battles, menus, and dungeons stay 256x192.
   Controls      Opens the Controls remapping screen.
-  Language      Auto, English, or Portugues (requires the matching ROM).
+  Language      Auto, English, or Portugues (requires the matching ROM), or
+                an SMS Power! v2.6.1 script imported from SMS POWER!
+                TRANSLATION on the start screen: SMS EN, SMS LIT, SMS FR,
+                SMS FR EX, SMS PT, SMS ES, SMS CA, or SMS DE.
                 Applies as soon as Options closes, without restarting.
   Sound         PSG (the US and Brazilian sound, the default) or FM (the
                 Japanese release's FM sound; requires the Japanese ROM).

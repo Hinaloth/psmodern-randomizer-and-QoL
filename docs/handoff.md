@@ -2,44 +2,41 @@
 
 Last updated: 2026-12-06
 
-[PSModern 1.6.1](https://github.com/carbiecarbie/psmodern/releases/tag/v1.6.1)
-is published, tagged at `1def906`; `main` is at `e028634`. The release's
-evidence is in `../release-1.6.1/`. RecompLauncher catalog approval is
-tracked separately; the README badge links to the launcher home until the
-project has a catalog ID.
+[PSModern 1.7.0](https://github.com/carbiecarbie/psmodern/releases/tag/v1.7.0)
+is published, tagged at `09bd44b`, with milestone 23's six more SMS Power!
+scripts and the first-save window fix. Nothing is pending for it.
+RecompLauncher catalog approval is tracked separately.
 
-## Milestone 23 has an approved plan
+No milestone is chosen next; the maintainer starts each one explicitly.
 
-The maintainer chose the next milestone on 2026-12-05: the other languages of
-the SMS Power! v2.6.1 retranslation. He approved
-[milestone-23-plan.md](milestone-23-plan.md) (Tier A) the same day. The plan
-and its [roadmap](roadmap.md) entry are in commit `7bc14bd` on `main`.
-Nothing else in the repository changed.
+## Cleanup, with the maintainer's word
 
-Maintainer decisions of 2026-12-05, all recorded in the plan:
+The worktree `../m23-wt` and its branch `milestone-23` (merged, at the same
+commit as `main`) can be removed, and so can the snapshot worktrees
+`../m23-fit`, `../m23-review-a`, `../m23-review-c` and `../m23-review-d`.
 
-- Target v2.6.1 now. v2.7 is unreleased upstream and is a later update.
-- Six scripts: French, French extended, Brazilian Portuguese, Spanish,
-  Catalan and German. Latin stays out.
-- Seventeen new letters for the proportional font (`new-glyphs.png`).
-- The Language screen becomes one scrolling list (`language-screen.png`, A).
-- In Options, the Language row's values window shows seven short labels and
-  follows the current choice (`options-language.png`, P1).
-- For French, Spanish, Catalan and German the project translates only the
-  text the Enhanced interface shows during play.
+Kept outside the repository: evidence in `../m23-evidence/`, the play-test
+kit in `../m23-playtest/`, the release packages and logs in
+`../release-1.7.0/`, the release notes in
+`../releases/release-notes-1.7.0.md`.
 
-The mandatory independent review of the plan is done: Codex `gpt-6.2-astra`,
-effort `high`, read-only, verdict "approve with required changes". All ten
-required changes are in the plan. The mockups, their sources, the review
-brief and the report (`plan-review-astra.md`) are in `../m23-plan/`.
+## Lesson for the next milestone that adds source files
 
-The plan has 200 lines, above the 100 to 150 editorial target for Tier A.
+During the milestone's package check, run
+`tools/package-android-release.ps1 -AllowDirty -UseWorkingTree`. The debug
+build does not run the release script's symbol check, which refuses any
+`z80_*` symbol in `libmain.so`; release 1.7.0 needed a rename for it.
 
-## Next step
+## Open points for later
 
-Implementation needs the maintainer's explicit start. It begins with part A
-(importer and grammar). Real-ZIP evidence goes to `../m23-evidence/`; the
-pinned archive is `../m21-translation-study/psrp-v2.6.1.zip`.
+- The roadmap candidates: a native-speaker review of the French, Spanish,
+  Catalan and German in-play text, and the three Enhanced-interface
+  oddities release 1.6.1 already had.
+- Need the maintainer's approval: the `docs/design.md` goals line
+  ("English and Portuguese to begin with"); the root `AGENTS.md` "No new
+  art" line, which does not cite the letters approved on 2026-12-05; its
+  "Project language" paragraph, which describes only English and Portuguese
+  player-facing screens.
 
 ## Milestone 24 on branch `randomizer`
 
@@ -55,9 +52,9 @@ events, companions in order, notes naming event items and story gifts,
 repeating hints), RANDOMIZER under PLAY on the start screen with the settings
 (shuffled shops, money chests, Progressive companions, NPC checks, Cheap key
 items, Empty chests, XP as Item), a save folder per seed keeping its placement, `--randomizer` on
-`psmodern` and `psmodern_replay`, tests and the how-it-works chapter. A
-separate commit fixes Enhanced keeping the slot window and the dialogue after
-the save naming screen. Later commits add the Automap's REVEALED value, the
+`psmodern` and `psmodern_replay`, tests and the how-it-works chapter. The
+branch's own fix for the slot window after the save naming screen gave way to
+`main`'s (`8c72d50`) when `main` was merged after release 1.7.0. Later commits add the Automap's REVEALED value, the
 Door keys, Menu cursor and Hover button switches, notes that stay until
 dismissed (or 30 seconds), Eppi's elder deciding his chest in a seed, and the
 Options pages QUALITY OF LIFE and GRAPHICS

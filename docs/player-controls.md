@@ -120,7 +120,7 @@ windows and the music keeps playing.
 | Widescreen | Off, On, Fill (`NAO`, `SIM`, `TOTAL`) | Off gives the original picture. On uses whole steps. Fill fits the wide picture into the available space with light smoothing. |
 | Interface | Original, Enhanced (`ORIGINAL`, `NOVA` in Portuguese) | Changes the game windows when you return to exploration. Original is the default. |
 | Controls | - | Button 1 opens the Controls screen to remap keys and buttons. |
-| Language | Auto, English, Portugues, SMS EN, SMS LIT | Language of the game text and PSModern's own screens. Saves and switches UI immediately; game text updates when Options closes. The SMS choices need the imported v2.6.1 pack. Auto follows the ROM you play. |
+| Language | Auto, English, Portugues, SMS EN, SMS LIT, SMS FR, SMS FR EX, SMS PT, SMS ES, SMS CA, SMS DE | Language of the game text and PSModern's own screens. Saves and switches UI immediately; game text updates when Options closes. The SMS choices need the imported v2.6.1 scripts ([Language](#language)); the values window shows seven choices at a time and follows the current one. Auto follows the ROM you play. |
 | Sound (`SOM`) | PSG, FM | PSG is the sound of the US and Brazilian cartridges and the original; FM is the Japanese cartridge's FM sound. Saves and switches immediately, the music at the same point. FM needs the Japanese ROM ([Sound](#sound)). |
 | CRT TV (`TV DE TUBO`) | Off, On (`NAO`, `SIM`) | Shows the game with a phosphor grille and a light glow. Changes and saves immediately. |
 
@@ -144,11 +144,17 @@ cartridges and all save slots. Recordings use the unfiltered cartridge picture.
 ## Enhanced interface
 
 Choose **Interface → Enhanced** in Options. Item, spell, enemy and party names
-come from the current cartridge. Game windows use proportional letters, and
+come from the current cartridge, or from the chosen SMS Power! script
+([Language](#language)). Game windows use proportional letters, and
 battle messages fit two lines above the party. Press either game button once
 to advance a page. Release it before advancing or answering a question.
 
-Highlight a spell to see its cost and effect. Highlight a shop item to compare
+Highlight a spell to see its cost and effect. In an SMS Power! script whose
+battle magic list is too narrow for names and costs together, the list shows
+names only and the highlighted spell's cost is on the help line. When the
+spell's name and cost do not fit on one line of the target list's heading, the
+cost goes on a second heading line. A long enemy name moves to the right edge
+of the screen, with the HP window below it. Highlight a shop item to compare
 equipment for each member or read what the item does. Confirm buys directly.
 The item list shows your bag count and page, and the status screen shows the
 experience remaining until the next level. Original restores the cartridge
@@ -181,16 +187,44 @@ to On shows only what you have explored, which is still recorded.
 
 From the start screen, open **SMS POWER! TRANSLATION** and choose **Download and
 install**. To install from a local file, choose **Import Source code (zip)** and
-select the official v2.6.1 source archive, `psrp-2.6.1.zip`. Then select
-**SMS POWER!** or **SMS LITERAL** in Language and save. Both
-use English for PSModern's menus and enable Enhanced while selected. If
-the imported pack becomes unavailable, play starts in the cartridge's own
-language. Import the ZIP again to recover the saved choice.
+select the official v2.6.1 source archive, `psrp-2.6.1.zip`. Then select one
+of its eight scripts in Language and save:
 
-The start screen and Options also offer Language. It changes the game and
-PSModern's own screens between English and Portuguese when the corresponding
-ROM is available. On the start screen, LANGUAGE opens a Language screen with
-its own Save/Cancel, like Controls. In Options, LANGUAGE is on the first page:
+| Language screen | Options | Script |
+| --- | --- | --- |
+| SMS POWER! | SMS EN | English, localized |
+| SMS LITERAL | SMS LIT | English, literal |
+| SMS FRANCAIS | SMS FR | French |
+| SMS FR. ETENDU | SMS FR EX | French with added lore |
+| SMS PORTUGUES | SMS PT | Brazilian Portuguese |
+| SMS ESPANOL | SMS ES | Spanish |
+| SMS CATALA | SMS CA | Catalan |
+| SMS DEUTSCH | SMS DE | German |
+
+Every script plays on either cartridge and enables Enhanced while selected.
+The Enhanced interface's own help lines, prompts and short labels during play
+follow the script's language. The project wrote the French, Spanish, Catalan
+and German ones itself; no native speaker has reviewed them yet, and
+corrections are welcome. PSModern's menus, the launcher and the touch labels
+are in Portuguese with SMS PORTUGUES and in English with the other scripts.
+The card after the ending and the SMS POWER! TRANSLATION screen name the
+chosen script's translators.
+
+The import stores the scripts in `translations/sms-power-v2.6.1-scripts.pack`
+beside `language.txt`. An installation that has only the English pack of an
+earlier release, `sms-power-v2.6.1.pack`, keeps playing SMS POWER! and
+SMS LITERAL; import the ZIP again, by download or from the file, to add the
+other six. The import never deletes the older file. If the chosen script
+becomes unavailable, play starts in the cartridge's own language with a
+warning and the saved choice is kept. Import the ZIP again to recover it.
+
+The start screen and Options also offer Language. It switches the game
+between the cartridges' English and Portuguese, when the corresponding ROM
+is available, and the installed scripts above; PSModern's own screens follow
+as described above. On the start screen, LANGUAGE opens a Language screen with
+its own Save/Cancel, like Controls. Its list scrolls with seven rows visible
+and MORE ABOVE and MORE BELOW hints: AUTO, ENGLISH, PORTUGUES, each installed
+script, SAVE and CANCEL. In Options, on the Language row of the first page,
 left and right step through AUTO and the available cartridge and SMS choices,
 and each step is saved at once and switches PSModern's screens at once.
 During play, finish the current dialogue or battle first; the game's own text

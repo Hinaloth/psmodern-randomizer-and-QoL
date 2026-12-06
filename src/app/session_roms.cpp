@@ -5,6 +5,22 @@
 #include <stdexcept>
 
 namespace psmodern::app {
+void settle_language(SessionRoms& session,InstalledTranslation translation) {
+    session.pack=std::move(translation.pack);
+    if (translation.warning) session.warnings.push_back(*translation.warning);
+    // A saved script that is not installed (old pack only, damaged pack,
+    // none) runs the native cartridge; language.txt is left as it is.
+    if (choice_script(session.preference)) session.language_unavailable=!session.script_active();
+    else {
+        const auto wanted=resolve_language(session.preference,session.source_version);
+        if(session.available(wanted))session.active=wanted;
+        else session.language_unavailable=true;
+    }
+}
+std::optional<UiText> startup_notice(const SessionRoms& session) {
+    if (!session.language_unavailable) return std::nullopt;
+    return choice_script(session.preference) ? UiText::translation_missing : UiText::language_fallback;
+}
 SessionRoms load_session_roms(const std::filesystem::path& primary,const RomList& remembered,
                              LanguagePreference preference,bool restricted,
                              const std::optional<std::filesystem::path>& sound_path,InstalledTranslation translation) {
@@ -24,14 +40,7 @@ SessionRoms load_session_roms(const std::filesystem::path& primary,const RomList
             result.warnings.push_back(std::string("Companion ROM unavailable: ")+e.what());
         }
     }
-    result.pack=std::move(translation.pack);
-    if (translation.warning) result.warnings.push_back(*translation.warning);
-    if (sms_language(preference)) result.language_unavailable=!result.pack;
-    else {
-        const auto wanted=resolve_language(preference,result.source_version);
-        if(result.available(wanted))result.active=wanted;
-        else result.language_unavailable=true;
-    }
+    settle_language(result,std::move(translation));
     if (sound_path) {
         try {
             auto rom=read_rom_image(*sound_path);

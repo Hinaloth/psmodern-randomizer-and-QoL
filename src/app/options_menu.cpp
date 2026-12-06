@@ -146,10 +146,13 @@ void OptionsMenu::open(game::Options options,bool pending,bool automap,Widescree
     crt_=false;crt_failed_=false;
     visible_=true;armed_=false;failed_=language_failed_=sound_failed_=false;page_=Page::main;position_=0;previous_={};next_repeat_=0;
 }
-void OptionsMenu::set_language(LanguagePreference preference,std::array<bool,3> available,bool offer_pack) {
-    language_count_=offer_pack ? pack_language_count : cartridge_language_count;
-    if(unsigned(preference)>=language_count_)throw std::invalid_argument("Unavailable Options language entry.");
-    language_=preference;language_available_={available[0],available[1],available[2],offer_pack,offer_pack};language_failed_=false;
+void OptionsMenu::set_language(LanguagePreference preference,std::array<bool,3> available,ScriptSet scripts) {
+    const OfferedChoices offered(scripts);
+    if(!offered.index(preference))throw std::invalid_argument("Unavailable Options language entry.");
+    language_offered_=offered;language_=preference;language_failed_=false;
+    language_available_={};
+    for(unsigned i=0;i<offered.count;++i)
+        language_available_[i]=choice_script(offered.values[i]) || available[std::size_t(offered.values[i])];
 }
 void OptionsMenu::set_sound(SoundPreference preference,SoundAvailability availability) {
     if(preference!=SoundPreference::psg && preference!=SoundPreference::fm)throw std::invalid_argument("Unknown sound preference.");
@@ -221,10 +224,10 @@ MenuAction OptionsMenu::update(const MenuInput& input,double now) {
         if(selected_==language_row && input.left!=input.right) {
             // The next preference with a ROM, skipping those without; the
             // owner saves the change at once, as the Language screen's Save did.
-            const auto from=std::size_t(language_);
-            for(std::size_t step=1;step<language_count_;++step) {
-                const auto i=(from+(input.right ? step : language_count_-step))%language_count_;
-                if(language_available_[i]) { language_=static_cast<LanguagePreference>(i);return MenuAction::language; }
+            const auto from=language_index();const std::size_t count=language_offered_.count;
+            for(std::size_t step=1;step<count;++step) {
+                const auto i=(from+(input.right ? step : count-step))%count;
+                if(language_available_[i]) { language_=language_offered_.values[i];return MenuAction::language; }
             }
         }
         // Two choices: either direction switches, saved at once by the owner.
@@ -261,10 +264,11 @@ std::vector<std::string> OptionsMenu::choices(unsigned row,Language language) co
     case controls_row: case quality_row: case graphics_row:return {};
     case interface_row:return {std::string(ui_text(UiText::original,language)),std::string(ui_text(UiText::enhanced,language))};
     case language_row: {
+        // The scripts by their short labels (milestone 23, scope table).
         std::vector<std::string> result{std::string(ui_text(UiText::automatic_short,language)),
             std::string(language_names[1]),std::string(language_names[2])};
-        for(unsigned i=cartridge_language_count;i<language_count_;++i)
-            result.emplace_back(language_label(static_cast<LanguagePreference>(i),language));
+        for(unsigned i=cartridge_language_count;i<language_offered_.count;++i)
+            result.emplace_back(language_choice(language_offered_.values[i]).options_label);
         return result;
     }
     case sound_row:return {"PSG","FM"}; // the chips' names, in both languages
@@ -284,23 +288,26 @@ std::size_t OptionsMenu::current(unsigned row) const {
     case cursor_row:return remember_cursor_ ? 1 : 0;
     case hover_row:return hover_button_ ? 1 : 0;
     case 3:return std::size_t(widescreen_);
-    case language_row:return std::size_t(language_);
+    case language_row:return language_index();
     case interface_row:return std::size_t(interface_);
     case sound_row:return effective_sound_preference(sound_,sound_availability_==SoundAvailability::available)==SoundPreference::fm ? 1 : 0;
     }
     return 0;
 }
 std::string OptionsMenu::inline_value(unsigned row,Language language) const {
-    if(row==language_row) {
-        if(language_==LanguagePreference::sms_english)return "SMS EN";
-        if(language_==LanguagePreference::sms_literal)return "SMS LIT";
-    }
     const auto values=choices(row,language);
     return values.empty() ? std::string{} : values.at(current(row));
 }
 bool OptionsMenu::available(unsigned row,std::size_t choice) const {
     if(row==sound_row)return choice==0 || sound_availability_==SoundAvailability::available;
-    return row!=language_row || (choice<language_available_.size() && language_available_[choice]);
+    return row!=language_row || (choice<language_offered_.count && language_available_[choice]);
+}
+std::size_t OptionsMenu::first_choice(unsigned row,Language language) const {
+    const auto count=choices(row,language).size();
+    if(count<=values_visible)return 0;
+    // The current choice in the middle while the list allows it.
+    const auto middle=current(row)>values_visible/2 ? current(row)-values_visible/2 : 0;
+    return std::min(middle,count-values_visible);
 }
 std::optional<menu_style::TileWindow> OptionsMenu::values_window(Language language) const {
     const auto values=choices(selected(),language);
@@ -311,7 +318,7 @@ std::optional<menu_style::TileWindow> OptionsMenu::values_window(Language langua
     std::size_t longest=0;for(const auto& value:values)longest=std::max(longest,value.size());
     const int width=std::max(values_width,int(longest)+2);
     menu_style::TileWindow window{std::min(values_column,menu_style::columns-width),line_row(position_)-1,
-                                  width,line_step*int(values.size())+1};
+                                  width,line_step*int(std::min<std::size_t>(values.size(),values_visible))+1};
     while(window.row+window.height>list.row+list.height)window.row-=line_step;
     return window;
 }
@@ -384,9 +391,12 @@ void OptionsMenu::render(std::span<std::uint32_t> pixels,const RomFont& font,Lan
         menu_style::window(pixels,font,*window,-1,choice_rows);
         const auto row=selected();
         const auto values=choices(row,language);
-        for(std::size_t i=0;i<values.size() && 1+line_step*int(i)<choice_rows;++i)
-            menu_style::text(pixels,font,window->column+window->width-1-int(values[i].size()),window->row+1+line_step*int(i),values[i],
+        const auto first=first_choice(row,language);
+        for(std::size_t line=0;line<values_visible && first+line<values.size() && 1+line_step*int(line)<choice_rows;++line) {
+            const auto i=first+line;
+            menu_style::text(pixels,font,window->column+window->width-1-int(values[i].size()),window->row+1+line_step*int(line),values[i],
                 i==current(row) ? menu_style::yellow : available(row,i) ? grey : menu_style::dim);
+        }
     }
     if (help_rows==0) return;
     menu_style::window(pixels,font,options_layout::explanation,-1,help_rows);

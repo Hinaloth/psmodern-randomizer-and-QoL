@@ -686,6 +686,77 @@ void story(const LoadedRom& rom,const Machine& base,const std::filesystem::path&
     s.complete();
 }
 
+// The first save of a new profile: every slot is unused, so the field Save
+// ends in the name editor without closing the slot window or the dialogue
+// (00:1D41). Back on the field, neither may stay drawn by Enhanced.
+void first_save(const LoadedRom& rom,const std::filesystem::path& root,unsigned speed) {
+    SaveStore store(root,rom.version);
+    check(!store.choose({},false,WidescreenMode::off,InterfaceMode::enhanced,{}),"could not seed Enhanced profile");
+    FrameDriver driver(rom.rom,std::move(store));
+    check(driver.effective_interface()==InterfaceMode::enhanced,"enhanced profile was not published at startup");
+    driver.speed(speed);
+    auto& m=driver.machine();
+    std::bitset<65536> visits;
+    const Machine::BoundaryObserver observer=[&](const Machine::Boundary& b) {
+        if (!b.in_body && !b.depth && m.memory().mapping(b.pc)==Memory::Mapping{Memory::Kind::rom,0}) visits.set(b.pc);
+    };
+    m.set_boundary_observer(&observer);
+    struct Boxes : retro::DrawObserver {
+        bool slots=false, dialogue=false;
+        void drawn(const retro::DrawCall& call) override {
+            if (call.kind!=retro::DrawKind::box) return;
+            slots|=call.x==80 && call.y==4 && call.w==96 && call.h==66;
+            dialogue|=call.x==4 && call.w==248 && (call.y==136 || call.y==114);
+        }
+    } boxes;
+    std::vector<std::uint32_t> pixels(retro::width*retro::height);
+    unsigned frames=0;
+    const char* phase="new game";
+    const auto step=[&](Pad pad={}) {
+        FrameInput input;
+        input.pads[0]=pad;
+        for (unsigned i=0;i<speed;++i) {
+            check(++frames<20000,std::string("first save exceeded its frame budget (")+phase+") in mode "+std::to_string(m.peek(0xc202)));
+            const auto result=driver.run(input,i+1==speed);
+            check(!result.save_error && !result.audio_error,"first save frame failed");
+        }
+        boxes.slots=boxes.dialogue=false;
+        const auto previous=retro::set_draw_observer(&boxes);
+        driver.render_retro(pixels);
+        retro::set_draw_observer(previous);
+    };
+    const auto tap=[&](Pad pad) { step(pad); for (unsigned i=0;i<10;++i) step(); };
+    // New game: button 2 through the title and the opening, until the field menu opens.
+    for (unsigned n=0;!visits.test(0x36dd);++n) step({.two=n%37==0});
+    for (unsigned n=0;n<30;++n) step();
+    for (unsigned n=0;n<4;++n) tap({.down=true});
+    // Save, slot 1, Yes: the cartridge leaves for the name editor at 00:1D41.
+    bool slots_shown=false, dialogue_shown=false;
+    phase="save";
+    for (unsigned n=0;!visits.test(0x1d41);++n) {
+        step({.two=n%20==0});
+        slots_shown|=boxes.slots;dialogue_shown|=boxes.dialogue;
+    }
+    check(visits.test(0x39a5) && slots_shown && dialogue_shown,"the field Save did not show its slot window and dialogue");
+    const auto field_mode=m.peek(0xc316); // the mode Save kept for the editor's return
+    phase="name editor";
+    while (m.peek(0xc202)!=0x11) step();
+    for (unsigned n=0;n<120;++n) step();
+    // The name editor: move to END and confirm the empty name.
+    for (unsigned n=0;n<3;++n) tap({.down=true});
+    for (unsigned n=0;n<4;++n) tap({.right=true});
+    tap({.two=true});
+    phase="return";
+    while (m.peek(0xc202)!=field_mode) step();
+    check(m.memory().cartridge_ram()[0x201]==1,"slot 1 was not marked as used");
+    for (unsigned n=0;n<240;++n) {
+        step();
+        check(!boxes.slots,"the save slot window stayed on screen after naming the first save");
+        check(!boxes.dialogue,"the save dialogue stayed on screen after naming the first save");
+    }
+    m.set_boundary_observer(nullptr);
+}
+
 void title_continue(const LoadedRom& rom,const Machine& base,const std::filesystem::path& root) {
     Memory::CartridgeRam sram{};
     // Seed the same header and empty picker the cartridge installs on
@@ -796,6 +867,7 @@ int main(int argc,char** argv) { try {
             try { scenario(folder/label); }
             catch(const std::exception& e) { std::cerr<<label<<" at "<<speed<<"x: "<<e.what()<<"\n";++failed; }
         };
+        run("first-save",[&](const auto& path){first_save(rom,path,speed);});
         for(bool yes:{false,true})run(yes ? "open" : "leave",[&](const auto& path){chest(rom,*field,path,speed,yes);});
         if(speed==1) {
             run("title-continue",[&](const auto& path){title_continue(rom,*field,path);});

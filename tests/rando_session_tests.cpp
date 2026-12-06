@@ -313,20 +313,27 @@ int main(int argc, char** argv) {
             placement.contents[*catalog.secret_gift()]={0x3A,0,false};      // the Amber Eye
             app::TranslationPack pack;
             const unsigned record=3;
-            for(auto* v:{&pack.edited,&pack.literal}) {
-                v->items.assign(65,{"Thing",1,""});
-                v->items[0x3B]={"Gas Mask",1,""};
-                v->items[0x3A]={"Amber Eye",2,""};
-                v->articles={"a ","an ","the ","A ","An ","The "};
+            const auto named=[](const char* text,unsigned article) {
+                app::TranslationName n; n.name=text; n.article=article; n.parts.push_back({0,text}); return n;
+            };
+            pack.added[0].emplace();
+            pack.added[0]->script=app::ScriptId::fr;
+            for(auto* v:{&pack.edited,&pack.literal,&*pack.added[0]}) {
+                v->items.assign(65,named("Thing",1));
+                v->items[0x3B]=named("Gas Mask",1);
+                v->items[0x3A]=named("Amber Eye",2);
+                v->articles={{"a ","an ","the "}};
                 v->records.resize(record+1);
                 v->records[record]={{app::TranslationOp::text,"Surprised? A Gas Mask is only 1000 meseta!"}};
             }
             const auto seeded=app::seed_translation(pack,catalog,placement);
-            for(const auto* v:{&seeded->edited,&seeded->literal}) {
+            for(const auto* v:{&seeded->edited,&seeded->literal,&*seeded->added[0]}) {
                 check(v->records[record].front().text=="Surprised? A Gas Mask is only 1000 meseta!","dialogue is left as it is");
                 check(v->items[0x40].name=="Amber Eye" && v->items[0x40].article==2,"Scion's secret is the Amber Eye");
-                check(v->items[0x3F].name=="Ally","the placeholder is Ally");
             }
+            check(seeded->edited.items[0x3F].name=="Ally" && seeded->edited.items[0x3F].text(0)=="Ally","the placeholder is Ally");
+            check(seeded->added[0]->items[0x3F].name=="Alli\xc3\xa9" && seeded->added[0]->items[0x3F].article==1,
+                  "a milestone 23 script names the placeholder in its language, with the replaced item's article");
             check(pack.edited.items[0x40].name=="Thing","the installed pack is left as it was");
         }
         const auto rec=replay::read(std::filesystem::path(argv[2])/"first-dungeon.psrec");

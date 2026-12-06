@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/localization.h"
+#include "app/language_mapping.h"
 #include "app/bindings.h"
 #include <array>
 #include <stdexcept>
@@ -101,13 +102,15 @@ constexpr Translation catalog[]{
      "NOVA USA LETRAS MENORES E\nMOSTRA DETALHES DE ITENS E\nMAGIAS NAS JANELAS DO JOGO."},
     {"Settings applied. They may be lost if power is interrupted before the next save.",
      "Opcoes aplicadas. Elas podem ser perdidas se faltar energia antes da proxima gravacao."},
-    {"SMS Power! pack unavailable. Using cartridge language. Import the ZIP again.",
-     "Pacote SMS Power! indisponivel. Usando o idioma do cartucho. Importe o ZIP novamente."},
+    {"The selected SMS Power! script is unavailable. Using cartridge language. Import the ZIP again.",
+     "A variante SMS Power! escolhida esta indisponivel. Usando o idioma do cartucho. Importe o ZIP novamente."},
     {"Language applied. Its file still needs to be synced to disk.",
      "Idioma aplicado. O arquivo ainda precisa ser sincronizado com o disco."},
     {"CRT TV","TV DE TUBO"},
     {"SHOW THE GAME THROUGH A\nCOLOUR TV TUBE. CHANGE IT\nHERE TO SEE THE EFFECT.",
      "MOSTRA O JOGO EM UMA TV\nDE TUBO COLORIDA. MUDE AQUI\nPARA VER O EFEITO."},
+    // After a script's label on the Language screen's status line.
+    {" MISSING."," AUSENTE."},
     {"REVEALED","REVELADO"},
     {"DOOR KEYS","CHAVES"},
     {"BUTTONS OPEN LOCKED DOORS\nWHEN THE KEY IS IN THE BAG.\nOFF IS THE ORIGINAL.",
@@ -140,10 +143,8 @@ std::string_view language_label(LanguagePreference preference,Language language)
     case LanguagePreference::native:return ui_text(UiText::automatic,language);
     case LanguagePreference::english:return ui_text(UiText::english,language);
     case LanguagePreference::portuguese:return ui_text(UiText::portuguese,language);
-    case LanguagePreference::sms_english:return "SMS POWER!";
-    case LanguagePreference::sms_literal:return "SMS LITERAL";
+    default:return language_choice(preference).screen_label; // a script: its own name, the same in both languages
     }
-    throw std::invalid_argument("Unknown language preference.");
 }
 std::string_view language_label(Language value,Language language) {
     return ui_text(value==Language::portuguese ? UiText::portuguese : UiText::english,language);

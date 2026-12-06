@@ -71,7 +71,8 @@ void RetroTextSession::begin(Machine& m,TextKey key,const WindowState& windows) 
     trader_refusal_=false;
     alternate_=key.event==TextEvent::alternate_layout;
     const bool battle=!alternate_ && windows.battle(data);
-    const unsigned lines=battle ? 2u : 4u;
+    const auto layout=dialogue_layout(battle);
+    const unsigned lines=layout.lines;
     native_pacing_=!source_;
     translation_started_=false;
     native_closing_=false;
@@ -83,7 +84,7 @@ void RetroTextSession::begin(Machine& m,TextKey key,const WindowState& windows) 
     std::string retained;
     if (script.keep_previous && key.event==TextEvent::append && !view_.lines.empty()) retained=view_.lines.back();
     for (unsigned i=0;i<script.pages.size();++i) {
-        auto part=paginate(script.pages[i],battle ? 224 : 230,lines);
+        auto part=paginate(script.pages[i],layout.width,lines);
         if (part.empty()) part.emplace_back();
         const auto first=pages_.size();
         // A native scroll keeps the previous last line above the new words.

@@ -88,8 +88,10 @@ the whole picture.
 
 **Maintainer decision (2026-12-04).** Enhanced follows windows from their
 open and close entries, so it kept the slot window and the dialogue through
-the naming screen and drew them again over the map afterwards. In mode 10h it
-now drops the windows and text it follows, at each frame end. **ROM run:**
+the naming screen and drew them again over the map afterwards. When the frame
+wait (`00:00AF`) runs in mode 10h it now forgets every window and text it
+follows (`main`'s fix, `8c72d50`), and in mode 10h it also drops them at each
+frame end, so they are not drawn over the naming screen before that wait. **ROM run:**
 `rom_us_retro_gameplay` saves into an empty slot from the Save command and
 checks that the slot window and the dialogue are gone on the naming screen
 (it fails without the change).

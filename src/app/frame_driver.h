@@ -132,9 +132,19 @@ public:
     bool fm_available() const { return bool(fm_audio_); }
     bool fm_selected() const { return fm_available() && prefer_fm_; }
     void choose_fm(bool selected) { prefer_fm_=!original_only_ && selected; }
+    // Prepare also allocates what the first Enhanced activation at the
+    // return needs (milestone 23 review), so nothing can fail after Save.
     void prepare_language(LanguagePreference preference);
     void commit_language() noexcept;
+    // Test seam: how the clean background is allocated (default make_unique).
+    using CleanAllocator=std::function<std::unique_ptr<CleanBackground>(const Console&)>;
+    void set_clean_allocator(CleanAllocator allocator) { clean_allocator_=std::move(allocator); }
+    // The configuration language of the running choice (language_mapping.h).
     Language active_language() const { return language_; }
+    // The in-play language of the Enhanced interface's own text.
+    PlayLanguage play_language() const { return play_; }
+    // The imported script that runs, if any.
+    std::optional<ScriptId> active_script() const { return script_; }
     bool language_pending() const { return pending_language_.has_value(); }
     std::uint64_t language_changes() const { return language_changes_; }
     // The host may request the native field menu during its proven wait or the map update it calls.
@@ -224,7 +234,7 @@ private:
     struct RetroUiState {
         retro::WindowState windows;
         retro::TextPage text;
-        Language language=Language::english;
+        PlayLanguage language=PlayLanguage::english;
         bool native=false;
         const TranslationVariant* translation=nullptr;
         bool translator_card=false,opening_caption=false;
@@ -248,16 +258,18 @@ private:
     std::array<std::optional<Machine::RomReplacement>,2> replacements_;
     RomVersion source_version_=RomVersion::us_rev_a;
     Language language_=Language::english;
-    ScriptVariant script_=ScriptVariant::cartridge;
+    PlayLanguage play_=PlayLanguage::english;
+    std::optional<ScriptId> script_;
     InterfaceMode effective_interface_=InterfaceMode::original;
     struct LanguageTarget {
         Language cartridge;
-        ScriptVariant script;
+        std::optional<ScriptId> script;
         bool operator==(const LanguageTarget&) const=default;
     };
     Language cartridge_language_=Language::english;
     std::shared_ptr<const TranslationPack> translation_pack_;
-    std::array<std::array<std::unique_ptr<TranslationText>,2>,2> translation_sources_;
+    // [cartridge][script]: every installed script, prepared at configuration.
+    std::array<std::array<std::unique_ptr<TranslationText>,script_count>,2> translation_sources_;
     void install_script(LanguageTarget target);
     std::optional<LanguageTarget> prepared_language_,pending_language_;
     std::uint64_t language_changes_=0;
@@ -292,12 +304,23 @@ private:
     std::unique_ptr<WideView> wide_;
     std::unique_ptr<CleanBackground> clean_;
     bool clean_enabled_=false;
+    // Allocated by Prepare or an interface Apply inside an Options hold and
+    // adopted by the first activation at the return; never attached before.
+    std::unique_ptr<CleanBackground> prepared_clean_;
+    CleanAllocator clean_allocator_;
+    std::unique_ptr<CleanBackground> allocate_clean() const;
+    void prepare_clean(bool needed);
     // The image the wide view reads (it follows rom_ at the next frame end).
     const Memory::Rom* wide_rom_=nullptr;
     // The last frame end's memory while its cartridge RAM is not yet written.
     std::optional<Memory> unwritten_;
     std::optional<std::string> stopped_;
 };
+// The Options Language row and its tests: prepare everything the switch
+// needs, save language.txt, then queue the switch. Throws (nothing saved, no
+// switch queued) when preparation or the write fails; returns the write's
+// durability warning otherwise.
+std::optional<std::string> save_language_choice(FrameDriver& driver,LanguageFile& file,LanguagePreference preference);
 // What a session that ended returns to the system (milestone 14): 1 when the
 // engine stopped the game or the last save failed, 0 otherwise.
 inline int session_status(bool save_failed,bool stopped) { return save_failed || stopped ? 1 : 0; }

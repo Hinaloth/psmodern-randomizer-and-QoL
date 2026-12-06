@@ -468,3 +468,33 @@ maintainer's play-test of the exact packages passed, and all three
 downloaded packages matched their local SHA-256.
 Release tag `v1.6.1` points to `1def906`.
 [GitHub release](https://github.com/carbiecarbie/psmodern/releases/tag/v1.6.1)
+
+## Milestone 23 - SMS Power! v2.6.1 scripts in five more languages (2026-12-05 to 2026-12-06)
+
+The imported v2.6.1 ZIP now also gives French, French with added lore,
+Brazilian Portuguese, Spanish, Catalan and German scripts on either
+cartridge, in a second pack beside the English one, with seventeen new
+letters, a scrolling Language list, the Enhanced interface's own text in
+each language and credits per script. A save into an unused slot no longer
+leaves the Enhanced windows on the screen, a defect release 1.6.1 has. Codex
+`gpt-6.2-astra` reviewed the implementation in three rounds, all findings
+fixed. The suite passed 480/480 and the playthrough group 378/378 with no
+skip; Windows and macOS CI passed. The maintainer accepted it after a
+reduced play-test on the Galaxy S24 and waived the Windows items.
+Plan: `7bc14bd`; implementation: `f3933a5`; save fix: `8c72d50`; closed by
+`4e941f8`. [Milestone 23 results](milestone-23-plan.md)
+
+## Release 1.7.0 - SMS Power! scripts in five more languages (2026-12-06)
+
+The release ships milestone 23: the French, French with added lore,
+Brazilian Portuguese, Spanish, Catalan and German SMS Power! scripts, and
+the fix for the Enhanced windows left on the screen after the first save
+into an unused slot. It ships on Windows x64, Android ARM64 and ARMv7
+(signed APK, `versionCode 10700`) and universal macOS. A credits constant
+was renamed so that the Android package's symbol check passes; the complete
+suite then passed 480/480 with no skip on the release commit. Windows and
+macOS CI passed, and all three downloaded packages matched their local
+SHA-256. No play-test of the exact packages was held: the maintainer's
+reduced play-test used a test APK of the milestone build, and he authorized
+publication on 2026-12-06. Release tag `v1.7.0` points to `09bd44b`.
+[GitHub release](https://github.com/carbiecarbie/psmodern/releases/tag/v1.7.0)

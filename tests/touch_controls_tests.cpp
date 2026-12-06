@@ -260,7 +260,7 @@ void touch_menu_navigation() {
     check(menu.selected()==options_layout::sound_row && menu.position()==4,"portrait touch wraps to the first page's last row");
     tap(menu,Action::down);
     check(menu.selected()==options_layout::quality_row && menu.position()==0,"portrait touch wraps back");
-    LanguageScreen language;language.open(LanguagePreference::native,true,true,Language::english,true);
+    LanguageScreen language;language.open(LanguagePreference::native,true,true,Language::english,ScriptSet::english_pair());
     language.update({},now);
     for(unsigned row=0;row<4;++row)tap(language,Action::down);
     tap(language,Action::button1);

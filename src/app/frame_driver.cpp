@@ -3,6 +3,7 @@
 #include "rando/patch.h"
 #include "app/host.h"
 #include "app/retro_screen.h"
+#include "app/translation_credits.h"
 #include "app/retro_font.h"
 #include "app/retro_field_motion.h"
 #include "game/routines.h"
@@ -118,6 +119,7 @@ FrameDriver::FrameDriver(std::shared_ptr<const Memory::Rom> rom,SaveStore store,
     try {
         source_version_=identify_digest(rando::image_digest(*rom_));
         language_=native_language(source_version_);
+        play_=app::play_language(language_);
         identified=true;
     } catch(const std::exception&) {}
     if(identified && !options_restricted()) {
@@ -174,23 +176,24 @@ void FrameDriver::configure_languages(const SessionRoms& session) {
     replacements_=std::move(prepared);language_roms_=session.images;
     source_version_=session.source_version;
     translation_pack_=options_restricted() ? nullptr : session.pack;
-    if (translation_pack_) for (unsigned i=0;i<2;++i) if (session.images[i]) {
-        translation_sources_[i][0]=std::make_unique<TranslationText>(translation_pack_->edited,*session.images[i]);
-        translation_sources_[i][1]=std::make_unique<TranslationText>(translation_pack_->literal,*session.images[i]);
-    }
-    auto script=ScriptVariant::cartridge;
-    if (translation_pack_ && sms_language(session.preference))
-        script=session.preference==LanguagePreference::sms_literal ? ScriptVariant::sms_literal : ScriptVariant::sms_english;
+    // Every installed script is prepared here, before any choice is saved,
+    // so a later switch cannot fail on its preparation.
+    if (translation_pack_) for (unsigned i=0;i<2;++i) if (session.images[i])
+        for (const auto id:all_scripts) if (const auto* variant=translation_pack_->script(id))
+            translation_sources_[i][std::size_t(id)]=std::make_unique<TranslationText>(*variant,*session.images[i]);
+    std::optional<ScriptId> script;
+    if (translation_pack_ && session.script_active()) script=choice_script(session.preference);
     install_script({session.active,script});
     languages_configured_=true;
 }
 void FrameDriver::install_script(LanguageTarget target) {
     cartridge_language_=target.cartridge;
     script_=target.script;
-    language_=script_==ScriptVariant::cartridge ? target.cartridge : Language::english;
+    const auto choice=script_ ? script_choice(*script_) : LanguagePreference::native;
+    language_=script_ ? screen_language(choice,target.cartridge) : target.cartridge;
+    play_=script_ ? app::play_language(choice,target.cartridge) : app::play_language(target.cartridge);
     const auto i=target.cartridge==Language::english ? 0u : 1u;
-    retro_text_=retro::RetroTextSession(script_==ScriptVariant::cartridge ? nullptr :
-        translation_sources_[i][script_==ScriptVariant::sms_literal].get());
+    retro_text_=retro::RetroTextSession(script_ ? translation_sources_[i][std::size_t(*script_)].get() : nullptr);
     reset_retro();
     effective_interface_=resolve_interface(store_.interface_preference(),script_,original_only_);
     set_clean_background(effective_interface_==InterfaceMode::enhanced);
@@ -206,10 +209,12 @@ void FrameDriver::prepare_language(LanguagePreference preference) {
     if(!languages_configured_ || options_restricted() || !menu_active_ || menu_closing_ || menu_purpose_!=HostMenu::options)
         throw std::logic_error("Language can change only inside an ordinary Options hold");
     (void)format_language(preference); // refuse unknown enum values
-    if (sms_language(preference)) {
-        if (!translation_pack_) throw std::runtime_error("No translation pack installed.");
-        prepared_language_=LanguageTarget{cartridge_language_,preference==LanguagePreference::sms_literal ?
-                                                ScriptVariant::sms_literal : ScriptVariant::sms_english};
+    if (const auto script=choice_script(preference)) {
+        const auto i=cartridge_language_==Language::english ? 0u : 1u;
+        if (!translation_pack_ || !translation_pack_->available(*script) || !translation_sources_[i][std::size_t(*script)])
+            throw std::runtime_error("The selected script is not installed.");
+        prepare_clean(resolve_interface(store_.interface_preference(),script,original_only_)==InterfaceMode::enhanced);
+        prepared_language_=LanguageTarget{cartridge_language_,script};
         return;
     }
     const auto target=resolve_language(preference,source_version_);
@@ -218,7 +223,23 @@ void FrameDriver::prepare_language(LanguagePreference preference) {
     RoutineRegistry candidate;game::register_routines(candidate,rando::image_digest(*language_roms_[index]),effective_);
     guard_observed_instructions(candidate);
     if(!same_catalogue(routines_,candidate))throw std::logic_error("Language routine catalogues differ");
-    prepared_language_=LanguageTarget{target,ScriptVariant::cartridge};
+    prepared_language_=LanguageTarget{target,std::nullopt};
+}
+std::unique_ptr<CleanBackground> FrameDriver::allocate_clean() const {
+    auto clean=clean_allocator_ ? clean_allocator_(*machine_) : std::make_unique<CleanBackground>(*machine_);
+    if (!clean) throw std::bad_alloc();
+    return clean;
+}
+// Only inside an Options hold, for a choice that turns Enhanced on: a
+// cartridge choice with Enhanced off allocates nothing (original mode).
+void FrameDriver::prepare_clean(bool needed) {
+    if (needed && !clean_enabled_ && !prepared_clean_) prepared_clean_=allocate_clean();
+}
+std::optional<std::string> save_language_choice(FrameDriver& driver,LanguageFile& file,LanguagePreference preference) {
+    driver.prepare_language(preference);
+    auto warning=file.save(preference);
+    driver.commit_language();
+    return warning;
 }
 void FrameDriver::commit_language() noexcept {
     if(prepared_language_) {
@@ -276,6 +297,9 @@ std::optional<std::string> FrameDriver::choose_options(const game::Options& opti
 std::optional<std::string> FrameDriver::choose_options(const game::Options& options,bool automap,WidescreenMode widescreen,
                                                       InterfaceMode interface_preference) {
     if(options_restricted())return "Settings cannot change while recording.";
+    // Enhanced chosen in an Options hold: its storage exists before the save.
+    if(menu_active_)try { prepare_clean(interface_preference==InterfaceMode::enhanced); }
+    catch(const std::exception& e) { return std::string("Cannot prepare the Enhanced interface: ")+e.what(); }
     if(auto error=store_.choose(options,automap,widescreen,interface_preference,machine_->memory().cartridge_ram()))return error;
     chosen_=options;automap_=automap;return {};
 }
@@ -314,7 +338,9 @@ void FrameDriver::set_clean_background(bool on) {
     on=on && !options_restricted();
     if (on==clean_enabled_) return;
     if (on) {
-        if (!clean_) clean_=std::make_unique<CleanBackground>(*machine_);
+        // Storage prepared before a Save starts afresh, as a new one would.
+        if (!clean_ && prepared_clean_) { clean_=std::move(prepared_clean_);clean_->reset(*machine_); }
+        else if (!clean_) clean_=allocate_clean();
         else clean_->reseed(*machine_);
     }
     clean_enabled_=on;
@@ -326,8 +352,8 @@ void FrameDriver::set_widescreen(bool on) {
     else wide_.reset();
 }
 const TranslationVariant* FrameDriver::current_translation() const {
-    if (!translation_pack_ || script_==ScriptVariant::cartridge) return nullptr;
-    return script_==ScriptVariant::sms_literal ? &translation_pack_->literal : &translation_pack_->edited;
+    if (!translation_pack_ || !script_) return nullptr;
+    return translation_pack_->script(*script_);
 }
 bool FrameDriver::native_retro_scene() const {
     const auto mode=machine_->peek(0xc202)&31;
@@ -337,20 +363,9 @@ bool FrameDriver::render_retro(std::span<std::uint32_t> pixels,const WidePicture
     const auto* frame=clean_frame();
     if (!frame) return false;
     if (retro_shown_.translator_card && retro_shown_.translation) {
-        std::fill(pixels.begin(),pixels.end(),retro::black);
-        retro::box(pixels,8,15,240,162);
-        int y=29;
-        const auto row=[&](std::string_view label,bool heading=false) {
-            retro::text(pixels,128,y,label,heading ? retro::gold : retro::white,retro::Align::center);
-            y+=17;
-        };
-        row("SMS Power! Retranslation",true);
-        row("Maxim  -  Project lead and programming");
-        row("Z80 Gaiden  -  Programming");
-        row("Paul Jensen  -  Translation and editing");
-        row("Satsu  -  Additional translation");
-        row("Popfan  -  Literal script revisions");
-        if (retro_shown_.translation==&translation_pack_->edited) row("Frank Cifaldi  -  Localized script editor");
+        // The credits of the script shown, in its configuration language.
+        const auto script=retro_shown_.translation->script;
+        render_credits_card(pixels,script,language_choice(script_choice(script)).screens.value_or(Language::english));
         return true;
     }
     if (retro_shown_.native) {
@@ -360,19 +375,8 @@ bool FrameDriver::render_retro(std::span<std::uint32_t> pixels,const WidePicture
     centre_pixels(pixels,frame->background,nullptr);
     // The scrolling VDP masks its leftmost tile column. WideView reconstructs
     // it alongside the outside bands. Keep those eight pixels on a wide map.
-    if (retro_shown_.opening_caption && retro_shown_.translation) {
-        const auto& caption=retro_shown_.translation->menus.at("OpeningCinema");
-        retro::box(pixels,24,16,160,44);
-        retro::text(pixels,32,22,caption.at(1),retro::gold);
-        std::string location;
-        for (unsigned row=2;row+1<caption.size();++row) {
-            if (caption[row].find_first_not_of('-')==std::string::npos) continue;
-            if (!location.empty()) location+=' ';
-            location+=caption[row];
-        }
-        const auto lines=retro::wrap(location,146);
-        for (unsigned i=0;i<lines.size();++i) retro::text(pixels,32,35+11*i,lines[i]);
-    }
+    if (retro_shown_.opening_caption && retro_shown_.translation)
+        retro::render_opening_caption(pixels,*retro_shown_.translation);
     if (wide) for (int y=0;y<192;++y) for (int x=0;x<8;++x)
         pixels[y*256+x]=rgb((*wide)[y*wide_width+wide_centre_x+x]);
     const retro::Cartridge data(*frame->state.rom,frame->state.ram,retro_shown_.translation);
@@ -409,6 +413,10 @@ bool FrameDriver::render_retro(std::span<std::uint32_t> pixels,const WidePicture
 std::optional<std::uint16_t> FrameDriver::observe_enhanced_entry(std::uint16_t pc) {
     if (pc==0x00af) {
         retro_windows_.field_rows.reset();
+        // Saving into an unused slot leaves the field Save for the
+        // name editor (mode 16, 00:1D41-1D4C) without closing the
+        // slot window or the dialogue; the field is rebuilt after it.
+        if ((machine_->peek(0xc202)&31)==16) reset_retro();
     }
     if (pc==0x05f4) opening_=true;
     if (pc==0x00af && machine_->peek(0xc202)!=3) opening_=false;
@@ -806,6 +814,7 @@ FrameOutput FrameDriver::run(const FrameInput& input,bool last_in_batch) {
                 // reads through Machine. Keep its effective rates, counters
                 // and verifier, as well as the audio/map/tracker instances.
             }
+            prepared_clean_.reset(); // unused: the hold ended without needing it
         }
         if (menu_request_ && pc==*menu_request_ && walking_return) {
             top_level("menu request");
@@ -940,8 +949,9 @@ FrameOutput FrameDriver::run(const FrameInput& input,bool last_in_batch) {
             // Saving into an empty slot leaves the field Save command at
             // 00:1D41 for the naming screen (mode 10h) without closing the
             // slot window or the dialogue: the naming screen replaces the
-            // whole picture. The windows the interface followed are gone, so
-            // they must not come back over the map afterwards.
+            // whole picture. main's fix (8c72d50) forgets them when the
+            // frame wait runs in that mode; until it does, they must not be
+            // drawn over the naming screen either.
             if ((machine_->peek(0xc202)&31)==16) {
                 retro_text_.reset();
                 retro_windows_={};
@@ -955,7 +965,7 @@ FrameOutput FrameDriver::run(const FrameInput& input,bool last_in_batch) {
             }
             retro_shown_.windows.include_early_menu_rows(retro_windows_,machine_->cycles());
             if (last_in_batch) retro_text_.presented(retro_shown_.text);
-            retro_next_={retro_windows_,retro_text_.view(),language_,native_retro_scene(),current_translation(),credit_frames_!=0,opening_caption_};
+            retro_next_={retro_windows_,retro_text_.view(),play_,native_retro_scene(),current_translation(),credit_frames_!=0,opening_caption_};
             if (credit_frames_) --credit_frames_;
         }
         writes=machine_->take_psg_writes();

@@ -171,7 +171,7 @@ void start_screen_entries() {
     check(std::string(StartScreen::label(A::play))=="PLAY" && std::string(StartScreen::label(A::play,Language::portuguese))=="JOGAR" &&
           std::string(StartScreen::label(A::choose))=="ADD ROM" && std::string(StartScreen::label(A::choose,Language::portuguese))=="ADICIONAR ROM" &&
           std::string(StartScreen::label(A::controls))=="CONTROLS" && std::string(StartScreen::label(A::open_saves))=="OPEN SAVES FOLDER" &&
-          std::string(StartScreen::label(A::quit))=="QUIT" && StartScreen::footer()=="PSMODERN 1.6.1","labels and footer");
+          std::string(StartScreen::label(A::quit))=="QUIT" && StartScreen::footer()=="PSMODERN 1.7.0","labels and footer");
 }
 // Milestone 24: RANDOMIZER under PLAY, and its screen.
 void randomizer_entry_and_screen() {

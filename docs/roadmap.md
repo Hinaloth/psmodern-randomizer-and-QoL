@@ -5,7 +5,7 @@ with the maintainer on 2026-11-13; milestones 10 to 14 renumbered on
 2026-11-14.** It orders the stages of
 [design](design.md) section 8 and names what each needs; it starts nothing.
 The maintainer starts each milestone explicitly, and each gets its own plan.
-It was last revised when milestone 23 was planned on 2026-12-05.
+It was last revised when milestone 23 closed on 2026-12-06.
 
 ## Done so far
 
@@ -33,6 +33,7 @@ It was last revised when milestone 23 was planned on 2026-12-05.
 | [20](milestone-20-plan.md) | Optional cartridge-paced Enhanced interface with proportional text, progressive windows, shop and equipment comparisons, and spell costs |
 | [21](milestone-21-plan.md) | Import of the SMS Power! v2.6.1 localized and literal English scripts for either playable cartridge |
 | [22](milestone-22-plan.md) | An optional CRT display for the game and launcher, calibrated against the Palma walk and Medusa battle in motion |
+| [23](milestone-23-plan.md) | Import of the SMS Power! v2.6.1 French, French with added lore, Brazilian Portuguese, Spanish, Catalan and German scripts, with seventeen new letters, a scrolling Language list and the Enhanced interface's own text in each language |
 
 Releases: 0.1.0 (start screen, 2026-11-11), 0.2.0 (adds the automap,
 2026-11-12), 0.3.0 (adds the changeable controls, 2026-11-13), 0.4.0
@@ -54,16 +55,23 @@ Release 1.6.0 ships the optional CRT picture on Windows, Android and macOS
 (2026-12-01).
 Release 1.6.1 adds the RecompLauncher setup file to the Windows and macOS
 downloads (2026-12-05).
+Release 1.7.0 ships milestone 23's six more SMS Power! scripts and the
+first-save window fix on Windows, Android and macOS (2026-12-06).
 
 ## Next milestones
 
-Milestones 1 through 17 and 19 through 22 are complete. Milestone 18 was withdrawn.
+Milestones 1 through 17 and 19 through 23 are complete. Milestone 18 was withdrawn.
+No next milestone has been chosen.
 
-The next milestone is [23](milestone-23-plan.md): the SMS Power! v2.6.1
-scripts in French, French with added lore, Brazilian Portuguese, Spanish,
-Catalan and German, from the same archive the two English scripts come from.
-The maintainer approved its plan on 2026-12-05; implementation awaits his
-start.
+Candidates left by milestone 23, none decided:
+
+- **A native-speaker review** of PSModern's own in-play text in French,
+  Spanish, Catalan and German, which the project wrote itself.
+- **Three Enhanced-interface oddities** that release 1.6.1 already had:
+  the enemy name window is reduced to its top border while the battle item
+  list is open; the first two party cards lose their name row while the
+  battle magic list is open; the edges of the field menu and of "Who?" show
+  under the status windows.
 
 Candidates left by milestone 19, none decided and none needing a release:
 

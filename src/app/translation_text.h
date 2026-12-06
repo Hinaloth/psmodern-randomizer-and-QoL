@@ -12,4 +12,7 @@ private:
     struct Binding { unsigned record,operand; };
     std::map<std::pair<unsigned,unsigned>,Binding> bindings_;
 };
+// Keeps the part of a finale record (304-306, 311) that one of its two native
+// calls prints; other records are left whole.
+void split_ending(retro::Script& script,ScriptId id,unsigned record,bool first_call);
 }

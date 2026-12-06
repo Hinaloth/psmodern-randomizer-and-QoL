@@ -43,27 +43,28 @@ retro::Script TranslationText::resolve(retro::TextKey key,const retro::TextArgum
         // its immediate handoffs and its skippable countdown before loading.
         script.ending=record==461 ? retro::TextEnd::interruptible : retro::TextEnd::immediate;
     }
-    // The finale prints each of these sentences through two successive
-    // native calls. Split on a word boundary so both calls get their part.
-    unsigned words=0;
-    switch (record) {
-    case 304: case 305: words=4;break;
-    case 306: words=5;break;
-    case 311: words=variant_.localized ? 8 : 7;break;
-    }
-    if (words) {
-        auto& page=script.pages.at(0);
-        std::size_t cut=0;
-        for (unsigned i=0;i<words;++i) {
-            const auto next=page.find(' ',cut);
-            if (next==page.npos) throw std::logic_error("Missing finale text split.");
-            cut=next+1;
-        }
-        if (operand==0x4574 || operand==0x4580 || operand==0x458c || operand==0x45cf) {
-            page.resize(cut-1);
-            script.ending=retro::TextEnd::delay;
-        } else page.erase(0,cut);
-    }
+    split_ending(script,variant_.script,record,
+                 operand==0x4574 || operand==0x4580 || operand==0x458c || operand==0x45cf);
     return script;
+}
+void split_ending(retro::Script& script,ScriptId id,unsigned record,bool first_call) {
+    // The finale prints each of these sentences through two successive
+    // native calls. The first gets the reviewed number of words of page 0;
+    // the second the rest of that page, every later page and the record's
+    // own ending. The import already proved each cut lies in plain text.
+    const auto words=ending_cut_words(id,record);
+    if (!words) return;
+    auto& page=script.pages.at(0);
+    std::size_t cut=0;
+    for (unsigned i=0;i<words;++i) {
+        const auto next=page.find(' ',cut);
+        if (next==page.npos) throw std::logic_error("Missing finale text split.");
+        cut=next+1;
+    }
+    if (first_call) {
+        page.resize(cut-1);
+        script.pages.resize(1);
+        script.ending=retro::TextEnd::delay;
+    } else page.erase(0,cut);
 }
 }

@@ -5,6 +5,7 @@
 #include "app/retro_font.h"
 #include "app/language_screen.h"
 #include "app/localization.h"
+#include "app/language_mapping.h"
 #include "app/frame_driver.h"
 #include "app/start_screen.h"
 #include "app/randomizer_screen.h"
@@ -13,6 +14,8 @@
 #include "app/android_controls.h"
 #endif
 #include "app/translation_download.h"
+#include "app/launcher_language.h"
+#include "app/session_roms.h"
 #include <array>
 #include <fstream>
 #include <future>
@@ -79,7 +82,7 @@ public:
 // The information and actions live in the ordinary launcher event loop.
 struct TranslationScreen {
     enum Action : unsigned { download, import_zip, release, back, action_count };
-    enum class Error { none, network, source, storage, browser };
+    using Error=TranslationError;
     bool visible=false,armed=false;
     unsigned selected=download;
     Error error=Error::none;
@@ -93,13 +96,18 @@ struct TranslationScreen {
         selected=download;
         error=Error::none;
     }
-    void finish_download(InstalledTranslation& installed) {
+    // A published pack refreshes the launcher's language at once, so the
+    // next frame shows its credits in their configuration language.
+    static void publish(LauncherLanguage& state,InstalledTranslation installed) {
+        if (installed.warning) std::cerr<<*installed.warning<<'\n';
+        state.published(std::move(installed));
+    }
+    void finish_download(LauncherLanguage& state) {
         try {
             auto bytes=transfer.get();
             if (!cancel) {
                 error=Error::storage;
-                installed=TranslationImport(production_save_folder()).publish(bytes);
-                if (installed.warning) std::cerr<<*installed.warning<<'\n';
+                publish(state,TranslationImport(production_save_folder()).publish(bytes));
                 error=Error::none;
             }
         } catch (const std::exception& e) {
@@ -109,10 +117,10 @@ struct TranslationScreen {
             }
         }
     }
-    void update(MenuInput input,SdlLauncherPlatform& platform,InstalledTranslation& installed) {
+    void update(MenuInput input,SdlLauncherPlatform& platform,LauncherLanguage& state) {
         if (transfer.valid()) {
             if (input.focused && (input.cancel || input.toggle)) cancel=true;
-            if (transfer.wait_for(std::chrono::seconds(0))==std::future_status::ready) finish_download(installed);
+            if (transfer.wait_for(std::chrono::seconds(0))==std::future_status::ready) finish_download(state);
             armed=false;
             return;
         }
@@ -148,8 +156,7 @@ struct TranslationScreen {
 #ifdef __ANDROID__
             struct Cleanup { std::filesystem::path path; ~Cleanup(){std::error_code ec;std::filesystem::remove(path,ec);} } cleanup{*path};
 #endif
-            installed=importer.publish(*path);
-            if (installed.warning) std::cerr<<*installed.warning<<'\n';
+            publish(state,importer.publish(*path));
         } catch(const TranslationSourceRequired& e) {
             std::cerr<<e.what()<<'\n';
             error=Error::source;
@@ -158,43 +165,10 @@ struct TranslationScreen {
             if (error==Error::none) error=selected==download ? Error::network : Error::storage;
         }
     }
-    void render(std::span<std::uint32_t> pixels,Language language,const InstalledTranslation& installed) const {
-        const bool br=language==Language::portuguese;
-        std::fill(pixels.begin(),pixels.end(),retro::black);
-        retro::box(pixels,4,3,248,186);
-        retro::text(pixels,128,10,"SMS Power! v2.6.1",retro::gold,retro::Align::center);
-        const std::array roles{
-            br ? "Maxim - coordenação e programação" : "Maxim - project lead and programming",
-            br ? "Z80 Gaiden - programação" : "Z80 Gaiden - programming",
-            br ? "Paul Jensen - tradução e edição" : "Paul Jensen - translation and editing",
-            br ? "Satsu - tradução adicional" : "Satsu - additional translation",
-            br ? "Popfan - revisão do texto literal" : "Popfan - literal script revisions",
-            br ? "Frank Cifaldi - edição localizada" : "Frank Cifaldi - localized script editing"};
-        for (unsigned i=0;i<roles.size();++i) retro::text(pixels,14,27+12*i,roles[i]);
-        retro::divider(pixels,14,102,228);
-        const std::array<const char*,action_count> actions{br ? "Baixar e instalar" : "Download and install",
-                                 br ? "Importar Source code (zip)" : "Import Source code (zip)",
-                                 br ? "Abrir página oficial" : "Open official release",
-                                 br ? "Voltar" : "Back"};
-        for (unsigned i=0;i<actions.size();++i) {
-            if (i==selected) retro::text(pixels,14,109+15*i,"▸",retro::gold);
-            retro::text(pixels,25,109+15*i,actions[i],i==selected ? retro::gold : retro::white);
-        }
-        const char* status=nullptr;
-        if (transfer.valid()) {
-            if (cancel) status=br ? "Cancelando..." : "Cancelling...";
-            else status=br ? "Baixando... Voltar cancela." : "Downloading... Back cancels.";
-        } else switch (error) {
-        case Error::network: status=br ? "Falha no download. Tente novamente." : "Download failed. Try again.";break;
-        case Error::browser: status=br ? "Falha ao abrir a página oficial." : "Could not open the release page.";break;
-        case Error::source: status=br ? "Escolha Source code (zip) da v2.6.1." : "Choose Source code (zip) for v2.6.1.";break;
-        case Error::storage: status=br ? "Falha ao instalar. Verifique ZIP e pasta." : "Install failed. Check ZIP and folder.";break;
-        case Error::none:
-            if (installed.warning) status=br ? "Verifique ou reimporte o pacote." : "Check or reimport the pack.";
-            else if (installed.pack) status=br ? "Duas variantes disponíveis em Idioma." : "Both variants available in Language.";
-            else status=br ? "Baixe ou importe psrp-2.6.1.zip." : "Download or import psrp-2.6.1.zip.";
-        }
-        retro::text(pixels,14,166,status,retro::cyan);
+    // The credits are the chosen script's when it is installed; otherwise
+    // (a cartridge choice, or no pack) the English scripts' of milestone 21.
+    void render(std::span<std::uint32_t> pixels,const LauncherLanguage& state) const {
+        render_translation_frame(pixels,state,selected,error,transfer.valid(),cancel);
     }
 };
 }
@@ -233,23 +207,29 @@ std::optional<LauncherChoice> run_launcher(std::optional<Display>& display,Langu
     if (remembered_sound.warning) std::cerr<<*remembered_sound.warning<<'\n';
     const auto loaded_language=load_language(production_save_folder());
     LanguageFile language_file(production_save_folder());
-    auto preference=loaded_language.preference;
     auto installed=load_translation(production_save_folder());
     if (installed.warning) std::cerr<<*installed.warning<<'\n';
     const auto remembered_language=load_rom_list(production_save_folder()).list;
     const auto initial_profile=!remembered_language.us && remembered_language.br ? RomVersion::brazilian : RomVersion::us_rev_a;
-    platform.language=sms_language(preference) && !installed.pack ? native_language(initial_profile) : resolve_language(preference,initial_profile);
+    // A script choice shows its configuration language only while it is installed.
+    LauncherLanguage state(loaded_language.preference,std::move(installed),initial_profile,
+                           [] {return load_translation(production_save_folder());});
+    platform.language=state.language();
     if(current_language)*current_language=platform.language;
     RomList unreadable;
     auto list=prepare_launcher(platform,&unreadable);
     if (!list) return {};
-    auto refresh_language=[&]() {
-        const auto profile=list->us ? RomVersion::us_rev_a : RomVersion::brazilian;
-        const auto wanted=resolve_language(preference,profile);
-        platform.language=sms_language(preference) ? (installed.pack ? Language::english : native_language(profile)) :
-            list->get(language_rom(wanted)) ? wanted : native_language(profile);
-        if(platform.window)SDL_SetWindowTitle(platform.window,launcher_title(platform.language).c_str());
+    // The platform, window title and caller follow the state's language.
+    auto apply_language=[&]() {
+        const bool changed=platform.language!=state.language();
+        platform.language=state.language();
+        if(platform.window && changed)SDL_SetWindowTitle(platform.window,launcher_title(platform.language).c_str());
         if(current_language)*current_language=platform.language;
+    };
+    auto refresh_language=[&]() {
+        state.roms(*list);
+        apply_language();
+        if(platform.window)SDL_SetWindowTitle(platform.window,launcher_title(platform.language).c_str());
     };
     refresh_language();
     if(loaded_language.warning)platform.show_notice(UiText::language_file_warning,*loaded_language.warning);
@@ -325,22 +305,26 @@ std::optional<LauncherChoice> run_launcher(std::optional<Display>& display,Langu
             case RandomizerScreen::Result::start: {
                 const auto settings=randomizer.settings();
                 remember_randomizer_settings(settings);
-                return LauncherChoice{load_session_roms(primary_rom(*list),*list,preference,false,platform.sound_rom,
+                return LauncherChoice{load_session_roms(primary_rom(*list),*list,state.preference(),false,platform.sound_rom,
                                                         load_translation(production_save_folder())),settings};
             }
             case RandomizerScreen::Result::back: screen=start_screen(StartAction::randomizer); break;
             case RandomizerScreen::Result::none: break;
             }
         } else if (translation.visible) {
-            translation.update(start_input_now(),platform,installed);
+            translation.update(start_input_now(),platform,state);
+            apply_language();
             if (!translation.visible) {refresh_language();screen=start_screen(StartAction::translation);}
         } else if(languages.visible()) {
             if(languages.update(start_input_now(),now())==LanguageAction::save) {
-                try {
-                    const auto warning=language_file.save(languages.draft());
-                    if (warning) platform.show_notice(UiText::language_durability,*warning);
-                    preference=languages.draft();refresh_language();languages.saved();
-                } catch(const std::exception& e) {std::cerr<<e.what()<<'\n';languages.failed();}
+                const auto report=save_from_screen(state,languages,language_file);
+                if (report.missing) {
+                    std::cerr<<"The selected script is no longer installed: "<<language_choice(*report.missing).file_token<<'\n';
+                    if (state.installed().warning) std::cerr<<*state.installed().warning<<'\n';
+                }
+                if (report.error) std::cerr<<*report.error<<'\n';
+                if (report.warning) platform.show_notice(UiText::language_durability,*report.warning);
+                apply_language();
             }
             if(!languages.visible())screen=start_screen(StartAction::language);
         } else if (controls.visible()) {
@@ -358,7 +342,7 @@ std::optional<LauncherChoice> run_launcher(std::optional<Display>& display,Langu
             // Back on the start screen it waits for a neutral input again, with the cursor on CONTROLS.
             if (!controls.visible()) screen=start_screen(StartAction::controls);
         } else switch (screen.update(start_input_now(),now())) {
-        case StartAction::play: return LauncherChoice{load_session_roms(primary_rom(*list),*list,preference,false,platform.sound_rom,
+        case StartAction::play: return LauncherChoice{load_session_roms(primary_rom(*list),*list,state.preference(),false,platform.sound_rom,
                                                         load_translation(production_save_folder())),std::nullopt};
         case StartAction::randomizer: randomizer.open(remembered_randomizer_settings(),platform.show_folder); break;
         case StartAction::quit: return {};
@@ -373,10 +357,9 @@ std::optional<LauncherChoice> run_launcher(std::optional<Display>& display,Langu
         case StartAction::translation: translation.open();break;
         case StartAction::controls: controls.open(controller.bindings()); break;
         case StartAction::language: {
-            const auto available=load_session_roms(primary_rom(*list),*list,preference);
-            const auto draft=sms_language(preference) && !installed.pack ? LanguagePreference::native : preference;
-            languages.open(draft,available.available(Language::english),available.available(Language::portuguese),
-                           platform.language,bool(installed.pack));
+            const auto available=load_session_roms(primary_rom(*list),*list,state.preference());
+            languages.open(state.draft(),available.available(Language::english),available.available(Language::portuguese),
+                           platform.language,state.scripts());
             break;
         }
         case StartAction::open_saves:
@@ -387,10 +370,10 @@ std::optional<LauncherChoice> run_launcher(std::optional<Display>& display,Langu
         }
         if (!(SDL_GetWindowFlags(window)&SDL_WINDOW_MINIMIZED)) {
             if (randomizer.visible()) randomizer.render(pixels,platform.language,randomizer.has_seed() && randomizer_save_exists(randomizer.settings()));
-            else if (translation.visible) translation.render(pixels,platform.language,installed);
+            else if (translation.visible) translation.render(pixels,state);
             else if(languages.visible())languages.render(pixels,font,platform.language);
             else if (controls.visible()) controls.render(pixels,font,platform.language);
-            else screen.render(pixels,font,platform.language,preference);
+            else screen.render(pixels,font,platform.language,state.preference());
             // The start screen is always the narrow canvas: the texture's first 256 columns.
             const auto centre=centre_rect(*display);
             sdl_check(SDL_UpdateTexture(display->texture.get(),&centre,pixels.data(),256*sizeof(std::uint32_t))==0,"Uploading picture");

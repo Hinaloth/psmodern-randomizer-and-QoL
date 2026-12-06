@@ -2,6 +2,8 @@
 #include "app/frame_driver.h"
 #include "app/retro_font.h"
 #include "app/translation_import.h"
+#include "app/language_mapping.h"
+#include "app/translation_credits.h"
 #include "temporary_cleanup.h"
 #include <algorithm>
 #include <array>
@@ -28,6 +30,18 @@ bool visible_text(const Picture& pixels,int x,int y,std::string_view text,std::u
     retro::text(ink,x,y,text,color,align);
     for (unsigned i=first;i<last;++i) if (ink[i] && ink[i]!=pixels[i]) return false;
     return true;
+}
+// The first `count` letters of UTF-8 text: a typewriter shows whole letters,
+// and six scripts have accented ones (two or three bytes each).
+std::size_t letters(std::string_view text) {
+    std::size_t count=0;
+    for (const unsigned char c:text) if ((c&0xc0)!=0x80) ++count;
+    return count;
+}
+std::string_view first_letters(std::string_view text,std::size_t count) {
+    std::size_t i=0;
+    for (;i<text.size();++i) if ((static_cast<unsigned char>(text[i])&0xc0)!=0x80 && count--==0) break;
+    return text.substr(0,i);
 }
 void capture(const std::filesystem::path& folder,const char* name,const Picture& pixels) {
     if (folder.empty() || std::filesystem::exists(folder/name)) return;
@@ -59,17 +73,17 @@ void shared_refusal(const SessionRoms& config,const Machine& base,const std::fil
         m.cpu().pc.uint16_value=trader ? 0x525f : 0x4a6f;
         m.cpu().af.uint8_values.at_0&=~0x40;
         m.memory().write(0xc2d3,0);
-        const auto& variant=config.preference==LanguagePreference::sms_english ? config.pack->edited : config.pack->literal;
+        const auto& variant=*config.pack->script(*choice_script(config.preference));
         const auto message=variant.render(trader ? 122 : 46,0,0,0,0).pages.front();
         bool first=false,partial=false,displayed=false;
         for (unsigned frame=0;frame<240 && !displayed;++frame) {
             probe.step();
             const auto visible=[&](std::size_t count) {
-                return visible_text(probe.pixels,12,146,message.substr(0,count),retro::white,retro::Align::left);
+                return visible_text(probe.pixels,12,146,first_letters(message,count),retro::white,retro::Align::left);
             };
             if (visible(1) && !visible(2)) first=true;
-            if (first && visible(3) && !visible(message.size())) partial=true;
-            displayed=visible(message.size());
+            if (first && visible(3) && !visible(letters(message))) partial=true;
+            displayed=visible(letters(message));
         }
         check(displayed,"Shared dialogue picked the wrong caller's translation");
         check(first && partial,"Translated NPC dialogue skipped the displayed typewriter frames");
@@ -77,7 +91,7 @@ void shared_refusal(const SessionRoms& config,const Machine& base,const std::fil
 }
 void opening(const SessionRoms& session,const std::filesystem::path& root,const std::filesystem::path& images) {
     Session game(session,root);
-    const auto& variant=session.preference==LanguagePreference::sms_literal ? session.pack->literal : session.pack->edited;
+    const auto& variant=*session.pack->script(*choice_script(session.preference));
     const auto& caption=variant.menus.at("OpeningCinema");
     const auto intro=variant.render(0,0,0,0,0);
     const auto first_line=retro::wrap(intro.pages.front(),230).front();
@@ -96,15 +110,15 @@ void opening(const SessionRoms& session,const std::filesystem::path& root,const 
         }
         if (saw_portrait) {
             const auto visible=[&](std::size_t count) {
-                return visible_text(game.pixels,12,124,first_line.substr(0,count),retro::white,retro::Align::left);
+                return visible_text(game.pixels,12,124,first_letters(first_line,count),retro::white,retro::Align::left);
             };
             if (visible(1) && !visible(2)) {
                 first_glyph=true;capture(images,"portrait-first.ppm",game.pixels);
             }
-            if (first_glyph && visible(6) && !visible(first_line.size())) {
+            if (first_glyph && visible(6) && !visible(letters(first_line))) {
                 partial_line=true;capture(images,"portrait-partial.ppm",game.pixels);
             }
-            finished_line=visible(first_line.size());
+            finished_line=visible(letters(first_line));
         }
         if (finished_line) {
             check(!visible_text(game.pixels,32,22,caption[1],retro::gold,retro::Align::left),"Caption survived opening");
@@ -174,11 +188,66 @@ void title(const SessionRoms& session,const std::filesystem::path& root,const Me
           game.driver.active_language()==native_language(session.source_version),"Native switch missed safe return");
     for (int i=0;i<140 && !game.driver.menu_active();++i) {game.step();(void)game.driver.request_menu();}
     check(game.driver.menu_active(),"Could not reopen Options");
-    game.driver.prepare_language(session.preference);game.driver.commit_language();game.driver.close_menu();
+    // From cartridge text with the Original interface, the script's first
+    // Enhanced activation needs a clean background. Its storage is prepared
+    // before language.txt is saved: a failure there keeps the file bytes, the
+    // running text and the interface (milestone 23 review).
+    check(!game.driver.clean_frame() && game.driver.effective_interface()==InterfaceMode::original,
+          "Cartridge text kept the clean background");
+    unsigned allocations=0;
+    {
+        const auto folder=root/"preference";
+        std::filesystem::create_directories(folder);
+        const std::string before="psmodern-language 1\r\nnative\r\n";
+        std::ofstream(folder/language_file_name,std::ios::binary)<<before;
+        const auto bytes=[&]{
+            std::ifstream in(folder/language_file_name,std::ios::binary);
+            return std::string(std::istreambuf_iterator<char>(in),std::istreambuf_iterator<char>());
+        };
+        LanguageFile file(folder);
+        game.driver.set_clean_allocator([&](const Console&)->std::unique_ptr<CleanBackground> {++allocations;throw std::bad_alloc();});
+        bool refused=false;
+        try {(void)save_language_choice(game.driver,file,session.preference);} catch (const std::bad_alloc&) {refused=true;}
+        check(refused && allocations==1,"The Enhanced storage was not prepared before Save");
+        check(bytes()==before,"A failed preparation changed language.txt");
+        check(!game.driver.language_pending() && !game.driver.active_script() &&
+              game.driver.effective_interface()==InterfaceMode::original && game.driver.interface_preference()==InterfaceMode::original &&
+              game.driver.active_language()==native_language(session.source_version),"A failed preparation changed the running choice");
+        game.driver.set_clean_allocator([&](const Console& m) {++allocations;return std::make_unique<CleanBackground>(m);});
+        check(!save_language_choice(game.driver,file,session.preference) && allocations==2 && game.driver.language_pending() &&
+              bytes()==format_language(session.preference),"Save after a prepared switch");
+    }
+    game.driver.close_menu();
     for (int i=0;i<140 && game.driver.menu_active();++i) game.step();
-    check(game.driver.active_language()==Language::english && game.driver.effective_interface()==InterfaceMode::enhanced &&
+    check(allocations==2 && !game.driver.menu_active() && game.driver.effective_interface()==InterfaceMode::enhanced,
+          "The verified return allocated instead of adopting the prepared storage");
+    game.driver.set_clean_allocator({});
+    check(game.driver.active_language()==screen_language(session.preference,session.active) &&
+          game.driver.play_language()==play_language(session.preference,session.active) &&
+          game.driver.active_script()==choice_script(session.preference) && game.driver.effective_interface()==InterfaceMode::enhanced &&
           game.driver.interface_preference()==InterfaceMode::original && machine.memory().image()==previous_image,
           "SMS switch changed the stored interface or playable cartridge");
+    // A switch between two non-English scripts, then back to cartridge text.
+    if (session.play_language()!=PlayLanguage::english) {
+        const auto other=session.preference==LanguagePreference::sms_german ? LanguagePreference::sms_spanish : LanguagePreference::sms_german;
+        const auto choose=[&](LanguagePreference preference) {
+            for (int i=0;i<140 && !game.driver.menu_active();++i) {game.step();(void)game.driver.request_menu();}
+            check(game.driver.menu_active(),"Could not reopen Options for a script switch");
+            game.driver.prepare_language(preference);game.driver.commit_language();game.driver.close_menu();
+            for (int i=0;i<140 && game.driver.menu_active();++i) game.step();
+            check(!game.driver.menu_active() && !game.driver.language_pending(),"Script switch missed the safe return");
+        };
+        choose(other);
+        check(game.driver.active_script()==choice_script(other) && game.driver.play_language()==play_language(other,session.active) &&
+              game.driver.effective_interface()==InterfaceMode::enhanced && machine.memory().image()==previous_image,
+              "Switch between two non-English scripts");
+        choose(LanguagePreference::native);
+        check(!game.driver.active_script() && game.driver.active_language()==native_language(session.source_version) &&
+              game.driver.play_language()==play_language(native_language(session.source_version)) &&
+              game.driver.effective_interface()==InterfaceMode::original,"Switch back to cartridge text");
+        choose(session.preference);
+        check(game.driver.active_script()==choice_script(session.preference),"Switch back to the tested script");
+    }
     shared_refusal(session,machine,root/"refusals");
     // Start at the native credit sequence with the loaded party/dungeon state.
     // All route commands, the music stop, fade and final return run on the cartridge.
@@ -193,14 +262,25 @@ void title(const SessionRoms& session,const std::filesystem::path& root,const Me
         if (b.pc==0x4668) *f.marker=true;
         if (b.pc==0x4676) {check(*f.marker,"Final return preceded end marker");*f.returned=true;}
     },&finale,true,true);
-    const auto card=[&]{return visible_text(game.pixels,128,29,"SMS Power! Retranslation",retro::gold,retro::Align::center);};
+    // The card names this script's translators in its configuration language.
+    const auto script=*choice_script(session.preference);
+    const auto language=*language_choice(session.preference).screens;
+    const auto heading=std::string(credit_heading(CreditSurface::card,language));
+    const auto card=[&]{return visible_text(game.pixels,credits_layout::card_x+credits_layout::card_width/2,credits_layout::card_top,
+                                            heading,retro::gold,retro::Align::center);};
     for (unsigned i=0;i<18000 && !expired;++i) {
         game.step();
         if (!returned && i%180==0) check(!card(),"Translator card obscured native credits");
         if (returned && !shown && card()) {
             shown=true;capture(images,"credits.ppm",game.pixels);
-            const bool editor=visible_text(game.pixels,128,131,"Frank Cifaldi  -  Localized script editor",retro::white,retro::Align::center);
-            check(editor==(session.preference==LanguagePreference::sms_english),"Variant ending attribution");
+            const auto credits=script_credits(script,CreditSurface::card,language);
+            for (unsigned row=0;row<credits.size();++row)
+                check(visible_text(game.pixels,128,credits_layout::card_row(unsigned(credits.size()),row+1),
+                                   credit_line(credits[row],CreditSurface::card),retro::white,retro::Align::center),
+                      "Variant ending attribution");
+            check(!visible_text(game.pixels,128,credits_layout::card_row(unsigned(credits.size()),unsigned(credits.size())+1),
+                                "Frank Cifaldi  -  Localized script editor",retro::white,retro::Align::center),
+                  "Ending card shows a line after its last credit");
         }
         if (shown && i%10==0 && !card()) expired=true;
     }
@@ -210,7 +290,13 @@ void title(const SessionRoms& session,const std::filesystem::path& root,const Me
 }
 int main(int argc,char** argv) try {
     if (argc!=5 && argc!=6) return 1;
-    const auto preference=std::string_view(argv[4])=="en" ? LanguagePreference::sms_english : LanguagePreference::sms_literal;
+    // The upstream folder name of the script to play; anything else is refused.
+    const auto script=script_by_name(argv[4]);
+    if (!script) throw std::runtime_error("Unknown script name: "+std::string(argv[4]));
+    const auto preference=script_choice(*script);
+    // Absent local inputs (ZIP, ROM, save fixture) skip, as the other ROM
+    // tests do; a present but corrupt one still fails below.
+    for (int i=1;i<=3;++i) if (!*argv[i] || !std::filesystem::exists(argv[i])) return 77;
     auto pack=std::make_shared<TranslationPack>(parse_translation(read_translation_archive(std::filesystem::path(argv[1]))));
     auto session=load_session_roms(argv[2],{},preference,false,{},{pack,{}});
     Memory::CartridgeRam sram{};

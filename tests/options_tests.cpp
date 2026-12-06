@@ -221,7 +221,7 @@ void interface_persistence() {
   check(!store.choose({},false,store.load()) && store.interface_preference()==original &&
         read(store.settings_path()).starts_with("psmodern-options 2\n"),"rotating out the backup restores downgrade-compatible format 2");
  }
- for(const auto script:{ScriptVariant::sms_english,ScriptVariant::sms_literal})
+ for(const auto script:all_scripts)
   check(resolve_interface(original,script,false)==enhanced && resolve_interface(enhanced,script,true)==original,
         "script and recording overrides are independent of saved interface preference");
 }

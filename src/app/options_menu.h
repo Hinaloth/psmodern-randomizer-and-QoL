@@ -2,7 +2,7 @@
 #pragma once
 #include "app/host.h"
 #include "game/options.h"
-#include "app/language.h"
+#include "app/language_mapping.h"
 #include "app/sound_preference.h"
 #include "app/widescreen_mode.h"
 #include "app/interface_mode.h"
@@ -79,6 +79,10 @@ inline constexpr int line_step=2;
 inline constexpr menu_style::TileWindow list{1,0,20,15};
 inline constexpr menu_style::TileWindow explanation{1,15,30,9};
 inline constexpr int values_column=20, values_width=11, state_row=22;
+// The values window shows at most this many choices; a longer list (the
+// Language row's eleven) scrolls to keep the current one in view (milestone
+// 23, mockup P1).
+inline constexpr unsigned values_visible=7;
 // The tile row of a list row's line.
 constexpr int line_row(unsigned row) { return list.row+1+line_step*int(row); }
 // The longest line an explanation may have: the explanation window's inner width minus a blank column.
@@ -101,9 +105,11 @@ public:
     void open(game::Options options,bool pending,bool automap=false,WidescreenMode widescreen=WidescreenMode::off,
               InterfaceMode interface_preference=InterfaceMode::original,bool revealed_map=false,bool door_keys=false,
               bool remember_cursor=false,bool hover_button=false);
-    // The global language preference and which preferences have a ROM
-    // (indexed by LanguagePreference). Defaults: native, all available.
-    void set_language(LanguagePreference preference,std::array<bool,3> available,bool offer_pack=false);
+    // The global language preference, which cartridge choices have a ROM
+    // (native, English, Portuguese) and which scripts are installed; the row
+    // offers the cartridge choices and those scripts. Defaults: native, all
+    // cartridge choices available, no scripts.
+    void set_language(LanguagePreference preference,std::array<bool,3> available,ScriptSet scripts={});
     // The installation's sound preference and whether FM can be chosen.
     // Without FM the row shows PSG and keeps the saved preference untouched.
     // Default: PSG, no Japanese ROM.
@@ -155,6 +161,8 @@ public:
     // A row's choices in order, and the index of the current one; empty for Controls.
     std::vector<std::string> choices(unsigned row,Language language) const;
     std::size_t current(unsigned row) const;
+    // The first choice the values window shows (it shows values_visible).
+    std::size_t first_choice(unsigned row,Language language=Language::english) const;
     bool available(unsigned row,std::size_t choice) const;
     std::optional<menu_style::TileWindow> values_window(Language language) const;
     static std::array<std::string_view,options_layout::explanation_lines> explanation(unsigned row,Language language);
@@ -171,9 +179,12 @@ private:
     game::Options draft_;
     MenuInput previous_;
     options_layout::Page page_=options_layout::Page::main;
-    unsigned position_=0,language_count_=cartridge_language_count;
+    unsigned position_=0;
     LanguagePreference language_=LanguagePreference::native;
-    std::array<bool,pack_language_count> language_available_{true,true,true,false,false};
+    OfferedChoices language_offered_{ScriptSet{}};
+    // Indexed by the row's choice, as language_offered_.
+    std::array<bool,language_choice_count> language_available_{true,true,true};
+    std::size_t language_index() const { return *language_offered_.index(language_); }
     SoundPreference sound_=SoundPreference::psg;
     SoundAvailability sound_availability_=SoundAvailability::no_rom;
     bool visible_=false,armed_=false,pending_=false,failed_=false,language_failed_=false,sound_failed_=false,automap_=false,revealed_=false,door_keys_=false,remember_cursor_=false,hover_button_=false;

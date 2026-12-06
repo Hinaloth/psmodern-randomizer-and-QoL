@@ -197,7 +197,7 @@ int main() {try {
               "the controller toggles CRT on the visible row");
         button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT,false);
         LanguageScreen languages;
-        languages.open(LanguagePreference::sms_literal,true,true,Language::english,true);
+        languages.open(LanguagePreference::sms_literal,true,true,Language::english,ScriptSet::english_pair());
         button(SDL_CONTROLLER_BUTTON_DPAD_DOWN,false);languages.update(sample_menu_input(window,real_controller),now++);
         button(SDL_CONTROLLER_BUTTON_DPAD_DOWN,true);languages.update(sample_menu_input(window,real_controller),now++);
         button(SDL_CONTROLLER_BUTTON_DPAD_DOWN,false);languages.update(sample_menu_input(window,real_controller),now++);

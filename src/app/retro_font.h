@@ -24,6 +24,28 @@ void text(std::span<std::uint32_t> pixels, int x, int y, std::string_view line,
 void box(std::span<std::uint32_t> pixels, int x, int y, int w, int h, std::uint32_t color = white);
 void divider(std::span<std::uint32_t> pixels, int x, int y, int w, std::uint32_t color = rule);
 
+// Fit-sweep instrumentation (milestone 23). While an observer is set on the
+// calling thread, every text(), box() and divider() call that draws reports
+// its final geometry: for text the left edge after alignment, the cap line,
+// text_width() and glyph_height, with the anchor and alignment it was given.
+// Drawing itself is unchanged; production never sets an observer.
+enum class DrawKind : std::uint8_t { text, box, divider };
+struct DrawCall {
+    DrawKind kind;
+    int x, y, w, h;
+    std::string_view text;
+    std::uint32_t color;
+    int anchor;
+    Align align;
+};
+class DrawObserver {
+public:
+    virtual ~DrawObserver() = default;
+    virtual void drawn(const DrawCall& call) = 0;
+};
+// Returns the previous observer; pass nullptr to stop observing.
+DrawObserver* set_draw_observer(DrawObserver* observer);
+
 // Hard line breaks (including blank lines) survive pagination. An oversized
 // word splits between glyphs. A single glyph may exceed a narrower budget.
 using Lines = std::vector<std::string>;

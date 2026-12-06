@@ -70,10 +70,16 @@ controller `Y` while exploring):
 - **Live language switching:** switch between English and Portuguese during
   exploration without restarting (when both ROMs are added), sharing one save
   file across all languages.
-- **SMS Power! English scripts:** import the official
-  [v2.6.1 source release][sms-power-release] to unlock **SMS POWER!**
-  (localized) and **SMS LITERAL** on either playable cartridge, sharing the same
-  saves. Both scripts use the experimental **Enhanced** interface.
+- **SMS Power! scripts:** import the official
+  [v2.6.1 source release][sms-power-release] to unlock eight of its scripts on
+  either playable cartridge, sharing the same saves: **SMS POWER!** (localized
+  English), **SMS LITERAL** (literal English), **SMS FRANCAIS**,
+  **SMS FR. ETENDU** (French with added lore), **SMS PORTUGUES**,
+  **SMS ESPANOL**, **SMS CATALA** and **SMS DEUTSCH**. All of them use the
+  experimental **Enhanced** interface. Its own help lines and short labels
+  during play follow the script's language. The project wrote the French,
+  Spanish, Catalan and German ones itself; no native speaker has reviewed them
+  yet, and corrections are welcome.
 - **Japanese FM soundtrack:** if you also own the Japanese cartridge, switch
   between `PSG` and `FM` on the **SOUND** row at any time to hear its FM music
   and sound effects.
@@ -123,10 +129,11 @@ Optional add-ons:
 - **Japanese FM sound:** register your Japanese cartridge (SHA-1
   `c9a40ddd217c58dddcd6b5c0fe66c3a50d3e68e4`) via **ADD ROM** on the start
   screen. See [Sound sources and preferences](docs/player-controls.md#sound).
-- **SMS Power! English scripts:** open **SMS POWER! TRANSLATION** on the start
+- **SMS Power! scripts:** open **SMS POWER! TRANSLATION** on the start
   screen and choose **Download and install**. For manual installation, import
   **Source code (zip)** from the [official v2.6.1 release][sms-power-release]. Choose
-  **SMS POWER!** or **SMS LITERAL** in **Language**.
+  a script in **Language**. English scripts imported with an earlier release
+  keep working; import the ZIP again to add the other six.
 
 ### Windows
 
@@ -251,7 +258,11 @@ verification.
 **SMS Power! translation credits:** Maxim (project lead and programming), Z80
 Gaiden (programming), Paul Jensen (translation and editing), Satsu (additional
 translation), Popfan (literal script revisions), and Frank Cifaldi (localized
-script editor).
+script editor). French: ichigobankai, Wil76, Elz and Vingazole, with Cleeem
+for the extended French script. Brazilian Portuguese: ajkmetiuk. Spanish:
+kusfo. Catalan: kusfo and RetroAND. German: Popfan. The card after the ending
+and the **SMS POWER! TRANSLATION** screen name the chosen script's
+translators.
 
 PSModern is unofficial and is not affiliated with or endorsed by SEGA or Tec
 Toy. Phantasy Star is a trademark of SEGA.
