@@ -1,6 +1,6 @@
 # Session handoff
 
-Last updated: 2026-12-05
+Last updated: 2026-12-06
 
 [PSModern 1.6.1](https://github.com/carbiecarbie/psmodern/releases/tag/v1.6.1)
 is published, tagged at `1def906`; `main` is at `e028634`. The release's
@@ -57,7 +57,11 @@ repeating hints), RANDOMIZER under PLAY on the start screen with the settings
 items, Empty chests, XP as Item), a save folder per seed keeping its placement, `--randomizer` on
 `psmodern` and `psmodern_replay`, tests and the how-it-works chapter. A
 separate commit fixes Enhanced keeping the slot window and the dialogue after
-the save naming screen.
+the save naming screen. Later commits add the Automap's REVEALED value, the
+Door keys, Menu cursor and Hover button switches, notes that stay until
+dismissed (or 30 seconds), Eppi's elder deciding his chest in a seed, and the
+Options pages QUALITY OF LIFE and GRAPHICS
+([player controls](player-controls.md#in-game-options)).
 
 Checked on Linux with the US Rev-A and the Brazilian cartridges: the
 randomizer tests (20,800 seeds per cartridge, both catalogs agreeing, the
@@ -66,5 +70,7 @@ session in Original and Enhanced) and seeded lockstep runs of each
 `%APPDATA%`, the reference start images, or another SDL version, as before
 the branch.
 
-One-time shop slots and kept declined chest items are deferred to a later
-online version. Next: a maintainer play-test of one seed.
+The maintainer played a seed to the ending and accepted each switch in play
+(2026-12-06). One-time shop slots and kept declined chest items are deferred.
+Parked: a generation setting to keep or remove the Baya Malay pit that makes
+TRAP necessary, and a replacement for a duplicate Passport.
