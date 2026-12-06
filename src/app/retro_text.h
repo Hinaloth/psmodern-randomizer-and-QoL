@@ -46,6 +46,14 @@ private:
     const Cartridge& data_;
 };
 
+// How the Enhanced dialogue window pages a script: the proportional width
+// every line wraps to and the lines one page holds, in the field and in
+// battle (the window itself is drawn in retro_screen.cpp).
+struct DialogueLayout { int width; unsigned lines; };
+constexpr DialogueLayout dialogue_layout(bool battle) {
+    return battle ? DialogueLayout{224,2} : DialogueLayout{230,4};
+}
+
 struct TextPage {
     std::vector<std::string> lines;
     bool more=false, alternate=false;

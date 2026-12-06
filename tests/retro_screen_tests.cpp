@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/retro_cartridge.h"
 #include "app/retro_font.h"
+#include "app/retro_play_text.h"
 #include "app/retro_screen.h"
 #include "app/retro_text.h"
 #include "app/retro_windows.h"
@@ -9,6 +10,7 @@
 #include <array>
 #include <filesystem>
 #include <iostream>
+#include <optional>
 #include <stdexcept>
 
 using namespace psmodern;
@@ -27,13 +29,14 @@ struct Frame {
     WindowState state;
     TextPage page;
     Language language;
+    std::optional<PlayLanguage> play; // a script's in-play language, if any
     explicit Frame(const std::vector<std::uint8_t>& rom, Language lang)
         : cart(rom, ram), language(lang) {}
     std::uint8_t& at(unsigned address) { return ram.at(address - 0xc000); }
     void open(Window w) { state.open.set(static_cast<unsigned>(w)); }
     void draw(const FieldMotion& field={}) {
         pixels.fill(scene);
-        render(pixels, cart, state, page, language, field);
+        render(pixels, cart, state, page, play ? *play : play_language(language), field);
     }
     // Compare ink against the complete glyph at its design position. This
     // catches both truncation and accidentally substituting a host label.
@@ -359,8 +362,10 @@ void status_spell_columns(const std::vector<std::uint8_t>& rom, Language languag
     }
 }
 
-void status_and_menus(const std::vector<std::uint8_t>& rom, RomVersion source, Language language) {
-    const bool br = source == RomVersion::brazilian;
+void status_and_menus(const std::vector<std::uint8_t>& rom, RomVersion, Language language) {
+    // The short stat labels follow the in-play language, not the cartridge
+    // (milestone 23, decision 7); in play a cartridge choice shows its own.
+    const bool br = language == Language::portuguese;
     Frame f(rom, language);
     f.party();
     f.open(Window::commands);
@@ -391,6 +396,35 @@ void status_and_menus(const std::vector<std::uint8_t>& rom, RomVersion source, L
     f.ink(199, 85, f.cart.tile_row(f.cart.word(0x3a33) + 50, 6, 18), white);
     f.ink(12, 124, "A", white);
 }
+// Each in-play language draws its own short labels (milestone 23, decision
+// 8): the status window and the shop's money window.
+void play_languages(const std::vector<std::uint8_t>& rom) {
+    for (unsigned i = 0; i < play_language_count; ++i) {
+        const auto language = static_cast<PlayLanguage>(i);
+        const auto local = [&](PlayText id) { return std::string(play_text(id, language)); };
+        Frame f(rom, Language::english);
+        f.play = language;
+        f.party();
+        f.open(Window::member);
+        f.open(Window::equipment);
+        f.open(Window::status);
+        f.at(0xc405) = 30;
+        f.draw();
+        f.ink(245, 21, local(PlayText::level) + "30", white, Align::right);
+        const std::array names{PlayText::hp, PlayText::mp, PlayText::attack, PlayText::def,
+                               PlayText::exp, PlayText::next, PlayText::meseta};
+        for (unsigned row = 0; row < names.size(); ++row)
+            f.ink(139, 36 + int(row) * 13 + (row >= 4 ? 3 : 0), local(names[row]), row == 5 ? cyan : grey);
+        f.ink(11, 35, local(PlayText::slot_weapon), grey);
+        f.state.open.reset();
+        f.at(0xc4e2) = 18;
+        f.open(Window::shop);
+        f.open(Window::money);
+        f.draw();
+        f.ink(176, 10, local(PlayText::meseta), grey);
+        f.ink(176, 21, local(PlayText::money_bag), grey);
+    }
+}
 }
 
 int main(int argc, char** argv) {
@@ -411,6 +445,7 @@ int main(int argc, char** argv) {
         nested_battle_picker(rom,language);
         status_spell_columns(rom,language);
         status_and_menus(rom, source, language);
+        play_languages(rom);
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n';
         return 1;

@@ -18,12 +18,10 @@ using std::to_string;
 class Screen {
 public:
     Screen(std::span<std::uint32_t> pixels, const Cartridge& data, const WindowState& state,
-           const TextPage& text_page, Language language,const FieldMotion& motion)
+           const TextPage& text_page, PlayLanguage language,const FieldMotion& motion)
         : px(pixels), cart(data), w(state), page(text_page), lang(language), field(motion),
           battle(!page.alternate && w.battle(cart)), cursor(cart.byte(0xc26b)),
-          party_size(std::min(4u, cart.byte(0xc4f0) + 1)),
-          // The US cartridge uses a special tile for H in its HP counter.
-          br(!cart.translation() && cart.byte(0x30a9) != 0xf4) {}
+          party_size(std::min(4u, cart.byte(0xc4f0) + 1)) {}
 
     void draw() const {
         const bool cards_visible=field.active ? field.cards_visible() :
@@ -66,15 +64,15 @@ private:
     const Cartridge& cart;
     const WindowState& w;
     const TextPage& page;
-    Language lang;
+    // The in-play language of PSModern's own text (milestone 23, decision 8).
+    // The short stat labels follow it too, whatever the cartridge: the
+    // Brazilian cartridge's own abbreviations in Portuguese.
+    PlayLanguage lang;
     const FieldMotion& field;
     bool battle;
     unsigned cursor, party_size;
-    bool br;
 
-    std::string_view local(std::string_view en, std::string_view pt) const {
-        return lang == Language::portuguese ? pt : en;
-    }
+    std::string_view local(PlayText id) const { return play_text(id, lang); }
     bool targeting() const {
         // Field magic and status leave the caster picker open underneath.
         // A healing spell opens a second picker for its recipient.
@@ -83,9 +81,10 @@ private:
     }
     unsigned stat(unsigned member, unsigned offset) const { return cart.byte(0xc400 + 16 * member + offset); }
     unsigned actor() const { return std::min(3u, cart.byte(0xc267)); }
-    std::string_view hp() const { return br ? "PF" : "HP"; }
-    std::string_view mp() const { return br ? "PM" : "MP"; }
-    std::string_view attack() const { return br ? "ATQ" : "ATK"; }
+    std::string_view hp() const { return local(PlayText::hp); }
+    std::string_view mp() const { return local(PlayText::mp); }
+    std::string_view attack() const { return local(PlayText::attack); }
+    std::string_view defense() const { return local(PlayText::def); }
     void panel(int x, int y, int wd, int ht, std::uint32_t color = white) const { box(px, x, y, wd, ht, color); }
     void label(int x, int y, std::string_view s, std::uint32_t color = white, Align align = Align::left) const {
         text(px, x, y, s, color, align);
@@ -233,16 +232,43 @@ private:
             } else paint(*this);
         }
     }
+    // The right edge of the battle window open on the left of the row: a
+    // translated item list or a spell list can be wider than 92 pixels.
+    int left_reach() const {
+        int reach=0;
+        if (w.show(Window::items)) reach=4+battle_items_width(true)-1;
+        if (w.show(Window::magic) && !w.show(Window::status))
+            reach=std::max(reach,4+battle_magic_width()-1);
+        return reach;
+    }
     void enemies() const {
         const auto count = std::min(8u, cart.byte(0xc2c7));
+        const auto enemy=cart.enemy_name();
+        const int name_width=text_width(enemy);
+        const auto group=count>1 ? "×"+to_string(count) : std::string{};
+        const int group_width=group.empty() ? 0 : text_width(group);
+        // A translated name past this window (text right edge 190), or a
+        // left window that would cover the name's letters (drawn from x=107;
+        // the count mark lies further right), takes the translation patch's
+        // own layout: the name window sized to the name against the screen's
+        // right edge, the HP window below it. A left window over this
+        // window's frame alone keeps the layout release 1.6.1 shows.
+        const bool aside=cart.translation() && (107+name_width-1>190 || left_reach()>=107);
+        const int stats_top=aside ? 28 : 4;
         const auto name=[&](const Screen& layer) {
+            if (aside) {
+                const int wd=std::max(94,count>1 ? name_width+group_width+16 : name_width+10);
+                layer.panel(252-wd,4,wd,22);
+                layer.label(259-wd,11,enemy);
+                if (count>1) layer.value(246,11,group,grey);
+                return;
+            }
             layer.panel(100, 4, 94, 22);
-            layer.label(107, 11, cart.enemy_name());
+            layer.label(107, 11, enemy);
             if (count > 1) {
-                const auto group="×"+to_string(count);
-                if (cart.translation() && 107+text_width(cart.enemy_name())+3>188-text_width(group)) {
+                if (cart.translation() && 107+name_width+3>188-group_width) {
                     layer.panel(100,4,94,31);
-                    layer.label(107,10,cart.enemy_name());
+                    layer.label(107,10,enemy);
                     layer.value(188,22,group,grey);
                 } else layer.value(188,11,group,grey);
             }
@@ -255,10 +281,10 @@ private:
         if (!count || (field.active ? !field.enemy_stat_rows : cart.byte(0xc2e6)==0x49)) return;
         const int height=10+9*static_cast<int>(count);
         const auto stats=[&](const Screen& layer) {
-            layer.panel(198, 4, 54, height);
+            layer.panel(198, stats_top, 54, height);
             for (unsigned i = 0; i < count; ++i) {
                 const auto points = field.active ? field.enemy_hp[i] : cart.byte(0xc441 + 16 * i);
-                const int y = 10 + 9 * static_cast<int>(i);
+                const int y = stats_top + 6 + 9 * static_cast<int>(i);
                 layer.label(204, y, hp(), grey);
                 layer.value(246, y, to_string(points), points <= 10 ? gold : white);
             }
@@ -267,7 +293,7 @@ private:
             std::array<int,11> edges{};
             for (unsigned i=0;i<=count;++i) edges[i+1]=5+9*static_cast<int>(i);
             edges[count+2]=height;
-            field_rows(field.enemy_stat_rows,4,std::span(edges).first(count+3),stats);
+            field_rows(field.enemy_stat_rows,stats_top,std::span(edges).first(count+3),stats);
         } else stats(*this);
     }
     void actor_box() const {
@@ -317,12 +343,12 @@ private:
         const auto paint=[&](const Screen& layer) {
             layer.panel(x, 4, 252 - x, ht);
             if (paced && w.money_rows.drawn<2) return;
-            layer.label(x + 6, 10, "Meseta", grey);
+            layer.label(x + 6, 10, local(PlayText::meseta), grey);
             const bool after_purchase = shop_counter && w.has(Window::question);
             const auto meseta=paced ? w.displayed_meseta : cart.word(0xc4e0);
             layer.value(246, 10, to_string(meseta), after_purchase ? cyan : white);
             if (shop_counter) {
-                layer.label(x + 6, 21, local("Bag", "Bolsa"), grey);
+                layer.label(x + 6, 21, local(PlayText::money_bag), grey);
                 layer.value(246, 21, capacity(), after_purchase ? cyan : white);
             }
         };
@@ -334,17 +360,43 @@ private:
     unsigned spell_row() const {
         return std::min(targeting() ? w.spell_row : cursor, w.spell_count ? w.spell_count - 1 : 0);
     }
+    // A battle spell list holds a name and its cost on each row within 92
+    // pixels when name+cost+20 fit. A translation whose lists do not hold
+    // them moves every cost of its battle lists to the help line, and the
+    // list grows only if a name alone or the heading still needs it.
+    int battle_list_need(unsigned group,bool costs) const {
+        const unsigned caster = group % 3 == 2 ? 3 : group % 3;
+        int need=text_width(cart.member_name(caster))+text_width(std::string(mp())+" 255")+15;
+        for (unsigned i=0;i<5;++i) {
+            const auto name=cart.spell_name(group,i);
+            if (name.empty()) continue;
+            const int cost=costs ? text_width(to_string(cart.spell_cost(cart.spell_id(group,i))))+6 : 0;
+            need=std::max(need,text_width(name)+cost+14);
+        }
+        return need;
+    }
+    bool costs_in_help() const {
+        if (!cart.translation()) return false;
+        for (unsigned g=0;g<3;++g) if (battle_list_need(g,true)>92) return true;
+        return false;
+    }
+    int battle_magic_width() const {
+        int wd=92;
+        if (costs_in_help()) for (unsigned g=0;g<3;++g) wd=std::max(wd,battle_list_need(g,false));
+        return wd;
+    }
     void magic() const {
         const unsigned count = std::min(w.spell_count, 5u);
         const unsigned caster = w.spell_group % 3 == 2 ? 3 : w.spell_group % 3;
-        const int wd = battle ? 92 : 132;
+        const int wd = battle ? battle_magic_width() : 132;
+        const bool help_costs=battle && costs_in_help();
         const int step = battle ? 10 : 11;
         list_motion(Window::magic,4,22+int(count)*step,2,23,step,count,[&](const Screen& layer) {
             layer.panel(4, 4, wd, 22 + static_cast<int>(count) * step);
             auto heading = cart.member_name(caster);
             if (!battle) heading += " · " + native_row(0x36f0, 6, 1);
             layer.label(10, 10, heading, gold);
-            if (battle) layer.value(90, 10, std::string(mp()) + " " + to_string(stat(caster, 2)), cyan);
+            if (battle) layer.value(wd - 2, 10, std::string(mp()) + " " + to_string(stat(caster, 2)), cyan);
             divider(layer.px, 9, 19, wd - 10);
             for (unsigned i = 0; i < count; ++i) {
                 const auto id = cart.spell_id(w.spell_group, i);
@@ -352,9 +404,10 @@ private:
                 const bool selected = i == spell_row() && (targeting() || has_selector(Window::magic));
                 layer.marked(9, y, selected, !targeting());
                 layer.label(battle ? 15 : 17, y, cart.spell_name(w.spell_group, i), row_color(selected, !targeting()));
+                if (help_costs) continue;
                 auto cost = to_string(cart.spell_cost(id));
                 if (!battle) cost += " " + std::string(mp());
-                layer.value(battle ? 90 : 129, y, cost, selected ? gold : cyan);
+                layer.value(battle ? wd - 2 : 129, y, cost, selected ? gold : cyan);
             }
         });
         if (!battle && ready(Window::magic)) {
@@ -368,13 +421,14 @@ private:
             const auto id = cart.spell_id(w.spell_group, spell_row());
             panel(4, battle ? 124 : 158, 248, battle ? 22 : 30);
             label(12, battle ? 131 : 169, spell_help(id, lang, battle ? SpellScene::battle : SpellScene::field));
+            if (help_costs) value(246, 131, to_string(cart.spell_cost(id)) + " " + std::string(mp()), cyan);
         }
     }
 
     std::string_view slot_label(unsigned slot) const {
-        if (slot == 0) return local("Weapon", "Arma");
-        if (slot == 1) return local("Armor", "Armadura");
-        return local("Shield", "Escudo");
+        if (slot == 0) return local(PlayText::slot_weapon);
+        if (slot == 1) return local(PlayText::slot_armor);
+        return local(PlayText::slot_shield);
     }
     void status() const {
         if (w.show(Window::equipment)) {
@@ -394,10 +448,10 @@ private:
             animate(Window::status,14,118,[&](const Screen& layer) {
                 layer.panel(132, 14, 120, 118);
                 layer.label(139, 21, cart.member_name(m), gold);
-                layer.value(245, 21, std::string(br ? "NV " : "LV ") + to_string(stat(m, 5)));
+                layer.value(245, 21, std::string(local(PlayText::level)) + to_string(stat(m, 5)));
                 divider(layer.px, 138, 30, 108);
-                const std::array<std::string_view, 7> names{hp(), mp(), attack(), "DEF", br ? "PE" : "EXP",
-                                                            br ? "PRÓX." : "NEXT", "Meseta"};
+                const std::array<std::string_view, 7> names{hp(), mp(), attack(), defense(), local(PlayText::exp),
+                                                            local(PlayText::next), local(PlayText::meseta)};
                 const auto next = cart.next_experience(m);
                 const std::array<std::string, 7> values{
                     to_string(stat(m, 1)) + " / " + to_string(stat(m, 6)),
@@ -444,15 +498,33 @@ private:
         const auto slot = cart.byte(0xc299) + item_slot();
         return slot < std::min(24u, cart.byte(0xc4e2)) ? cart.byte(0xc4c0 + slot) : 0;
     }
+    // A translated battle list is as wide as the widest name it shows. During
+    // a page turn the native redraw replaces the outgoing names row by row,
+    // and inventory() keeps each outgoing name until its row is written: the
+    // list stays wide enough for those names too. `whole_outgoing` takes the
+    // whole outgoing page instead, so that the enemy windows beside the list
+    // keep one place until the redraw ends. Every script gets this, the two
+    // English ones included: release 1.6.1 sizes the list for the incoming
+    // page alone, so an outgoing name passed its frame for a few frames.
+    int battle_items_width(bool whole_outgoing=false) const {
+        const unsigned count = std::min(24u, cart.byte(0xc4e2));
+        const unsigned first = std::min(16u, cart.byte(0xc299));
+        int wd=92;
+        if (!cart.translation()) return wd;
+        for (unsigned i=0;i<8 && first+i<count;++i)
+            wd=std::max(wd,20+text_width(cart.item_name(cart.byte(0xc4c0+first+i))));
+        if (const auto* redraw=w.inventory_redraw())
+            for (unsigned i=whole_outgoing ? 0 : redraw->names_written;i<8;++i)
+                if (const auto id=redraw->previous_items[i]) wd=std::max(wd,20+text_width(cart.item_name(id)));
+        return wd;
+    }
     void inventory() const {
         const unsigned count = std::min(24u, cart.byte(0xc4e2));
         const unsigned first = std::min(16u, cart.byte(0xc299));
         const auto* redraw=w.inventory_redraw();
         const bool main = !w.show(Window::actions) && !targeting();
         const bool page_focus = !redraw && count > 8 && !cursor && main && has_selector(Window::items);
-        int wd=battle ? 92 : 156;
-        if (battle && cart.translation()) for (unsigned i=0;i<8 && first+i<count;++i)
-            wd=std::max(wd,20+text_width(cart.item_name(cart.byte(0xc4c0+first+i))));
+        const int wd=battle ? battle_items_width() : 156;
         list_motion(Window::items,4,104,count>8 ? 5 : 3,23,10,8,[&](const Screen& layer) {
             layer.panel(4, 4, wd, 104);
             layer.label(11, 10, native_row(0x36f0, 6, 2), gold);
@@ -490,7 +562,7 @@ private:
             !ready(Window::member) || !ready(Window::battle_member)) return;
         if (page_focus) {
             panel(4, battle ? 124 : 158, 248, battle ? 22 : 30);
-            label(12, battle ? 131 : 169, local("Left/Right or confirm to change page.", "Esq./Dir. ou confirme para mudar de página."));
+            label(12, battle ? 131 : 169, local(PlayText::page_hint));
             return;
         }
         if (!item_id()) return;
@@ -502,9 +574,9 @@ private:
         }
     }
 
-    static std::string change(const Cartridge::Comparison& c) {
+    std::string change(const Cartridge::Comparison& c) const {
         if (!c.eligible) return "—";
-        if (c.equipped) return "Eq.";
+        if (c.equipped) return std::string(local(PlayText::equipped_mark));
         const int delta = static_cast<int>(c.after) - static_cast<int>(c.before);
         return (delta >= 0 ? "+" : "") + to_string(delta);
     }
@@ -518,7 +590,7 @@ private:
         label(12, 143, cart.item_name(id), gold);
         const auto type = cart.compare(0, id);
         if (type.equipment) {
-            const std::string stat_label(type.slot == 0 ? attack() : "DEF");
+            const std::string stat_label(type.slot == 0 ? attack() : defense());
             value(244, 143, std::string(slot_label(type.slot)) + " · " + stat_label +
                 " " + to_string(cart.byte(0x183a + id)), grey);
         }
@@ -527,10 +599,10 @@ private:
             const auto member = std::min(cursor, party_size - 1);
             const auto who = cart.member_name(member);
             const auto c = cart.compare(member, id);
-            label(12, 159, local("Who will equip it?", "Quem vai equipar?"), grey);
-            if (!c.eligible) label(12, 172, who + std::string(local(" cannot equip this.", " não pode equipar.")), red);
-            else if (c.equipped) label(12, 172, who + std::string(local(" already has this equipped.", " já está com este item.")), cyan);
-            else label(12, 172, who + " · " + std::string(c.slot == 0 ? attack() : "DEF") + " " +
+            label(12, 159, local(PlayText::equip_who), grey);
+            if (!c.eligible) label(12, 172, who + std::string(local(PlayText::equip_cannot)), red);
+            else if (c.equipped) label(12, 172, who + std::string(local(PlayText::equip_already)), cyan);
+            else label(12, 172, who + " · " + std::string(c.slot == 0 ? attack() : defense()) + " " +
                        to_string(c.before) + " → " + to_string(c.after) + " (" + change(c) + ")", change_color(c));
         } else if (comparison && type.equipment) {
             for (unsigned i = 0; i < party_size; ++i) {
@@ -586,24 +658,29 @@ private:
         const int x = battle ? 4 : 160;
         const bool spell_recipient=foreground && w.show(Window::magic);
         const int y = !battle && spell_recipient ? 40 : 4;
-        list_motion(picker,y,22+10*int(party_size),1,y+19,10,party_size,[&](const Screen& layer) {
-            layer.panel(x, y, 92, 22 + 10 * static_cast<int>(party_size));
+        // A spell heading whose name and cost do not fit on one row puts the
+        // cost on a second row; the picker grows one row taller.
+        const auto index = std::min(w.spell_row, 4u);
+        const auto spell=spell_recipient ? cart.spell_name(w.spell_group, index) : std::string{};
+        const auto cost=spell_recipient ? to_string(cart.spell_cost(cart.spell_id(w.spell_group, index))) +
+            " " + std::string(mp()) : std::string{};
+        const int extra=spell_recipient && cart.translation() && text_width(spell)+text_width(cost)+15>92 ? 11 : 0;
+        list_motion(picker,y,22+extra+10*int(party_size),1,y+19+extra,10,party_size,[&](const Screen& layer) {
+            layer.panel(x, y, 92, 22 + extra + 10 * static_cast<int>(party_size));
             if (spell_recipient) {
-                const auto index = std::min(w.spell_row, 4u);
-                layer.label(x + 6, y + 6, cart.spell_name(w.spell_group, index), cyan);
-                layer.value(x + 86, y + 6, to_string(cart.spell_cost(cart.spell_id(w.spell_group, index))) +
-                    " " + std::string(mp()), cyan);
-            } else layer.label(x + 6, y + 6, local("Who?", "Quem?"), grey);
-            divider(layer.px, x + 5, y + 15, 82);
+                layer.label(x + 6, y + 6, spell, cyan);
+                layer.value(x + 86, y + 6 + extra, cost, cyan);
+            } else layer.label(x + 6, y + 6, local(PlayText::who), grey);
+            divider(layer.px, x + 5, y + 15 + extra, 82);
             for (unsigned i = 0; i < party_size; ++i) {
-                const int line = y + 19 + static_cast<int>(i) * 10;
+                const int line = y + 19 + extra + static_cast<int>(i) * 10;
                 layer.marked(x+5,line,foreground && cursor==i && has_selector(picker));
                 layer.label(x + 12, line, cart.member_name(i), row_color(foreground && cursor==i && has_selector(picker),true));
             }
         });
         if (foreground && battle && page.lines.empty() && has_selector(picker)) {
             panel(4, 124, 248, 22);
-            label(12, 131, local("Choose an ally.", "Escolha um aliado."));
+            label(12, 131, local(PlayText::choose_ally));
         }
     }
     void dialogue() const {
@@ -665,7 +742,20 @@ private:
 } // namespace
 
 void render(std::span<std::uint32_t> pixels, const Cartridge& cartridge, const WindowState& windows,
-            const TextPage& page, Language language,const FieldMotion& field) {
+            const TextPage& page, PlayLanguage language,const FieldMotion& field) {
     Screen(pixels, cartridge, windows, page, language,field).draw();
+}
+void render_opening_caption(std::span<std::uint32_t> pixels, const TranslationVariant& script) {
+    const auto& caption=script.menus.at("OpeningCinema");
+    box(pixels,24,16,160,44);
+    text(pixels,32,22,caption.at(1),gold);
+    std::string location;
+    for (unsigned row=2;row+1<caption.size();++row) {
+        if (caption[row].find_first_not_of('-')==std::string::npos) continue;
+        if (!location.empty()) location+=' ';
+        location+=caption[row];
+    }
+    const auto lines=wrap(location,146);
+    for (unsigned i=0;i<lines.size();++i) text(pixels,32,35+11*static_cast<int>(i),lines[i]);
 }
 }

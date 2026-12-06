@@ -143,8 +143,8 @@ configure_file(cmake/PSModernVersion.h.in ${CMAKE_CURRENT_BINARY_DIR}/generated/
 add_library(psmodern_app src/app/host.cpp src/app/touch_controls.cpp src/app/settings.cpp src/app/rom_list.cpp src/app/rom_import.cpp src/app/start_screen.cpp src/app/save_store.cpp src/app/frame_driver.cpp src/app/wide_view.cpp src/app/tempo_audio.cpp src/app/options_menu.cpp
   src/app/automap_store.cpp src/app/automap_screen.cpp src/app/bindings.cpp src/app/controls_screen.cpp
   src/app/language.cpp src/app/session_roms.cpp src/app/localization.cpp src/app/language_screen.cpp src/app/shared_save.cpp
-  src/app/clean_background.cpp src/app/retro_font.cpp src/app/retro_screen.cpp src/app/retro_field_motion.cpp src/app/retro_helpers.cpp src/app/retro_cartridge.cpp src/app/retro_text.cpp src/app/retro_windows.cpp src/app/retro_menu_motion.cpp
-  src/app/crt_filter.cpp src/app/crt_preference.cpp src/app/fm_audio.cpp src/app/sound_preference.cpp src/app/translation_archive.cpp src/app/translation_pack.cpp src/app/translation_text.cpp src/app/translation_import.cpp)
+  src/app/clean_background.cpp src/app/retro_font.cpp src/app/retro_screen.cpp src/app/retro_field_motion.cpp src/app/retro_helpers.cpp src/app/retro_play_text.cpp src/app/retro_cartridge.cpp src/app/retro_text.cpp src/app/retro_windows.cpp src/app/retro_menu_motion.cpp
+  src/app/crt_filter.cpp src/app/crt_preference.cpp src/app/fm_audio.cpp src/app/sound_preference.cpp src/app/translation_archive.cpp src/app/translation_pack.cpp src/app/translation_grammar.cpp src/app/translation_text.cpp src/app/translation_import.cpp src/app/translation_credits.cpp src/app/launcher_language.cpp)
 find_package(Threads REQUIRED)
 target_link_libraries(psmodern_app PUBLIC psmodern_hw psmodern_rom psmodern_replay PRIVATE miniz_reader Threads::Threads)
 target_include_directories(psmodern_app PUBLIC ${CMAKE_CURRENT_BINARY_DIR}/generated)
@@ -268,31 +268,91 @@ if(BUILD_TESTING)
   target_link_libraries(psmodern_translation_tests PRIVATE psmodern_app)
   add_test(NAME translation_grammar COMMAND psmodern_translation_tests)
   set_tests_properties(translation_grammar PROPERTIES LABELS fast)
+  # The session tests' region/script/argument matrix (milestone 23): written
+  # with placeholders in every configuration, checked in CI without assets,
+  # and the only source of the local registrations below.
+  set(PSMODERN_TRANSLATION_SESSIONS "")
+  foreach(region US BR)
+    string(TOLOWER "${region}" region_dir)
+    foreach(variant en literal fr fr-extended pt-br es ca de)
+      list(APPEND PSMODERN_TRANSLATION_SESSIONS
+        "translation_session_${region}_${variant}|@ZIP@|@ROM_${region}@|@REFERENCE@/${region_dir}/playthrough/link-25/cart-ram.bin|${variant}")
+    endforeach()
+  endforeach()
+  string(REPLACE ";" "\n" _translation_session_lines "${PSMODERN_TRANSLATION_SESSIONS}")
+  file(WRITE "${CMAKE_BINARY_DIR}/translation_session_matrix.txt" "${_translation_session_lines}\n")
+  add_test(NAME translation_session_matrix COMMAND psmodern_translation_tests --session-matrix
+    "${CMAKE_BINARY_DIR}/translation_session_matrix.txt")
+  set_tests_properties(translation_session_matrix PROPERTIES LABELS fast)
   if(PSMODERN_TRANSLATION_ZIP)
     add_test(NAME translation_official_archive COMMAND psmodern_translation_tests "${PSMODERN_TRANSLATION_ZIP}")
+    set_tests_properties(translation_official_archive PROPERTIES SKIP_RETURN_CODE 77)
+    # A present file that is not a ROM must be refused as a ROM: that alone
+    # passes. A missing input skips; a damaged archive, an accepted or
+    # unreadable "ROM" fails.
+    add_test(NAME translation_invalid_rom COMMAND psmodern_translation_tests --invalid-rom
+      "${PSMODERN_TRANSLATION_ZIP}" "${PSMODERN_TRANSLATION_ZIP}")
+    set_tests_properties(translation_invalid_rom PROPERTIES SKIP_RETURN_CODE 77)
     if(PSMODERN_ROM_TESTS AND PSMODERN_ROM_US AND PSMODERN_ROM_BR)
       add_executable(psmodern_translation_session tests/translation_session.cpp)
       target_link_libraries(psmodern_translation_session PRIVATE psmodern_app)
       foreach(region US BR)
         add_test(NAME translation_bindings_${region} COMMAND psmodern_translation_tests
           "${PSMODERN_TRANSLATION_ZIP}" "${PSMODERN_ROM_${region}}")
-        set_tests_properties(translation_bindings_${region} PROPERTIES LABELS rom)
-        if(PSMODERN_REFERENCE_DIR)
-          string(TOLOWER "${region}" region_dir)
-          foreach(variant en literal)
-            add_test(NAME translation_session_${region}_${variant} COMMAND psmodern_translation_session
-              "${PSMODERN_TRANSLATION_ZIP}" "${PSMODERN_ROM_${region}}"
-              "${PSMODERN_REFERENCE_DIR}/${region_dir}/playthrough/link-25/cart-ram.bin" ${variant})
-            set_tests_properties(translation_session_${region}_${variant} PROPERTIES LABELS rom)
-          endforeach()
-        endif()
+        set_tests_properties(translation_bindings_${region} PROPERTIES LABELS rom SKIP_RETURN_CODE 77)
       endforeach()
+      if(PSMODERN_REFERENCE_DIR)
+        # Every imported script (milestone 23) on both cartridges, from the matrix.
+        foreach(entry IN LISTS PSMODERN_TRANSLATION_SESSIONS)
+          string(REPLACE "@ZIP@" "${PSMODERN_TRANSLATION_ZIP}" entry "${entry}")
+          string(REPLACE "@ROM_US@" "${PSMODERN_ROM_US}" entry "${entry}")
+          string(REPLACE "@ROM_BR@" "${PSMODERN_ROM_BR}" entry "${entry}")
+          string(REPLACE "@REFERENCE@" "${PSMODERN_REFERENCE_DIR}" entry "${entry}")
+          string(REPLACE "|" ";" fields "${entry}")
+          list(GET fields 0 name)
+          list(SUBLIST fields 1 4 arguments)
+          add_test(NAME ${name} COMMAND psmodern_translation_session ${arguments})
+          set_tests_properties(${name} PROPERTIES LABELS rom SKIP_RETURN_CODE 77)
+        endforeach()
+      endif()
+      if(PSMODERN_REFERENCE_DIR)
+        # The session program refuses a script it does not know.
+        add_test(NAME translation_session_unknown_script COMMAND psmodern_translation_session
+          "${PSMODERN_TRANSLATION_ZIP}" "${PSMODERN_ROM_US}"
+          "${PSMODERN_REFERENCE_DIR}/us/playthrough/link-25/cart-ram.bin" la)
+        set_tests_properties(translation_session_unknown_script PROPERTIES LABELS rom
+          PASS_REGULAR_EXPRESSION "Unknown script name: la")
+        # All eight scripts are registered for both cartridges: sixteen names.
+        add_test(NAME translation_session_registered COMMAND ${CMAKE_CTEST_COMMAND} --test-dir "${CMAKE_BINARY_DIR}" -N
+          -R "^translation_session_(US|BR)_(en|literal|fr|fr-extended|pt-br|es|ca|de)$")
+        set_tests_properties(translation_session_registered PROPERTIES LABELS rom
+          PASS_REGULAR_EXPRESSION "Total Tests: 16\n")
+      endif()
     endif()
+  endif()
+  # Milestone 23 fit sweep: the checker and PSModern's own text on a fixture
+  # in CI; every imported script with the real ZIP and each ROM locally.
+  add_executable(psmodern_fit_sweep_tests tests/fit_sweep_tests.cpp)
+  target_link_libraries(psmodern_fit_sweep_tests PRIVATE psmodern_app)
+  add_test(NAME translation_fit_fixture COMMAND psmodern_fit_sweep_tests)
+  set_tests_properties(translation_fit_fixture PROPERTIES LABELS fast)
+  if(PSMODERN_TRANSLATION_ZIP AND PSMODERN_ROM_TESTS AND PSMODERN_ROM_US AND PSMODERN_ROM_BR)
+    foreach(region US BR)
+      add_test(NAME translation_fit_${region} COMMAND psmodern_fit_sweep_tests
+        "${PSMODERN_TRANSLATION_ZIP}" "${PSMODERN_ROM_${region}}")
+      set_tests_properties(translation_fit_${region} PROPERTIES LABELS rom SKIP_RETURN_CODE 77)
+    endforeach()
   endif()
   add_executable(psmodern_retro_font_tests tests/retro_font_tests.cpp)
   target_link_libraries(psmodern_retro_font_tests PRIVATE psmodern_app)
   add_test(NAME retro_font_unit COMMAND psmodern_retro_font_tests)
   set_tests_properties(retro_font_unit PROPERTIES LABELS fast)
+  # PSModern's own in-play text in six languages and the translation credits
+  # (milestone 23): every string present, drawable and within its limit.
+  add_executable(psmodern_host_text_tests tests/host_text_tests.cpp)
+  target_link_libraries(psmodern_host_text_tests PRIVATE psmodern_app)
+  add_test(NAME retro_host_text COMMAND psmodern_host_text_tests)
+  set_tests_properties(retro_host_text PROPERTIES LABELS fast)
   add_executable(psmodern_language_tests tests/language_tests.cpp)
   target_link_libraries(psmodern_language_tests PRIVATE psmodern_app)
   add_test(NAME language_storage_screen COMMAND psmodern_language_tests)

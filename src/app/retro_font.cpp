@@ -5,6 +5,8 @@
 #include <array>
 #include <iterator>
 #include <stdexcept>
+#include <string>
+#include <vector>
 
 namespace psmodern::app::retro {
 namespace {
@@ -47,7 +49,9 @@ Letter next_letter(std::string_view input) {
     }
     if ((size == 3 && code < 0x800) || (size == 4 && code < 0x10000) ||
         (code >= 0xd800 && code <= 0xdfff) || code > 0x10ffff) return {fallback, 1};
-    const auto* glyph = find_glyph(code);
+    // A no-break space (SMS Power! scripts' `_`) is drawn as a space; wrapping
+    // splits only at ASCII blanks, so it never ends a line.
+    const auto* glyph = code == 0xa0 ? &glyphs[0] : find_glyph(code);
     return {glyph ? *glyph : fallback, size};
 }
 
@@ -105,22 +109,51 @@ void wrap_paragraph(std::string_view paragraph, int budget, Lines& output) {
             continue;
         }
         // Preserve a full name or unbroken token even in a very narrow box.
+        // A cut never leaves a non-breaking blank at either side of a break
+        // when moving the cut back lets the blank and its neighbours fit.
+        std::vector<std::string_view> letters;
         for (auto rest = word; !rest.empty();) {
-            const auto letter = next_letter(rest);
-            if (!line.empty() && used + 1 + letter.glyph.width > budget) {
-                output.push_back(std::move(line));
-                line.clear();
-                used = 0;
-            }
-            used += (line.empty() ? 0 : 1) + letter.glyph.width;
-            line += rest.substr(0, letter.bytes);
-            rest.remove_prefix(letter.bytes);
+            const auto bytes = next_letter(rest).bytes;
+            letters.push_back(rest.substr(0, bytes));
+            rest.remove_prefix(bytes);
         }
+        const auto blank = [&](std::size_t i) { return letters[i] == "\xc2\xa0"; };
+        const auto span_width = [&](std::size_t from, std::size_t to) {
+            int total = 0;
+            for (auto i = from; i < to; ++i) total += (total ? 1 : 0) + next_letter(letters[i]).glyph.width;
+            return total;
+        };
+        std::size_t first = 0;
+        for (std::size_t i = 0; i < letters.size(); ++i) {
+            if (i > first && span_width(first, i + 1) > budget) {
+                auto cut = i;
+                while (cut > first + 1 && (blank(cut - 1) || blank(cut))) --cut;
+                if (blank(cut - 1) || blank(cut) || span_width(cut, i + 1) > budget) cut = i;
+                std::string piece;
+                for (auto k = first; k < cut; ++k) piece += letters[k];
+                output.push_back(std::move(piece));
+                first = cut;
+            }
+        }
+        for (auto k = first; k < letters.size(); ++k) line += letters[k];
+        used = span_width(first, letters.size());
     }
     output.push_back(std::move(line));
     balance_last_line(output, start, budget);
 }
+
+thread_local DrawObserver* observer = nullptr;
+void report(DrawKind kind, int x, int y, int w, int h, std::uint32_t color,
+            std::string_view line = {}, int anchor = 0, Align align = Align::left) {
+    if (observer) observer->drawn({kind, x, y, w, h, line, color, anchor, align});
+}
 } // namespace
+
+DrawObserver* set_draw_observer(DrawObserver* next) {
+    auto* previous = observer;
+    observer = next;
+    return previous;
+}
 
 unsigned glyph_bytes(std::string_view input) { return next_letter(input).bytes; }
 bool has_glyph(char32_t character) { return find_glyph(character) != nullptr; }
@@ -138,8 +171,10 @@ int text_width(std::string_view line) {
 void text(std::span<std::uint32_t> pixels, int x, int y, std::string_view line,
           std::uint32_t color, Align align) {
     if (pixels.size() < width * height) return;
+    const int anchor = x;
     if (align == Align::right) x -= text_width(line);
     if (align == Align::center) x -= text_width(line) / 2;
+    if (observer) report(DrawKind::text, x, y, text_width(line), glyph_height, color, line, anchor, align);
     while (!line.empty() && x < width) {
         const auto letter = next_letter(line);
         for (int row = 0; row < glyph_height; ++row) {
@@ -158,6 +193,7 @@ void text(std::span<std::uint32_t> pixels, int x, int y, std::string_view line,
 
 void box(std::span<std::uint32_t> pixels, int x, int y, int w, int h, std::uint32_t color) {
     if (pixels.size() < width * height || w < 4 || h < 4) return;
+    report(DrawKind::box, x, y, w, h, color);
     fill(pixels, x + 1, y, w - 2, h, black);
     fill(pixels, x, y + 1, w, h - 2, black);
     fill(pixels, x + 2, y, w - 4, 2, color);
@@ -170,7 +206,9 @@ void box(std::span<std::uint32_t> pixels, int x, int y, int w, int h, std::uint3
 }
 
 void divider(std::span<std::uint32_t> pixels, int x, int y, int w, std::uint32_t color) {
-    if (pixels.size() >= width * height) fill(pixels, x, y, w, 1, color);
+    if (pixels.size() < width * height) return;
+    report(DrawKind::divider, x, y, w, 1, color);
+    fill(pixels, x, y, w, 1, color);
 }
 
 Lines wrap(std::string_view message, int max_width) {

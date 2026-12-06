@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "app/translation_script.h"
+#include <optional>
 
 namespace psmodern::app {
 enum class InterfaceMode { original, enhanced };
-enum class ScriptVariant { cartridge, sms_english, sms_literal };
 
-// Only the player's interface preference belongs in the save companion.
-constexpr InterfaceMode resolve_interface(InterfaceMode preference,ScriptVariant script,bool recording) {
+// Only the player's interface preference belongs in the save companion. An
+// imported script is shown only by the Enhanced interface.
+constexpr InterfaceMode resolve_interface(InterfaceMode preference,std::optional<ScriptId> script,bool recording) {
     if(recording)return InterfaceMode::original;
-    return script==ScriptVariant::cartridge ? preference : InterfaceMode::enhanced;
+    return script ? InterfaceMode::enhanced : preference;
 }
 }

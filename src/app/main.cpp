@@ -3,6 +3,7 @@
 #include "app/automap_screen.h"
 #include "app/controls_screen.h"
 #include "app/localization.h"
+#include "app/language_mapping.h"
 #include "app/sound_preference.h"
 #include "app/crt_preference.h"
 #include "app/frame_driver.h"
@@ -55,7 +56,8 @@ int play(const SessionRoms& session,Display* launcher_display,const std::optiona
     auto language=session.host_language();
     failure_language=language;
     LanguageFile language_file(production_save_folder());
-    auto preference=sms_language(session.preference) && !session.pack ? LanguagePreference::native : session.preference;
+    // A saved script that cannot run is offered as AUTO; the file keeps it.
+    auto preference=choice_script(session.preference) && !session.script_active() ? LanguagePreference::native : session.preference;
     std::optional<SaveStore> store;
     try {
         store=open_shared_save(production_save_folder(),[&](const LegacySaves& saves) {
@@ -108,7 +110,7 @@ int play(const SessionRoms& session,Display* launcher_display,const std::optiona
     report_save(driver.store().settings_warning(),UiText::preferences_warning);
     if(driver.store().automap_warning())report_save(driver.store().automap_warning(),UiText::automap_warning);
     for(const auto& warning:session.warnings)std::cerr<<warning<<'\n';
-    if(session.language_unavailable)message(std::string(ui_text(sms_language(session.preference) ? UiText::translation_missing : UiText::language_fallback,language)));
+    if(const auto notice=startup_notice(session))message(std::string(ui_text(*notice,language)));
     // The player's controls; a damaged file is noted and never stops play.
     // Nothing is written here: only the Controls screen saves.
     auto loaded_bindings=load_bindings(production_save_folder());
@@ -376,10 +378,8 @@ int play(const SessionRoms& session,Display* launcher_display,const std::optiona
                     // screen's Save is: the labels change now, the game text
                     // when Options closes.
                     try {
-                        driver.prepare_language(menu.language_draft());
-                        const auto warning=language_file.save(menu.language_draft());
-                        driver.commit_language();
-                        preference=menu.language_draft();language=resolve_language(preference,version);
+                        const auto warning=save_language_choice(driver,language_file,menu.language_draft());
+                        preference=menu.language_draft();language=screen_language(preference,version);
                         failure_language=language;
                         menu.language_saved();
                         if (warning) report_save(warning,UiText::language_durability);
@@ -436,7 +436,7 @@ int play(const SessionRoms& session,Display* launcher_display,const std::optiona
                         options_open_frame=frames;
                         menu.open(driver.chosen_options(),driver.options_pending(),driver.automap_option(),driver.widescreen_option(),driver.interface_preference());
                         menu.set_language(preference,{session.available(LanguagePreference::native),
-                            session.available(LanguagePreference::english),session.available(LanguagePreference::portuguese)},bool(session.pack));
+                            session.available(LanguagePreference::english),session.available(LanguagePreference::portuguese)},session.scripts());
                         menu.set_sound(sound_preference,sound_availability());
                         menu.set_crt(display.crt_enabled);
                     }
@@ -554,7 +554,7 @@ int main(int argc,char** argv) {
         watch_android_lifecycle();
 #endif
         const auto initial_language=load_language(production_save_folder()).preference;
-        failure_language=initial_language==LanguagePreference::portuguese ? Language::portuguese : Language::english;
+        failure_language=screen_language(initial_language,RomVersion::us_rev_a);
 #ifndef __ANDROID__
         sdl_check(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_GAMECONTROLLER|SDL_INIT_TIMER)==0,"Starting SDL");
 #endif

@@ -9,15 +9,16 @@
 
 namespace psmodern::app {
 enum class Language { english, portuguese };
-enum class LanguagePreference { native, english, portuguese, sms_english, sms_literal };
-constexpr bool sms_language(LanguagePreference p) {
-    return p==LanguagePreference::sms_english || p==LanguagePreference::sms_literal;
-}
-// A single imported pack adds both SMS choices to the three cartridge rows.
-inline constexpr unsigned cartridge_language_count=3,pack_language_count=5;
+// The three cartridge choices, then one per imported SMS Power! script.
+// What each one means is language_mapping.h's table, the only place to ask.
+enum class LanguagePreference { native, english, portuguese, sms_english, sms_literal,
+    sms_french, sms_french_extended, sms_portuguese, sms_spanish, sms_catalan, sms_german };
+inline constexpr unsigned cartridge_language_count=3,language_choice_count=11;
 constexpr Language native_language(RomVersion version) {
     return version==RomVersion::brazilian ? Language::portuguese : Language::english;
 }
+// The cartridge a cartridge choice selects. Script choices are answered by
+// language_mapping.h (play_language, screen_language).
 constexpr Language resolve_language(LanguagePreference preference,RomVersion profile) {
     return preference==LanguagePreference::native ? native_language(profile) :
         preference==LanguagePreference::portuguese ? Language::portuguese : Language::english;
@@ -28,7 +29,8 @@ constexpr RomVersion language_rom(Language language) {
 inline constexpr const char* language_file_name="language.txt";
 inline constexpr std::size_t language_file_limit=128;
 // A global host preference, independent of the unchanged save companions.
-// Cartridge choices use v1. Only sms-en and sms-literal use v2.
+// Cartridge choices use v1. Only sms-en and sms-literal use v2, and only the
+// six milestone 23 scripts use v3, so older releases still read the rest.
 LanguagePreference parse_language(std::string_view text);
 std::string format_language(LanguagePreference preference);
 struct LanguageLoad {

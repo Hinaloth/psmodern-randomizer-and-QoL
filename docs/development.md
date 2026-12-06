@@ -174,13 +174,37 @@ screen has one PLAY entry and ADD ROM. AUTO prefers English when both ROMs
 are present, or the language of the sole available ROM. An explicit CLI ROM
 sets the session origin for AUTO and restricted modes, independently of saves.
 
-`language.txt`, beside `roms.txt`, contains `psmodern-language 1` followed by
-`native`, `en` or `pt-br` on a second line. The bounded parser accepts LF/CRLF;
-explicit Save writes canonical LF using atomic replacement. An absent file
+`language.txt`, beside `roms.txt`, contains a version line and a token on a
+second line. `psmodern-language 1` stores `native`, `en` or `pt-br`;
+`psmodern-language 2` stores the English SMS Power! scripts, `sms-en` or
+`sms-literal` (milestone 21); `psmodern-language 3` stores the other six,
+`sms-fr`, `sms-fr-extended`, `sms-pt-br`, `sms-es`, `sms-ca` or `sms-de`
+(milestone 23). A token is accepted only under the version that writes it,
+and a choice is always written with its own version, so a release that
+knows only versions 1 and 2 can still read any file this release writes
+for their choices. A release that knows only versions 1 and 2 treats a
+version 3 file as unusable, as below. The bounded parser accepts LF/CRLF.
+Loading never rewrites the file, so files of versions 1 and 2 keep their
+bytes until a choice is saved; an explicit Save writes canonical LF using
+atomic replacement, even for the choice already saved in a CRLF file. A
+Save the launcher refuses (the chosen script is no longer installed) or
+fails to write keeps the previous bytes. An absent file
 means AUTO. An unusable file warns and defaults without being overwritten.
 If the preferred ROM is unavailable, the session uses the available ROM
 language and retains the preference. Both images are loaded and identified
 before play; later language changes perform no file reads of the ROMs.
+
+An import of the SMS Power! ZIP, by file or by download, writes
+`translations/sms-power-v2.6.1-scripts.pack` beside `language.txt`: all eight
+scripts' members, each checked by size and SHA-256 when it is read. The
+milestone 21 pack, `sms-power-v2.6.1.pack`, holds only the two English
+scripts; it is still read and is never written or deleted. A verified new
+pack is preferred; if it is damaged, a verified old pack serves the English
+scripts with a warning. Start-up, the launcher and Options ask whether the
+chosen script is available, not whether a pack exists. A saved script that is
+unavailable plays in the cartridge's language with the warning "The selected
+SMS Power! script is unavailable. Using cartridge language. Import the ZIP
+again." and `language.txt` keeps its bytes.
 
 The Language screen has its own SAVE/CANCEL, like Controls; a failed write
 leaves it open. In Options each Left/Right step on LANGUAGE is saved at once
@@ -561,9 +585,13 @@ when the selection reaches an edge. Left/Right changes a value.
 Button 1, Button 2 or the Options binding persists the five profile settings
 and closes; there is no separate confirmation step. On the CONTROLS row Button
 1 opens the [Controls screen](#controls-screen) instead. On the LANGUAGE row Left/Right
-steps through AUTO, ENGLISH and PORTUGUES, skipping a preference without its
-ROM, and each step is saved and committed at once as the Language screen's
-Save is (`MenuAction::language`); a failed write restores the previous choice.
+steps, wrapping around, through the choices `OfferedChoices` builds from the
+installed scripts: AUTO, ENGLISH and PORTUGUES, then each installed SMS
+Power! script (two with the milestone 21 pack, eight with the new one, so up
+to eleven choices). It skips ENGLISH or PORTUGUES without its ROM; an
+installed script is always offered. Each step is saved and committed at once
+as the Language screen's Save is (`MenuAction::language`); a failed write
+restores the previous choice.
 Recording sessions cannot change language. On the SOUND row (milestone 17)
 Left/Right switches PSG and FM when FM can play (`MenuAction::sound`): the
 host writes `sound.txt`, then calls `FrameDriver::choose_fm`, so the switch is

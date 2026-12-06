@@ -75,11 +75,16 @@ jogo (`Escape` ou botão `Y` no controle durante a exploração):
 - **Troca de idioma ao vivo:** alterne entre inglês e português durante a
   exploração sem reiniciar o jogo (quando tiver as duas ROMs adicionadas),
   usando um único arquivo de save compartilhado entre todos os idiomas.
-- **Traduções inglesas do SMS Power!:** importe a
-  [versão oficial 2.6.1][sms-power-release] para habilitar **SMS POWER!**
-  (localizada) e **SMS LITERAL** com qualquer um dos cartuchos jogáveis e os
-  mesmos saves. As duas usam a nova interface (`NOVA`), que ainda é
-  experimental.
+- **Traduções do SMS Power!:** importe a
+  [versão oficial 2.6.1][sms-power-release] para habilitar oito das suas
+  variantes com qualquer um dos cartuchos jogáveis e os mesmos saves:
+  **SMS POWER!** (inglês localizado), **SMS LITERAL** (inglês literal),
+  **SMS FRANCAIS**, **SMS FR. ETENDU** (francês com textos extras),
+  **SMS PORTUGUES**, **SMS ESPANOL**, **SMS CATALA** e **SMS DEUTSCH**. Todas
+  usam a nova interface (`NOVA`), que ainda é experimental. As dicas e os
+  rótulos curtos que ela mostra durante o jogo seguem o idioma da variante. Os
+  de francês, espanhol, catalão e alemão foram escritos pelo próprio projeto e
+  ainda não foram revisados por falantes nativos; correções são bem-vindas.
 - **Trilha sonora FM japonesa:** se você também tiver o cartucho japonês,
   alterne entre `PSG` e `FM` na linha **SOM** a qualquer momento para ouvir a
   música e os efeitos sonoros em FM.
@@ -104,10 +109,12 @@ Extras opcionais:
   `c9a40ddd217c58dddcd6b5c0fe66c3a50d3e68e4`) em **ADICIONAR ROM** na tela
   inicial. Veja [Fontes e preferências de som](docs/player-controls.md#sound)
   (em inglês).
-- **Traduções inglesas do SMS Power!:** abra **TRADUCAO SMS POWER!** na tela
+- **Traduções do SMS Power!:** abra **TRADUCAO SMS POWER!** na tela
   inicial e escolha **Baixar e instalar**. Para instalar manualmente, importe
   **Source code (zip)** da [versão oficial 2.6.1][sms-power-release]. Escolha
-  **SMS POWER!** ou **SMS LITERAL** em **Idioma**.
+  uma variante em **Idioma**. As variantes inglesas importadas com uma versão
+  anterior continuam funcionando; importe o ZIP de novo para ter as outras
+  seis.
 
 ### Windows
 
@@ -240,7 +247,11 @@ Toda a documentação técnica abaixo está em inglês:
 **Créditos da tradução SMS Power!:** Maxim (coordenação e programação), Z80
 Gaiden (programação), Paul Jensen (tradução e edição), Satsu (tradução
 adicional), Popfan (revisão do texto literal) e Frank Cifaldi (edição da
-variante localizada).
+variante localizada). Francês: ichigobankai, Wil76, Elz e Vingazole, com
+Cleeem na variante francesa estendida. Português brasileiro: ajkmetiuk.
+Espanhol: kusfo. Catalão: kusfo e RetroAND. Alemão: Popfan. O quadro depois do
+final e a tela **TRADUCAO SMS POWER!** mostram os tradutores da variante
+escolhida.
 
 O PSModern não é oficial e não tem ligação nem aprovação da SEGA ou da Tec Toy.
 Phantasy Star é marca registrada da SEGA.

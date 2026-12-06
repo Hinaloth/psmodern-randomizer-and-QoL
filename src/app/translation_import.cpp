@@ -7,35 +7,59 @@
 
 namespace psmodern::app {
 namespace {
-constexpr auto filename="sms-power-v2.6.1.pack";
 struct Entry { std::string_view name; std::size_t size; std::string_view digest; };
-constexpr Entry entries[]={
+// Milestone 21 pack: the fourteen members of the two English scripts,
+// concatenated in manifest order. It is still read, never written.
+constexpr auto english_filename="sms-power-v2.6.1.pack";
+constexpr Entry english_entries[]={
 #include "translation_manifest.inc"
 };
-constexpr auto cache_size=[] {std::size_t n=0;for (const auto& e:entries) n+=e.size;return n;}();
+// Milestone 23 pack: a format line, then all fifty members in manifest order.
+constexpr auto scripts_filename="sms-power-v2.6.1-scripts.pack";
+constexpr std::string_view scripts_header="psmodern-sms-power-pack 2 v2.6.1 eight-scripts\n";
+constexpr Entry all_entries[]={
+#include "translation_manifest.inc"
+#include "translation_manifest_added.inc"
+};
+template<std::size_t N>
+constexpr std::size_t total_size(const Entry (&entries)[N]) {std::size_t n=0;for (const auto& e:entries) n+=e.size;return n;}
 std::filesystem::path folder(const std::filesystem::path& root) {
     auto path=root/"translations";
     std::filesystem::create_directories(path);
     return path;
 }
+template<std::size_t N>
+std::shared_ptr<TranslationPack> read_pack(const std::filesystem::path& file,std::string_view header,const Entry (&entries)[N]) {
+    const auto size=header.size()+total_size(entries);
+    auto cache=read_text_file(file,size,"translation pack");
+    if (cache.size()!=size || !std::string_view(cache).starts_with(header)) throw std::runtime_error("Incomplete translation pack.");
+    TranslationMembers members;
+    std::string_view next(cache);
+    next.remove_prefix(header.size());
+    for (const auto& e:entries) {
+        const auto part=next.substr(0,e.size);
+        if (sha256({reinterpret_cast<const unsigned char*>(part.data()),part.size()})!=e.digest)
+            throw std::runtime_error("Installed translation pack failed verification.");
+        members.emplace(e.name,part);
+        next.remove_prefix(e.size);
+    }
+    return std::make_shared<TranslationPack>(parse_translation(members));
 }
+}
+bool InstalledTranslation::available(ScriptId script) const { return pack && pack->available(script); }
+std::string_view translation_pack_filename() { return scripts_filename; }
 InstalledTranslation load_translation(const std::filesystem::path& root) {
+    const auto dir=root/"translations";
+    std::optional<std::string> warning;
     try {
-        auto file=root/"translations"/filename;
-        if (!std::filesystem::exists(file)) return {};
-        auto cache=read_text_file(file,cache_size,"translation pack");
-        if (cache.size()!=cache_size) throw std::runtime_error("Incomplete translation pack.");
-        TranslationMembers members;
-        std::string_view next(cache);
-        for (const auto& e:entries) {
-            const auto part=next.substr(0,e.size);
-            if (sha256({reinterpret_cast<const unsigned char*>(part.data()),part.size()})!=e.digest)
-                throw std::runtime_error("Installed translation pack failed verification.");
-            members.emplace(e.name,part);
-            next.remove_prefix(e.size);
-        }
-        return {std::make_shared<TranslationPack>(parse_translation(members)),{}};
-    } catch(const std::exception& e) { return {nullptr,e.what()}; }
+        if (std::filesystem::exists(dir/scripts_filename)) return {read_pack(dir/scripts_filename,scripts_header,all_entries),{}};
+    } catch(const std::exception& e) { warning=e.what(); }
+    try {
+        if (std::filesystem::exists(dir/english_filename)) return {read_pack(dir/english_filename,{},english_entries),warning};
+    } catch(const std::exception& e) {
+        return {nullptr,warning ? *warning+" "+e.what() : std::string(e.what())};
+    }
+    return {nullptr,warning};
 }
 TranslationImport::TranslationImport(const std::filesystem::path& root)
     :root_(folder(root)),lock_(root_/"import.lock") {
@@ -80,11 +104,15 @@ InstalledTranslation TranslationImport::publish(std::span<const unsigned char> a
     return install(read_translation_archive(archive));
 }
 InstalledTranslation TranslationImport::install(const TranslationMembers& members) {
+    // All eight scripts are prepared, and so validated, before publishing.
     auto pack=std::make_shared<TranslationPack>(parse_translation(members));
-    std::string cache;
-    cache.reserve(cache_size);
-    for (const auto& e:entries) cache+=members.at(std::string(e.name));
-    try { atomic_text(root_/filename,cache); }
+    for (const auto script:all_scripts)
+        if (!pack->available(script)) throw std::runtime_error("Translation archive lacks a script.");
+    std::string cache(scripts_header);
+    cache.reserve(scripts_header.size()+total_size(all_entries));
+    for (const auto& e:all_entries) cache+=members.at(std::string(e.name));
+    // The milestone 21 file stays in place for releases that only read it.
+    try { atomic_text(root_/scripts_filename,cache); }
     catch(const PublishedWithoutSync& e) {return {std::move(pack),e.what()};}
     return {std::move(pack),{}};
 }

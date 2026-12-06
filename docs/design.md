@@ -94,7 +94,10 @@ for this project's organization and workflow.
   locked and magic doors share one drawing in three colours. The enhanced
   interface also uses a proportional bitmap font
   in a 10-pixel cell, including Portuguese accents and typographic punctuation
-  (maintainer decision, 2026-11-28). The player’s cartridge supplies the scene
+  (maintainer decision, 2026-11-28). Seventeen letters for the imported
+  SMS Power! scripts joined that font: `è î ï ù û œ Œ ñ ¡ ¿ È Ò ò ß ä ö „`
+  (maintainer decision, 2026-12-05; [milestone 23](milestone-23-plan.md)).
+  The player’s cartridge supplies the scene
   artwork and game text in both interfaces. For Android packaging, the APK
   launcher icon uses a plain XML monogram or geometric shape without ROM
   data (maintainer decision, 2026-11-19).
@@ -308,10 +311,17 @@ From the milestone 10 study and the maintainer's decisions of
 
 ### 5.5 Languages
 
-Players may also supply the SMS Power! v2.6.1 source ZIP for its two English
-scripts. Either script can accompany either playable cartridge. Selecting one
-uses the Enhanced interface for that session and keeps the player's saved
-interface setting and shared cartridge saves.
+Players may also supply the SMS Power! v2.6.1 source ZIP for eight of its
+scripts: the localized and literal English scripts (`en`, `literal`;
+[milestone 21](milestone-21-plan.md)) and the French, French with added lore,
+Brazilian Portuguese, Spanish, Catalan and German scripts (`fr`,
+`fr-extended`, `pt-br`, `es`, `ca`, `de`; maintainer decision, 2026-12-05,
+[milestone 23](milestone-23-plan.md)). Any script can accompany either
+playable cartridge. Selecting one uses the Enhanced interface for that session
+and keeps the player's saved interface setting and shared cartridge saves.
+The Enhanced interface's own text during play follows the script's language;
+PSModern's configuration screens and launcher are in Portuguese for the
+Portuguese script and in English for the others.
 
 The Brazilian ROM is **an original-mode target** (maintainer decision):
 original mode in Portuguese behaves exactly like Tec Toy's cartridge.
@@ -345,6 +355,18 @@ two versions (ROM run).
 - Text is **not extracted into files in the repository**: it is read from
   the player's ROM at startup (see 7). In enhanced mode, the new interface
   and windows must accept texts of different lengths in the two languages.
+- With an imported SMS Power! script, three kinds of battle rows can be too
+  wide, and the enhanced interface handles them as follows (Maintainer
+  decision, 2026-12-06). A translated enemy name that does not fit beside the
+  HP window, or that an open list on the left would cover, goes in a name
+  window sized to the name at the right edge, with the HP window below it, as
+  the SMS Power! patch itself lays it out. In a script where a spell name and
+  its cost do not both fit on a row, the battle magic lists show names only
+  and the selected spell's cost appears on the help line. When a recipient
+  picker's heading (the spell's name) and its cost do not fit on one line, the
+  cost takes a second heading line. While the battle item list turns a page, it
+  keeps the width of the wider page until the redraw ends. The cartridge
+  languages are unchanged.
 - Language selection is global and takes effect during the current game
   after Options closes at a proven free-exploration boundary (Maintainer
   decision, 2026-11-13; [milestone 9](milestone-9-plan.md)). Dialogue, battle

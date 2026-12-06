@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/language.h"
+#include "app/language_mapping.h"
+#include "app/session_roms.h"
+#include "app/interface_mode.h"
+#include "app/retro_play_text.h"
 #include "app/save_store.h"
 #include "app/language_screen.h"
 #include "app/localization.h"
@@ -7,6 +11,8 @@
 #include "app/start_screen.h"
 #include "app/controls_screen.h"
 #include "app/automap_screen.h"
+#include "app/launcher_language.h"
+#include "app/translation_credits.h"
 #include "temporary_cleanup.h"
 #include <chrono>
 #include <fstream>
@@ -18,6 +24,7 @@ using namespace psmodern;
 using namespace psmodern::app;
 namespace {
 void check(bool value,const char* reason) { if(!value)throw std::runtime_error(reason); }
+void check(bool value,const std::string& reason) { check(value,reason.c_str()); }
 template<class F> void refuses(F function) {
     bool refused=false;try { function(); } catch(const std::exception&) { refused=true; }
     check(refused,"invalid language input was accepted");
@@ -37,14 +44,31 @@ void write(const std::filesystem::path& path,std::string_view value) {
 }
 void storage() {
     using P=LanguagePreference;
-    for(const auto preference:{P::native,P::english,P::portuguese,P::sms_english,P::sms_literal}) {
+    // Every choice, byte for byte: versions 1 and 2 exactly as milestones 9
+    // and 21 wrote them, version 3 only for the six milestone 23 scripts.
+    const std::pair<P,std::string_view> files[]{
+        {P::native,"psmodern-language 1\nnative\n"},{P::english,"psmodern-language 1\nen\n"},
+        {P::portuguese,"psmodern-language 1\npt-br\n"},{P::sms_english,"psmodern-language 2\nsms-en\n"},
+        {P::sms_literal,"psmodern-language 2\nsms-literal\n"},{P::sms_french,"psmodern-language 3\nsms-fr\n"},
+        {P::sms_french_extended,"psmodern-language 3\nsms-fr-extended\n"},{P::sms_portuguese,"psmodern-language 3\nsms-pt-br\n"},
+        {P::sms_spanish,"psmodern-language 3\nsms-es\n"},{P::sms_catalan,"psmodern-language 3\nsms-ca\n"},
+        {P::sms_german,"psmodern-language 3\nsms-de\n"}};
+    static_assert(std::size(files)==language_choice_count);
+    for(const auto& [preference,expected]:files) {
         const auto text=format_language(preference);
+        check(text==expected,"language file bytes per version");
         check(parse_language(text)==preference,"language format round trip");
         for(std::size_t length=0;length<text.size();++length)refuses([&] {parse_language(text.substr(0,length));});
     }
     check(parse_language("psmodern-language 1\r\npt-br\r\n")==P::portuguese,"CRLF read");
+    check(parse_language("psmodern-language 3\r\nsms-de\r\n")==P::sms_german,"CRLF read of version 3");
+    // A token is accepted only under the version that writes it.
     for(const auto bad:{"psmodern-language 2\nen\n","psmodern-language 1\nEN\n","psmodern-language 1\npt\n",
-        "psmodern-language 1\nen\n\n","psmodern-language 1\nen \n","psmodern-language 1\nen\npt-br\n"})
+        "psmodern-language 1\nen\n\n","psmodern-language 1\nen \n","psmodern-language 1\nen\npt-br\n",
+        "psmodern-language 3\nsms-en\n","psmodern-language 3\nsms-literal\n","psmodern-language 3\nnative\n",
+        "psmodern-language 2\nsms-fr\n","psmodern-language 1\nsms-de\n","psmodern-language 3\nsms-FR\n",
+        "psmodern-language 3\nfr\n","psmodern-language 3\nsms-pt\n","psmodern-language 4\nsms-fr\n",
+        "psmodern-language 0\nnative\n","psmodern-language 03\nsms-fr\n"})
         refuses([&] {parse_language(bad);});
     refuses([&] {parse_language(std::string(language_file_limit+1,'x'));});
     refuses([&] {format_language(static_cast<P>(99));});
@@ -65,6 +89,15 @@ void storage() {
     save_language(folder.path,P::english);
     check(load_language(folder.path).preference==P::english,"atomic replacement persists");
     check(std::distance(std::filesystem::directory_iterator(folder.path),{})==1,"only language.txt created");
+    // A version this release does not know (a later one) keeps today's
+    // behaviour: native, a warning, and the file untouched until Save.
+    const std::string later="psmodern-language 4\nsms-la\n";
+    write(folder.path/language_file_name,later);
+    auto unknown=load_language(folder.path);
+    check(unknown.preference==P::native && unknown.warning && read(folder.path/language_file_name)==later,"unknown version warned and preserved");
+    save_language(folder.path,P::sms_catalan);
+    check(load_language(folder.path).preference==P::sms_catalan && read(folder.path/language_file_name)=="psmodern-language 3\nsms-ca\n",
+          "version 3 Save replaces an unknown version");
     const std::string broken="not a language preference\n";
     write(folder.path/language_file_name,broken);
     auto loaded=load_language(folder.path);
@@ -89,7 +122,8 @@ void storage() {
 struct Rig {
     LanguageScreen screen;
     double now=0;
-    Rig(LanguagePreference preference=LanguagePreference::native,bool us=true,bool br=true) {screen.open(preference,us,br);step({});}
+    Rig(LanguagePreference preference=LanguagePreference::native,bool us=true,bool br=true,ScriptSet scripts={},
+        Language language=Language::english) {screen.open(preference,us,br,language,scripts);step({});}
     LanguageAction step(MenuInput input,double elapsed=.02) {now+=elapsed;return screen.update(input,now);}
     LanguageAction tap(MenuInput input) {step({});auto result=step(input);step({});return result;}
     void down() {tap({.down=true});}
@@ -123,6 +157,134 @@ void navigation() {
     Rig none(P::native,false,false);none.down();none.down();none.down();check(none.tap({.accept=true})==A::none,"no image cannot Save");
     none.tap({.cancel=true});check(!none.screen.visible(),"unavailable languages never trap Cancel");
 }
+// The one mapping (milestone 23, decision 7), checked against a table typed
+// here independently of language_mapping.h, for every choice and every
+// question its consumers ask.
+void mapping() {
+    using P=LanguagePreference;using L=Language;using G=PlayLanguage;
+    // `next`: the status window's next-level label a script shows in play
+    // (one per in-play language, all different).
+    struct Row { P choice; std::optional<ScriptId> script; std::optional<G> play; std::optional<L> screens; std::string_view options,next; };
+    const Row rows[]{
+        {P::native,{},{},{},"AUTO",""},{P::english,{},{},{},"ENGLISH",""},{P::portuguese,{},{},{},"PORTUGUES",""},
+        {P::sms_english,ScriptId::en,G::english,L::english,"SMS EN","NEXT"},
+        {P::sms_literal,ScriptId::literal,G::english,L::english,"SMS LIT","NEXT"},
+        {P::sms_french,ScriptId::fr,G::french,L::english,"SMS FR","SUIV."},
+        {P::sms_french_extended,ScriptId::fr_extended,G::french,L::english,"SMS FR EX","SUIV."},
+        {P::sms_portuguese,ScriptId::pt_br,G::portuguese,L::portuguese,"SMS PT","PRÓX."},
+        {P::sms_spanish,ScriptId::es,G::spanish,L::english,"SMS ES","SIG."},
+        {P::sms_catalan,ScriptId::ca,G::catalan,L::english,"SMS CA","SEG."},
+        {P::sms_german,ScriptId::de,G::german,L::english,"SMS DE","Nächste"}};
+    static_assert(std::size(rows)==language_choice_count);
+    // A pack holding both English scripts (the milestone 21 file) and one
+    // holding all eight; the tests need no imported text.
+    const auto pair=std::make_shared<TranslationPack>();
+    auto full=std::make_shared<TranslationPack>();
+    for(auto& added:full->added)added.emplace();
+    check(installed_scripts({pair,{}})==ScriptSet::english_pair() && installed_scripts({full,{}})==ScriptSet::all() &&
+          installed_scripts({}).empty(),"availability is asked per script");
+    for(unsigned i=0;i<std::size(rows);++i) {
+        const auto& row=rows[i];
+        check(unsigned(row.choice)==i && language_choice(row.choice).preference==row.choice,"table order follows the enumeration");
+        check(choice_script(row.choice)==row.script,"choice plays its script");
+        if(row.script)check(script_choice(*row.script)==row.choice,"script names its choice");
+        for(const auto cartridge:{L::english,L::portuguese}) {
+            check(play_language(row.choice,cartridge)==(row.play ? *row.play : play_language(cartridge)),"in-play language");
+            check(screen_language(row.choice,cartridge)==(row.screens ? *row.screens : cartridge),"configuration language");
+            for(const bool recording:{false,true})for(const auto preference:{InterfaceMode::original,InterfaceMode::enhanced})
+                check(resolve_interface(preference,row.script,recording)==(recording ? InterfaceMode::original :
+                      row.script ? InterfaceMode::enhanced : preference),"a script forces Enhanced except while recording");
+        }
+        if(row.script)check(retro::play_text(retro::PlayText::next,play_language(row.choice,L::english))==row.next &&
+                            retro::play_text(retro::PlayText::next,play_language(row.choice,L::portuguese))==row.next,
+                            "a script shows its own language's in-play text, whatever the cartridge");
+        else check(retro::play_text(retro::PlayText::next,play_language(row.choice,L::english))=="NEXT" &&
+                   retro::play_text(retro::PlayText::next,play_language(row.choice,L::portuguese))=="PRÓX.",
+                   "a cartridge choice shows the cartridge's in-play text");
+        if(row.script)check(language_choice(row.choice).options_label==row.options &&
+                            row.options.size()<=std::size_t(options_layout::values_width-2),"short label of the scope table fits the values window");
+        check(language_label(row.choice,L::english).size()<=22 && language_label(row.choice,L::portuguese).size()<=22,
+              "Language screen label leaves the saved-choice mark free");
+        // SessionRoms answers start-up, launcher, Options and touch-label
+        // questions; every pack situation, both cartridges, recording.
+        for(const auto& pack:{std::shared_ptr<TranslationPack>{},pair,full})
+        for(const auto active:{L::english,L::portuguese})
+        for(const bool restricted:{false,true}) {
+            SessionRoms session;
+            session.source_version=active==L::english ? RomVersion::us_rev_a : RomVersion::brazilian;
+            session.active=active;session.preference=row.choice;session.pack=pack;session.restricted=restricted;
+            const bool installed=row.script && pack && !restricted && (pack==full || *row.script==ScriptId::en || *row.script==ScriptId::literal);
+            check(session.script_active()==installed,"a script runs only while installed");
+            if(row.script)check(session.available(row.choice)==installed,"availability of a script choice");
+            check(session.host_language()==(installed ? *row.screens : active),"host language falls back to the cartridge");
+            check(session.play_language()==(installed ? *row.play : play_language(active)),"in-play language falls back to the cartridge");
+        }
+    }
+    check(OfferedChoices(ScriptSet{}).count==3 && OfferedChoices(ScriptSet::english_pair()).count==5 &&
+          OfferedChoices(ScriptSet::all()).count==11,"5, 7 and 13 list rows with Save and Cancel");
+    refuses([&] {(void)language_choice(static_cast<P>(language_choice_count));});
+}
+// Both list layouts at their first, middle and last choices, by the same
+// MenuInput the controller, keyboard and touch buttons produce.
+void lists() {
+    using P=LanguagePreference;using A=LanguageAction;
+    struct Case { ScriptSet scripts; unsigned rows; };
+    for(const auto& [scripts,rows]:{Case{{},5},Case{ScriptSet::english_pair(),7},Case{ScriptSet::all(),13}}) {
+        Rig rig(P::native,true,true,scripts);
+        check(rig.screen.rows()==rows && rig.screen.save_row()==rows-2 && rig.screen.cancel_row()==rows-1,"list rows per pack");
+        const unsigned visible=std::min(rows,LanguageScreen::visible_rows);
+        for(unsigned row=0;row+1<rows;++row) {
+            check(rig.screen.selected()==row && row>=rig.screen.first_visible() && row<rig.screen.first_visible()+visible,"cursor stays visible");
+            if(row<rig.screen.save_row()) {
+                rig.tap({.accept=true});
+                check(rig.screen.draft()==rig.screen.choice(row) && rig.screen.visible(),"every choice can be chosen");
+            }
+            rig.down();
+        }
+        check(rig.screen.selected()==rows-1 && rig.screen.first_visible()==rows-visible,"the last row is reachable");
+        rig.down();check(rig.screen.selected()==0 && rig.screen.first_visible()==0,"down wraps to the first row");
+        rig.up();check(rig.screen.selected()==rows-1 && rig.screen.first_visible()==rows-visible,"up wraps to Cancel");
+        check(rig.tap({.accept=true})==A::close && !rig.screen.visible(),"Cancel reachable");
+        // Opening on the last choice shows it; Save follows it.
+        const auto last=OfferedChoices(scripts).values[rows-3];
+        Rig saving(last,true,true,scripts);
+        check(saving.screen.selected()==rows-3 && saving.screen.first_visible()==(rows>7 ? rows-3+1-7 : 0),"opening scrolls to the saved choice");
+        saving.down();check(saving.tap({.accept=true})==A::save && saving.screen.draft()==last,"Save reachable after the last choice");
+        // The middle choice.
+        const auto middle=OfferedChoices(scripts).values[(rows-2)/2];
+        Rig centre(middle,true,true,scripts);
+        check(centre.screen.draft()==middle && centre.screen.selected()==(rows-2)/2,"middle choice opens selected");
+        refuses([&] {LanguageScreen screen;screen.open(P::sms_german,true,true,Language::english,ScriptSet::english_pair());});
+    }
+    // Options: the values window bounded to seven choices that follow the current one.
+    for(const auto& [scripts,count]:{std::pair{ScriptSet{},3u},std::pair{ScriptSet::english_pair(),5u},std::pair{ScriptSet::all(),11u}}) {
+        OptionsMenu menu;menu.open({},false);menu.update({},0);
+        double now=0;
+        for(int i=0;i<3;++i) {menu.update({.up=true},now+=1);menu.update({},now+=1);}
+        check(menu.selected()==options_layout::language_row,"Language row selected");
+        menu.set_language(P::native,{true,true,true},scripts);
+        const auto window=menu.values_window(Language::english);
+        check(window && window->column==options_layout::values_column && window->width==options_layout::values_width &&
+              window->height==options_layout::line_step*int(std::min(count,options_layout::values_visible))+1 &&
+              window->row+window->height<=options_layout::list.row+options_layout::list.height,"values window bounded to seven choices");
+        for(unsigned choice=0;choice<count;++choice) {
+            check(menu.current(options_layout::language_row)==choice,"right moves through every choice");
+            const auto first=menu.first_choice(options_layout::language_row);
+            check(choice>=first && choice<first+options_layout::values_visible,"the current choice is in the window");
+            if(count>options_layout::values_visible)
+                check(first==std::min<std::size_t>(choice>3 ? choice-3 : 0,count-options_layout::values_visible),"the window keeps the choice in the middle");
+            else check(first==0,"a short list does not move");
+            if(choice+1<count) {
+                check(menu.update({.right=true},now+=1)==MenuAction::language,"Right changes and saves the language");
+                menu.language_saved();menu.update({},now+=1);
+            }
+        }
+        check(menu.update({.right=true},now+=1)==MenuAction::language && menu.language_draft()==P::native,"Right wraps to AUTO");
+        menu.update({},now+=1);
+        check(menu.update({.left=true},now+=1)==MenuAction::language && menu.language_draft()==OfferedChoices(scripts).values[count-1] &&
+              menu.first_choice(options_layout::language_row)==(count>7 ? count-7 : 0),"Left wraps to the last choice");
+    }
+}
 using Frame=std::vector<std::uint32_t>;
 void preview(const std::filesystem::path& output,std::string_view name,Language language,const Frame& pixels) {
     if(output.empty())return;
@@ -139,36 +301,76 @@ bool shows(const Frame& pixels,const RomFont& font,int x,int y,std::string_view 
     for(std::size_t i=0;i<expected.size();++i)if(expected[i]) {drawn=true;if(pixels[i]!=expected[i])return false;}
     return drawn;
 }
-void five_choice_frames(const RomFont& font,Language language) {
+// The Language screen (mockup A) and the Options values window (mockup P1)
+// in the three pack situations, at their first, middle and last rows.
+void list_frames(const RomFont& font,Language language,const std::filesystem::path& output) {
     using P=LanguagePreference;
-    Rig rig;
-    rig.screen.open(P::sms_literal,true,true,language,true);
-    rig.step({});
-    Frame pixels(256*192);
-    rig.screen.render(pixels,font,language);
-    check(shows(pixels,font,32,88,"SMS POWER!") && shows(pixels,font,32,104,"SMS LITERAL",menu_style::yellow) &&
-          shows(pixels,font,32,120,ui_text(UiText::save,language)) && shows(pixels,font,32,136,ui_text(UiText::cancel,language)) &&
-          shows(pixels,font,32,160,ui_text(UiText::applies_to_app,language)),"five choices, Save, Cancel and status fit");
-    rig.down();check(rig.tap({.accept=true})==LanguageAction::save,"Save follows the fifth choice");
-    rig.down();check(rig.tap({.accept=true})==LanguageAction::close,"Cancel follows Save");
-    OptionsMenu menu;menu.open({},false);menu.update({},0);
-    menu.update({.up=true},1);menu.update({},2);menu.update({.up=true},3);menu.update({},4);menu.update({.up=true},5);
-    check(menu.selected()==options_layout::language_row && menu.first_visible()==2,"language selected on scrolled page");
-    for(auto p:{P::sms_english,P::sms_literal,P::portuguese}) {
-        menu.set_language(p,{true,true,true},true);
-        menu.render(pixels,font,language);
-        const auto win=menu.values_window(language);
-        check(win && win->column+win->width==32 && win->column==19 && win->height==11,"five full popup values fit the native viewport");
-        const int y=8*options_layout::line_row(menu.selected()-menu.first_visible());
-        const auto value=p==P::sms_english ? "SMS EN" : p==P::sms_literal ? "SMS LIT" : "PORTUGUES";
-        check(shows(pixels,font,16,y,ui_text(UiText::language,language)) &&
-              shows(pixels,font,8*(win->column-int(std::string_view(value).size())),y,value,menu_style::grey),
-              "the clamped popup leaves the inline value and language label intact");
-        for(unsigned n=3;n<5;++n) {
-            const auto label=language_label(P(n),language);
-            for(char c:label)check(font.supports(c),"full pack label uses cartridge glyphs");
-            check(shows(pixels,font,8*(win->column+win->width-1-int(label.size())),8*(win->row+1+2*int(n)),label,
-                        unsigned(p)==n ? menu_style::yellow : menu_style::grey),"full pack choices in the popup");
+    const std::pair<ScriptSet,std::string_view> packs[]{{ScriptSet{},"none"},{ScriptSet::english_pair(),"old"},{ScriptSet::all(),"new"}};
+    for(const auto& [scripts,pack]:packs) {
+        const OfferedChoices offered(scripts);
+        const unsigned rows=offered.count+2;
+        Rig rig(P::native,true,true,scripts,language);
+        for(unsigned row=0;row<rows;++row) {
+            Frame pixels(256*192,0xff123456);
+            rig.screen.render(pixels,font,language);
+            const unsigned top=rig.screen.first_visible();
+            check(top+std::min(rows,7u)>row && top<=row,"selected row on screen");
+            for(int y=0;y<192;++y)for(int x=0;x<256;++x)
+                if(x<16 || x>=240 || y<16 || y>=176)check(pixels[y*256+x]==0xff123456,"language screen preserves outside frame");
+            for(unsigned i=0;i<7 && top+i<rows;++i) {
+                const unsigned index=top+i;const int y=40+16*int(i);
+                std::string_view label;std::uint32_t color=menu_style::white;
+                if(index==offered.count)label=ui_text(UiText::save,language);
+                else if(index==offered.count+1)label=ui_text(UiText::cancel,language);
+                else {
+                    label=language_label(offered.values[index],language);
+                    if(offered.values[index]==P::native)color=menu_style::yellow;
+                }
+                for(char c:label)check(font.supports(c),"list label uses cartridge glyphs");
+                check(shows(pixels,font,32,y,label,color),"list row drawn at the Controls row geometry");
+            }
+            if(top>0)check(shows(pixels,font,32,24,ui_text(UiText::more_above,language),menu_style::grey),"MORE ABOVE while scrolled");
+            else {
+                const auto title=ui_text(UiText::language,language);
+                check(shows(pixels,font,(256-int(title.size())*8)/2,24,title),"title while at the top");
+            }
+            check(shows(pixels,font,32,152,ui_text(UiText::more_below,language),menu_style::grey)==(top+7<rows),"MORE BELOW while rows follow");
+            // The status line only while MORE BELOW does not take the line above it (mockup A).
+            check(shows(pixels,font,32,160,ui_text(UiText::applies_to_app,language))==(top+7>=rows),"status line");
+            const std::string_view position=row==0 ? "first" : row==rows/2 ? "middle" : row==rows-1 ? "last" : "";
+            if(!position.empty())preview(output,std::string("language-")+std::string(pack)+"-"+std::string(position),language,pixels);
+            rig.down();
+        }
+        // Options, the Language row with the choice at the first, middle and last place.
+        OptionsMenu menu;menu.open({},false);menu.update({},0);
+        menu.update({.up=true},1);menu.update({},2);menu.update({.up=true},3);menu.update({},4);menu.update({.up=true},5);
+        check(menu.selected()==options_layout::language_row && menu.first_visible()==2,"language selected on scrolled page");
+        for(const auto index:{0u,(offered.count-1)/2,offered.count-1}) {
+            const auto p=offered.values[index];
+            menu.set_language(p,{true,true,true},scripts);
+            Frame pixels(256*192,0xff123456);
+            menu.render(pixels,font,language);
+            const auto win=menu.values_window(language);
+            const auto shown=std::min(offered.count,options_layout::values_visible);
+            check(win && win->column==20 && win->width==11 && win->height==2*int(shown)+1 && win->row+win->height<=15,
+                  "values window of mockup P1");
+            const int y=8*options_layout::line_row(menu.selected()-menu.first_visible());
+            const auto value=menu.inline_value(options_layout::language_row,language);
+            check(shows(pixels,font,16,y,ui_text(UiText::language,language)) &&
+                  shows(pixels,font,8*(win->column-int(value.size())),y,value,menu_style::grey),
+                  "the bounded popup leaves the inline value and language label intact");
+            const auto values=menu.choices(options_layout::language_row,language);
+            const auto first=menu.first_choice(options_layout::language_row,language);
+            for(unsigned line=0;line<shown;++line) {
+                const auto& label=values[first+line];
+                for(char c:label)check(font.supports(c),"short label uses cartridge glyphs");
+                check(shows(pixels,font,8*(win->column+win->width-1-int(label.size())),8*(win->row+1+2*int(line)),label,
+                            first+line==index ? menu_style::yellow : menu_style::grey),"seven choices in the popup");
+            }
+            for(int yy=0;yy<192;++yy)for(int x=0;x<256;++x)
+                if(!menu.drawn(x,yy,language))check(pixels[yy*256+x]==0xff123456,"Options preserves the game outside its windows");
+            const std::string_view position=index==0 ? "first" : index==offered.count-1 ? "last" : "middle";
+            preview(output,std::string("options-")+std::string(pack)+"-"+std::string(position),language,pixels);
         }
     }
 }
@@ -176,7 +378,8 @@ void localized_screens(const RomFont& font,Language language,const std::filesyst
     RomList list;list.us="C:/us.sms";list.br="C:/br.sms";
     StartScreen start(list);start.update({},0);
     check(start.entries().size()==6,"launcher has six entries with both ROMs");
-    for(const auto preference:{LanguagePreference::native,LanguagePreference::english,LanguagePreference::portuguese}) {
+    for(const auto& choice:language_choices) {
+        const auto preference=choice.preference;
         Frame pixels(256*192);start.render(pixels,font,language,preference);
         check(shows(pixels,font,32,96,std::string(ui_text(UiText::language,language))+" "+std::string(language_label(preference,language))),"all global preference labels fit launcher");
     }
@@ -271,7 +474,7 @@ void rom(const std::filesystem::path& path,const std::filesystem::path& output) 
         for(const auto entry:key_table)check(ui_key_label(entry.key,language).size()<=9,"key label fits Controls column");
         for(unsigned i=0;i<unsigned(PadInput::count);++i)check(ui_pad_label(PadInput(i),language).size()<=7,"localized pad label fits Controls column");
         localized_screens(font,language,output);
-        five_choice_frames(font,language);
+        list_frames(font,language,output);
         for(bool us:{false,true})for(bool br:{false,true})for(auto preference:{LanguagePreference::native,LanguagePreference::english,LanguagePreference::portuguese}) {
             Rig rig(preference,us,br);
             for(unsigned i=0;i<5;++i) {
@@ -290,10 +493,171 @@ void rom(const std::filesystem::path& path,const std::filesystem::path& output) 
     }
 }
 }
+// Pack stand-ins: the milestone 21 file (both English scripts) and the
+// eight-script file; no imported text is needed.
+std::shared_ptr<const TranslationPack> english_pack() { return std::make_shared<TranslationPack>(); }
+std::shared_ptr<const TranslationPack> full_pack() {
+    auto pack=std::make_shared<TranslationPack>();
+    for(auto& added:pack->added)added.emplace();
+    return pack;
+}
+// Launcher Save asks the installation Play will read (milestone 23 review):
+// the new pack removed between opening the list and Save, with the old pack
+// surviving or with nothing left.
+void launcher_save() {
+    using P=LanguagePreference;using R=LauncherLanguage::SaveResult;
+    for(const bool old_survives:{false,true}) {
+        Temporary folder;
+        const std::string before="psmodern-language 2\r\nsms-literal\r\n";
+        write(folder.path/language_file_name,before);
+        // On disk when the list opened; on disk at Save (nothing at all is
+        // the real empty folder).
+        InstalledTranslation later=old_survives ? InstalledTranslation{english_pack(),{}} : load_translation(folder.path);
+        LauncherLanguage state(load_language(folder.path).preference,{full_pack(),{}},RomVersion::us_rev_a,[&] {return later;});
+        RomList list;list.us="us.sms";state.roms(list);
+        check(state.preference()==P::sms_literal && state.scripts()==ScriptSet::all() && state.language()==Language::english,
+              "launcher opens with the new pack");
+        LanguageScreen screen;screen.open(state.draft(),true,false,state.language(),state.scripts());
+        check(screen.rows()==13 && screen.available(P::sms_german),"German offered while the new pack was installed");
+        LanguageFile file(folder.path);
+        check(state.save(P::sms_german,file).result==R::unavailable,"Save accepted a script Play cannot find");
+        check(read(folder.path/language_file_name)==before && load_language(folder.path).preference==P::sms_literal,
+              "a refused Save keeps the previous preference bytes");
+        check(state.preference()==P::sms_literal && state.scripts()==(old_survives ? ScriptSet::english_pair() : ScriptSet{}) &&
+              state.draft()==(old_survives ? P::sms_literal : P::native) && state.language()==Language::english,
+              "a refused Save refreshes the installation");
+        screen.missing(P::sms_german,state.draft(),state.scripts());
+        check(screen.visible() && screen.rows()==(old_survives ? 7u : 5u) && !screen.available(P::sms_german) &&
+              screen.draft()==state.draft() && screen.missing_script()==P::sms_german,
+              "the list offers what is installed and names the missing script");
+        // With the script back, the same Save writes it.
+        later={full_pack(),{}};
+        check(state.save(P::sms_german,file).result==R::saved && read(folder.path/language_file_name)==format_language(P::sms_german) &&
+              state.preference()==P::sms_german,"Save of an installed script");
+    }
+}
+// A Save whose write fails after the installation was read again (review D,
+// finding 4): US cartridge, sms-pt-br saved with the new pack, the new pack
+// removed before Save, AUTO chosen and the writer throwing. The file keeps
+// its bytes and the choice; the language, the credits and the offered list
+// follow the reduced installation; the screen stays open with SAVE FAILED.
+void launcher_save_failure() {
+    using P=LanguagePreference;
+    for(const bool old_survives:{false,true}) {
+        Temporary folder;
+        const std::string before="psmodern-language 3\r\nsms-pt-br\r\n";
+        write(folder.path/language_file_name,before);
+        const InstalledTranslation later=old_survives ? InstalledTranslation{english_pack(),{}} : InstalledTranslation{};
+        LauncherLanguage state(load_language(folder.path).preference,{full_pack(),{}},RomVersion::us_rev_a,[&] {return later;});
+        RomList list;list.us="us.sms";state.roms(list);
+        check(state.preference()==P::sms_portuguese && state.language()==Language::portuguese &&
+              state.credits_script()==ScriptId::pt_br,"launcher opens in Portuguese with the new pack");
+        Rig rig(state.draft(),true,false,state.scripts(),state.language());
+        auto& screen=rig.screen;
+        check(screen.rows()==13 && screen.available(P::sms_portuguese) && screen.draft()==P::sms_portuguese,
+              "Portuguese script offered before Save");
+        // Choose AUTO, then Save with a writer that throws.
+        while(screen.selected()!=0)rig.up();
+        rig.tap({.accept=true});
+        check(screen.draft()==P::native,"AUTO chosen");
+        unsigned writes=0;
+        LanguageFile file(folder.path,[&](const std::filesystem::path&,P) {++writes;throw std::runtime_error("disk full");});
+        const auto report=save_from_screen(state,screen,file);
+        check(writes==1 && report.error==std::string("disk full") && !report.missing && !report.warning,
+              "the write error reaches the caller");
+        check(read(folder.path/language_file_name)==before && load_language(folder.path).preference==P::sms_portuguese,
+              "a failed Save keeps the previous preference bytes");
+        const auto reduced=old_survives ? ScriptSet::english_pair() : ScriptSet{};
+        check(state.preference()==P::sms_portuguese && state.scripts()==reduced && state.language()==Language::english &&
+              state.credits_script()==ScriptId::en && state.draft()==P::native,
+              "a failed Save refreshes the language from the installation read again");
+        check(screen.visible() && screen.save_failed() && screen.rows()==OfferedChoices(reduced).count+2 &&
+              !screen.available(P::sms_portuguese) && screen.draft()==P::native && screen.selected()==screen.save_row() &&
+              !screen.missing_script(),"the open list offers what is installed and shows the failure");
+        std::vector<std::uint32_t> frame(256*192),expected(256*192);
+        render_translation_frame(frame,state,1,TranslationError::none);
+        render_translation_screen(expected,Language::english,ScriptId::en,1,
+                                  translation_status(Language::english,later,TranslationError::none,false,false));
+        check(frame==expected,"the launcher frame follows the reduced installation");
+    }
+}
+// The first frame after an import, with the translation screen still open:
+// its credits, roles, actions and status follow the newly installed script
+// in both directions of the review (US with Portuguese, BR with French).
+void launcher_import() {
+    using P=LanguagePreference;
+    struct Case { RomVersion cartridge; P preference; Language before,after; ScriptId credits; };
+    for(const auto& c:{Case{RomVersion::us_rev_a,P::sms_portuguese,Language::english,Language::portuguese,ScriptId::pt_br},
+                       Case{RomVersion::brazilian,P::sms_french,Language::portuguese,Language::english,ScriptId::fr}}) {
+        LauncherLanguage state(c.preference,{english_pack(),{}},c.cartridge,{});
+        RomList list;list.set(c.cartridge,"rom.sms");state.roms(list);
+        check(state.language()==c.before && state.credits_script()==ScriptId::en,"old pack only: cartridge language and English credits");
+        std::vector<std::uint32_t> frame(256*192),expected(256*192),stale(256*192);
+        state.published({full_pack(),{}});
+        render_translation_frame(frame,state,1,TranslationError::none);
+        render_translation_screen(expected,c.after,c.credits,1,scripts_available(c.after,8));
+        render_translation_screen(stale,c.before,c.credits,1,scripts_available(c.before,8));
+        check(state.language()==c.after && frame==expected && frame!=stale,"first frame after an import");
+    }
+}
+// The notice start-up presents for a saved script it cannot play.
+void startup_notices() {
+    const std::string_view en="The selected SMS Power! script is unavailable. Using cartridge language. Import the ZIP again.";
+    const std::string_view pt="A variante SMS Power! escolhida esta indisponivel. Usando o idioma do cartucho. Importe o ZIP novamente.";
+    struct Case { const char* name; InstalledTranslation installed; };
+    const Case cases[]{{"old only",{english_pack(),{}}},{"damaged new with valid old",{english_pack(),"damaged new pack"}},
+                       {"no pack",{}}};
+    for(const auto& [name,installed]:cases)for(const auto cartridge:{RomVersion::us_rev_a,RomVersion::brazilian}) {
+        SessionRoms session;
+        session.source_version=cartridge;session.active=native_language(cartridge);session.preference=LanguagePreference::sms_german;
+        settle_language(session,installed);
+        const auto notice=startup_notice(session);
+        check(session.language_unavailable && notice==UiText::translation_missing &&
+              session.warnings.size()==(installed.warning ? 1u : 0u),std::string("notice for ")+name);
+        check(ui_text(*notice,Language::english)==en && ui_text(*notice,Language::portuguese)==pt,
+              std::string("the notice names the selected script, not the pack: ")+name);
+        SessionRoms english=session;english.preference=LanguagePreference::sms_literal;english.warnings.clear();
+        english.language_unavailable=false;settle_language(english,installed);
+        check(startup_notice(english).has_value()==!installed.pack,std::string("an installed English script plays: ")+name);
+    }
+}
+// An unavailable saved script on disk, without ROM or ZIP: start-up, the
+// launcher's list and a refused Save never rewrite language.txt; the file is
+// CRLF, so even a rewrite of the same choice would be seen.
+void unavailable_preference_files() {
+    using P=LanguagePreference;
+    const std::string crlf="psmodern-language 3\r\nsms-de\r\n";
+    enum class Pack { none, damaged_new, old_only };
+    for(const auto situation:{Pack::none,Pack::damaged_new,Pack::old_only}) {
+        Temporary folder;
+        write(folder.path/language_file_name,crlf);
+        if(situation==Pack::damaged_new) {
+            std::filesystem::create_directories(folder.path/"translations");
+            write(folder.path/"translations"/std::string(translation_pack_filename()),"damaged");
+        }
+        const LauncherLanguage::Loader loader=situation==Pack::old_only ?
+            LauncherLanguage::Loader([] {return InstalledTranslation{english_pack(),{}};}) :
+            LauncherLanguage::Loader([&] {return load_translation(folder.path);});
+        const auto installed=loader();
+        check(installed.warning.has_value()==(situation==Pack::damaged_new),"pack fixture warning");
+        const auto loaded=load_language(folder.path);
+        check(loaded.preference==P::sms_german && !loaded.warning,"CRLF version 3 read");
+        SessionRoms session;session.preference=loaded.preference;settle_language(session,installed);
+        check(session.language_unavailable && !session.script_active() && session.host_language()==Language::english &&
+              startup_notice(session)==UiText::translation_missing,"start-up falls back to the cartridge");
+        LauncherLanguage state(loaded.preference,installed,RomVersion::us_rev_a,loader);
+        RomList list;list.us="us.sms";state.roms(list);
+        check(state.draft()==P::native && state.language()==Language::english,"launcher list opens on the cartridge choice");
+        LanguageFile file(folder.path);
+        check(state.save(P::sms_german,file).result==LauncherLanguage::SaveResult::unavailable,"unavailable Save refused");
+        check(read(folder.path/language_file_name)==crlf && load_language(folder.path).preference==P::sms_german,
+              "the unavailable preference keeps its bytes");
+    }
+}
 int main(int argc,char** argv) {try {
     if(argc>1) {
         if(std::string_view(argv[1]).empty() || !std::filesystem::exists(argv[1]))return 77;
         rom(argv[1],argc>2 ? argv[2] : std::filesystem::path{});
-    } else {storage();navigation();}
+    } else {storage();mapping();navigation();lists();launcher_save();launcher_save_failure();launcher_import();startup_notices();unavailable_preference_files();}
     std::cout<<"Language checks passed.\n";return 0;
 } catch(const std::exception& error) {std::cerr<<error.what()<<'\n';return 1;}}

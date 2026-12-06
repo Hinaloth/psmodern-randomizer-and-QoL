@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/language.h"
+#include "app/language_mapping.h"
 #include "app/save_store.h"
+#include <string>
 #include <stdexcept>
 #include <iostream>
 
@@ -15,30 +17,20 @@ LanguagePreference parse_language(std::string_view text) {
         return value;
     };
     const auto version=line();
-    if(version!="psmodern-language 1" && version!="psmodern-language 2")throw std::runtime_error("Unsupported language file format or version.");
+    unsigned number=0;
+    for(unsigned candidate=1;candidate<=3;++candidate)
+        if(version=="psmodern-language "+std::to_string(candidate))number=candidate;
+    if(!number)throw std::runtime_error("Unsupported language file format or version.");
     const auto value=line();
     if(!text.empty())throw std::runtime_error("Unexpected language file content.");
-    if(version=="psmodern-language 2") {
-        if(value=="sms-en")return LanguagePreference::sms_english;
-        if(value=="sms-literal")return LanguagePreference::sms_literal;
-        throw std::runtime_error("Unknown SMS language preference.");
-    }
-    if(value=="native")return LanguagePreference::native;
-    if(value=="en")return LanguagePreference::english;
-    if(value=="pt-br")return LanguagePreference::portuguese;
-    throw std::runtime_error("Unknown language preference.");
+    // A token is read only under the version that writes it.
+    for(const auto& choice:language_choices)
+        if(choice.file_version==number && choice.file_token==value)return choice.preference;
+    throw std::runtime_error(number==1 ? "Unknown language preference." : "Unknown SMS language preference.");
 }
 std::string format_language(LanguagePreference preference) {
-    std::string_view token;
-    switch(preference) {
-    case LanguagePreference::native: token="native";break;
-    case LanguagePreference::english: token="en";break;
-    case LanguagePreference::portuguese: token="pt-br";break;
-    case LanguagePreference::sms_english:return "psmodern-language 2\nsms-en\n";
-    case LanguagePreference::sms_literal:return "psmodern-language 2\nsms-literal\n";
-    default: throw std::invalid_argument("Unknown language preference.");
-    }
-    return "psmodern-language 1\n"+std::string(token)+'\n';
+    const auto& choice=language_choice(preference);
+    return "psmodern-language "+std::to_string(choice.file_version)+'\n'+std::string(choice.file_token)+'\n';
 }
 LanguageLoad load_language(const std::filesystem::path& folder) {
     const auto path=folder/language_file_name;

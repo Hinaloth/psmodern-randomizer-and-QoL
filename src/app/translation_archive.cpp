@@ -13,6 +13,7 @@ namespace {
 struct Member { std::string_view name; std::size_t size; std::string_view digest; };
 constexpr Member manifest[]={
 #include "translation_manifest.inc"
+#include "translation_manifest_added.inc"
 };
 constexpr std::string_view prefix="psrp-2.6.1/psrp/";
 constexpr unsigned entry_limit=2000, member_limit=4*1024*1024, total_limit=8*1024*1024;
