@@ -645,7 +645,10 @@ FrameOutput FrameDriver::run(const FrameInput& input,bool last_in_batch) {
         // Milestone 24: a message starting through 01:575A may be a hint
         // person's telling, which repeats their hint.
         if (rando_ && pc==0x575a && mapping==Memory::Mapping{Memory::Kind::rom,1} && !machine_->depth())
-            rando_->heard(machine_->cpu().hl.uint16_value);
+        {
+            MachineRam ram(*machine_);
+            rando_->heard(machine_->cpu().hl.uint16_value,ram);
+        }
         if (effective_interface()==InterfaceMode::enhanced && !machine_->depth() &&
             mapping==Memory::Mapping{Memory::Kind::rom,1}) {
             if (pc==0x525f && !(machine_->cpu().af.uint8_values.at_0&0x40)) retro_text_.trader_refusal();

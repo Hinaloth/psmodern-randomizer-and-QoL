@@ -241,6 +241,25 @@ Session::Result Session::service(Ram& ram, bool portuguese, std::uint64_t frame)
     return result;
 }
 
+bool Session::heard(std::uint16_t message, Ram& ram) {
+    if(placement_.settings.npc_checks) {
+        const auto& locations=catalog_.locations();
+        for(std::size_t bit=0;bit<delivered_.size();++bit) {
+            const auto i=delivered_[bit];
+            const auto& l=locations[i];
+            if(l.kind!=LocationKind::npc || !l.question_message) continue;
+            if(message==l.question_message) asked_=std::pair{i,ram.peek(l.flag)};
+            else if(asked_ && asked_->first==i && l.hint && message==l.hint_message) {
+                const bool paid=ram.peek(save_tail::paid) & (1u<<bit);
+                const auto happened=static_cast<std::uint8_t>(l.flag_when_zero ? 0 : 1);
+                ram.poke(l.flag,paid ? asked_->second : happened);
+                asked_.reset();
+            }
+        }
+    }
+    return heard(message);
+}
+
 bool Session::heard(std::uint16_t message) {
     ++messages_heard_;
     if(!placement_.settings.npc_checks) return false;

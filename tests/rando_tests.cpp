@@ -477,6 +477,30 @@ void with_cartridge(const Memory::Rom& image) {
                 check(alive.service(dead,false,0).calls.empty() && dead.bytes[party::size]==2 && dead.bytes[joins[1].record+party::level]==2,
                       "a party in order is left alone");
             }
+            {
+                // Eppi's elder: the original clears his chest's flag on a yes
+                // only when the bag has no Dungeon Key; the host makes the yes
+                // reveal it once, whatever the bag holds, and never again.
+                for(const auto& l:catalog.locations())
+                    if(l.kind==LocationKind::npc) check(l.question_message==(l.name=="Eppi's elder" ? 0x0056 : 0),"the question message of "+l.name);
+                FakeRam eppi; eppi.bytes[0xC604]=1;
+                Session talk(catalog,p,image);
+                talk.heard(0x0056,eppi);                       // the question; a yes with the Dungeon Key in the bag
+                talk.heard(0x0058,eppi);                       // leaves the flag alone, and the telling follows
+                check(eppi.bytes[0xC604]==0,"the elder's yes reveals the chest even with the Dungeon Key");
+                bool received=false;
+                for(int k=0;k<8;++k) for(const auto& n:talk.service(eppi,false,0).notices)       // an item, money or a companion
+                    received|=n.rfind("Received ",0)==0 || n.find(" joins the party")!=std::string::npos;
+                check(received,"and the elder's content is given");
+                eppi.bytes[0xC604]=1;                          // the chest is opened
+                talk.heard(0x0056,eppi);
+                eppi.bytes[0xC604]=0;                          // a yes without the key: the original clears the flag again
+                talk.heard(0x0058,eppi);
+                check(eppi.bytes[0xC604]==1,"a later talk does not bring the chest back");
+                eppi.bytes[0xC604]=0;                          // a no answer tells something else: nothing is touched
+                talk.heard(0x0056,eppi); talk.heard(0x0060,eppi);
+                check(eppi.bytes[0xC604]==0,"a no leaves the flag as the game left it");
+            }
             auto off=s; off.npc_checks=false;
             Session quiet(catalog,generate(catalog,off),image);
             check(!quiet.heard(0x013E),"no hints without NPC checks");

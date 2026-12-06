@@ -161,7 +161,18 @@ time they happen:
 - The villagers of Uzo and Casba set `$C507` and `$C508`, and Sopia's leader
   sets `$C509`.
 - Eppi's elder clears `$C604`, the done flag of the Dungeon Key chest, so
-  that chest appears.
+  that chest appears. He asks first (`0056h`, `01:4B9D`); on a yes he clears
+  it only when the bag holds no Dungeon Key (`01:4BAB`-`4BB5`), then tells
+  his story (`0058h`, `01:4BB7`), with or without the key.
+
+**Maintainer decision (2026-12-06).** In a seed the warehouse chest holds
+something else and the Dungeon Key may already be in the bag, so the host
+decides the elder's event. Reported through `01:575A`, his question keeps the
+value of `$C604`; the telling that follows a yes clears it the first time,
+whatever the bag holds (his NPC check is then given), and on any later talk
+puts the kept value back, so an opened chest never comes back. A no shows
+another message and changes nothing. A seed that had the key when the elder
+was first asked gets both at the next yes.
 
 The maintainer found these by watching the save while playing; the writes
 confirm them.

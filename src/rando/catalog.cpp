@@ -334,14 +334,19 @@ Catalog::Catalog(std::span<const std::uint8_t> image) {
     // hint_site: the telling branch's `ld hl,message; jp 575A` (01:4F2E,
     // 01:4F6B, 01:50A0, 01:4BB7), which every talk with that answer runs;
     // Sopia's leader charges her fee again each time, as in the original.
+    // question_site: a `ld hl,message; call 575A` that starts the talk, for an
+    // event the host decides itself (01:4B9D, Eppi's elder: the original
+    // clears his chest's flag on a yes only without the Dungeon Key in the
+    // bag, 01:4BAB-4BB5, which a seed where that chest holds something else
+    // cannot rely on).
     struct Talk { const char* name; std::uint16_t flag; bool when_zero; ItemId item; std::uint16_t money; std::uint16_t hint_site;
-                  Requirement requirement; Place place; };
+                  Requirement requirement; Place place; std::uint16_t question_site=0; };
     const std::vector<Talk> talks{
         {"Suelo",0xC501,false,0x25,0,0,Requirement::always(),{"Camineet","Camineet"}},
         {"Uzo's villager",0xC507,false,0,200,0x4F2E,Requirement::all(gate::spaceship),{"Uzo","Uzo"}},
         {"Casba's villager",0xC508,false,0x29,0,0x4F6B,Requirement::all(gate::spaceship),{"Casba","Casba"}},
         {"Sopia's leader",0xC509,false,0,300,0x50A0,Requirement::all(gate::spaceship|ItemSet{gas_shield}),{"Sopia","Sopia"}},
-        {"Eppi's elder",0xC604,true,0x28,0,0x4BB7,gate::eppi(),{"Eppi","Eppi"}},
+        {"Eppi's elder",0xC604,true,0x28,0,0x4BB7,gate::eppi(),{"Eppi","Eppi"},0x4B9D},
     };
     for(std::size_t n=0;n<talks.size();++n) {
         const auto& t=talks[n];
@@ -354,6 +359,11 @@ Catalog::Catalog(std::span<const std::uint8_t> image) {
             if(image[at]!=0x21 || image[at+3]!=0xC3 || image[at+4]!=0x5A || image[at+5]!=0x57)
                 throw std::invalid_argument(std::string("The image does not hold the expected code for ")+t.name+"'s telling.");
             l.hint_message=static_cast<std::uint16_t>(image[at+1]|(image[at+2]<<8));
+        }
+        if(const auto at=t.question_site) {
+            if(image[at]!=0x21 || image[at+3]!=0xCD || image[at+4]!=0x5A || image[at+5]!=0x57)
+                throw std::invalid_argument(std::string("The image does not hold the expected code for ")+t.name+"'s question.");
+            l.question_message=static_cast<std::uint16_t>(image[at+1]|(image[at+2]<<8));
         }
         l.region_en=t.place.en; l.region_pt=t.place.pt;
         locations_.push_back(std::move(l));

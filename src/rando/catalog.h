@@ -60,6 +60,11 @@ struct Location {
     // branch shows. That branch runs on every talk, so the host repeats the
     // hint whenever it plays.
     std::uint16_t hint_message=0;
+    // npc whose event the original skips in a case the seed does not share
+    // (Eppi's elder clears his chest's flag only when the bag has no Dungeon
+    // Key, 01:4BAB): the message of the question that starts the talk
+    // (01:4B9D), when the host decides the event itself.
+    std::uint16_t question_message=0;
     // Where the location is, for hints and the spoiler log.
     std::string region_en, region_pt;
 };

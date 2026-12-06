@@ -99,6 +99,13 @@ public:
     // The host saw message `message` start through 01:575A. True when it is a
     // hint person's telling (the hint then comes at the next service).
     bool heard(std::uint16_t message);
+    // The same report, with the RAM: for a person whose event the host decides
+    // (question_message), the question keeps the event's byte, and the
+    // telling that follows a yes sets it the first time (the content is then
+    // given at the next service) and puts the kept value back on any later
+    // talk, so the event never happens twice (Eppi's elder: his chest would
+    // appear again once opened).
+    bool heard(std::uint16_t message, Ram& ram);
     // How many messages the host has reported (for tests).
     std::uint64_t messages_heard() const { return messages_heard_; }
     // The note for an item the game itself is adding (a story gift, a
@@ -132,6 +139,7 @@ private:
     std::vector<std::size_t> delivered_;       // npc and join locations, bit n of save_tail::paid
     std::vector<std::size_t> told_;            // hint people heard, hints not yet handed out
     std::uint64_t messages_heard_=0;
+    std::optional<std::pair<std::size_t,std::uint8_t>> asked_;   // the person asked and the event's byte then
     unsigned owed_joins_=0;
     std::string leader_name_="Alis";
     // XP as Item: the chests (location, done flag, experience) in placement
