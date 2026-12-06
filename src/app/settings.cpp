@@ -32,7 +32,7 @@ SettingsImage parse_settings(std::string_view text) {
     std::istringstream input{std::string(text)};std::string line;
     if(!std::getline(input,line) || (line!="psmodern-options 1" && line!="psmodern-options 2" && line!="psmodern-options 3" &&
         line!="psmodern-options 4" && line!="psmodern-options 5" && line!="psmodern-options 6" && line!="psmodern-options 7" &&
-        line!="psmodern-options 8"))
+        line!="psmodern-options 8" && line!="psmodern-options 9"))
         throw std::runtime_error("Unsupported settings format or version.");
     const int version=line.back()-'0';
     auto record=[&](std::string_view name,bool optional)->std::optional<SettingsRecord> {
@@ -71,6 +71,12 @@ SettingsImage parse_settings(std::string_view text) {
                 throw std::runtime_error("Invalid settings door keys token.");
             result.door_keys=token=="1";
         }
+        if(version>=9) {
+            std::string cursor,hover;
+            if(!(row>>cursor>>hover) || (cursor!="0" && cursor!="1") || (hover!="0" && hover!="1"))
+                throw std::runtime_error("Invalid settings cursor or hover token.");
+            result.remember_cursor=cursor=="1";result.hover_button=hover=="1";
+        }
         if(row>>extra)throw std::runtime_error("Trailing settings record data.");
         auto percent=[](const std::string& text) {
             unsigned value=0;
@@ -98,7 +104,9 @@ std::string write_settings(const SettingsImage& image) {
     const bool reveal=revealed(image.committed) || revealed(image.pending) || revealed(image.backup);
     auto doors=[](const std::optional<SettingsRecord>& r) { return r && r->door_keys; };
     const bool keys=doors(image.committed) || doors(image.pending) || doors(image.backup);
-    const int version=keys ? 8 : reveal ? 7 : enhanced ? 6 : widest==WidescreenMode::fill ? 5 : uses_wide_canvas(widest) ? 3 : 2;
+    auto later=[](const std::optional<SettingsRecord>& r) { return r && (r->remember_cursor || r->hover_button); };
+    const bool nine=later(image.committed) || later(image.pending) || later(image.backup);
+    const int version=nine ? 9 : keys ? 8 : reveal ? 7 : enhanced ? 6 : widest==WidescreenMode::fill ? 5 : uses_wide_canvas(widest) ? 3 : 2;
     std::string result="psmodern-options "+std::to_string(version)+"\n";
     auto record=[&](std::string_view name,const std::optional<SettingsRecord>& value) {
         result+=name;result+=' ';
@@ -108,6 +116,7 @@ std::string write_settings(const SettingsImage& image) {
         if(version>=3)result+=" "+std::to_string(static_cast<int>(value->widescreen));
         if(version>=6)result+=value->interface_preference==InterfaceMode::enhanced ? " 1" : " 0";
         if(version>=8)result+=value->door_keys ? " 1" : " 0";
+        if(version>=9) {result+=value->remember_cursor ? " 1" : " 0";result+=value->hover_button ? " 1" : " 0";}
         result+='\n';
     };
     record("committed",image.committed);record("pending",image.pending);record("backup",image.backup);return result;

@@ -76,7 +76,7 @@ std::vector<Want> wanted() {
         {at0(0x2DA5),menu::item_selection_unit,{F(0x2DAC)}},
         {at0(0x2DAF),menu::item_selection_unit,{F(0x2DAC),F(0x2E09),F(0x2E34)}},
         {at0(0x2E0C),menu::item_selection_unit,{R(0x2E12),R(0x2E1B),R(0x2E20),F(0x2E34)}},
-        {at0(0x2E37),menu::item_selection_unit,{F(0x2DAC)}},
+        {at0(0x2E37),menu::item_selection_unit,{F(0x2E5F)}},          // jp 2DA5: the observed entry is entered
         {at0(0x2E62),menu::cursor_blink_unit,{R(0x2E66),R(0x2EAB)},{.scratch_stack=2}},
     };
 }

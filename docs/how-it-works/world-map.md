@@ -605,6 +605,41 @@ check keeps (`$C311`, `$C313`), and returns zero.
   the leader's frame byte saved when a map or a scene is entered), then the
   same tail `01:76FD`.
 
+**The items' side (ROM static).** The Hovercraft's use on foot refuses an
+area of 4 or more (`$C308`, at `00:22EB`) and a ground type of 0 (`$C29E`),
+then calls `01:76C1` (`00:22FD`); a try found sets the transport byte to 8
+(`00:2307`) and `$C2D8` to FFh. Its use aboard calls `01:7732` (`00:21A4`) and
+on success clears the transport byte (`00:21AD`) and sets `$C2D8` to FFh. Button 1 or 2 on a map ends the walking mode
+(mode 0Ch, `$C29D` 0, the leader's frame byte copied to `$C2D7`, the object
+slots cleared); mode 0Dh then dispatches on the ground type through
+`00:3BC2` (`call 00E6`, table `00:3C2A`), whose first entry, `00:474B`, jumps to
+the field menu `00:1BE1` with `00:3BC5` as its return; `00:3BC5` ends the
+mode, and the map loads again with the new transport.
+
+**Hover button (an option).** **Host.** With the Hover button switch on, the
+field menu's entry `00:1BE1` is observed. Entered from `00:3BC5` in mode 0Dh on
+a world map (area below 4), the host works out the side the party faces from
+the frame byte the button kept in `$C2D7`: aboard, the Hovercraft's frame 4-7
+gives it in its two low bits (0 up, 1 right, 2 down, 3 left, the count
+getting out uses); on foot, the walkers' standing poses (`01:5A13` for Alis
+and Odin, `01:5A27` for Myau, `01:5A3B` for Noah) give up, down, left or
+right. Aboard, or on foot on a ground type other than 0 with the Hovercraft
+(item 22h) in the bag, it pushes `00:1BE1` as a return address and enters
+the search at the top of its tries, `01:76C4` for boarding or `01:773E` for
+getting out (two segments registered for that purpose), with B = 2 and C set
+to the first try on that side, so only the two tries on the faced side are
+made. When the search returns to `00:1BE1`, A = 0 (a try found, the party
+already moved) sets the transport byte as the item does and returns to
+`00:3BC5` in place of the menu; otherwise the slot 2 bank, `$C2E5` and the
+registers the search changed are put back and the menu opens as in the
+original. **ROM run.** No recording reaches a world map from power-on, so
+`hover_button_session` takes each cartridge's first-dungeon recording to
+Camineet, moves the party to a Palma beach as an entrance record would, and
+puts the Hovercraft in the bag: facing the sea, one press boards; aboard,
+facing land, one press gets out where it boarded; one step up, facing land,
+the menu opens and closes with the stack as before; with the switch off the
+menu opens facing the sea. Both interfaces.
+
 **Why so many pieces.** The original does these jobs with calls between small
 routines, and the C++ hands back to the machine at every such call. One test of
 a step is therefore several pieces in a row. Each piece ends where the

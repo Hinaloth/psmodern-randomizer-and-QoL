@@ -317,8 +317,7 @@ template<class Z> Exit item_recount(Z& z) {
     if (!z.relative_if(0x2E58,!z.carry())) z.copy(0x2E5A,r.l,r.a);
     z.copy(0x2E5B,r.h,r.l);
     z.store_hl_direct(0x2E5C);
-    z.jump(0x2E5F);
-    return item_start(z);
+    return z.final_jump(0x2E5F);                                     // jp 2DA5: the observed entry is entered, not inlined
 }
 
 // ---- The cursor blink (00:2E62) ------------------------------------------------------------------
@@ -370,7 +369,9 @@ template<class Z> Exit cursor_blink(Z& z) {
 template<class Logic> void add(RoutineRegistry& registry, std::uint16_t address, RoutineEntry unit,
                                std::vector<SegmentExit> exits, mk::Permissions permissions, Logic logic) {
     auto spec=mk::segment(unit,std::move(exits),permissions);
-    spec.observe_entry=address==0x2d2a || address==0x2d47;
+    // 00:2D51 and 00:2DA5 too: with Remember cursor the host puts a menu's
+    // cursor back where it was left (the choice, C26B, set before the loop).
+    spec.observe_entry=address==0x2d2a || address==0x2d47 || address==0x2d51 || address==0x2da5;
     mk::add_segment(registry,{0,address},std::move(spec),logic);
 }
 }
@@ -408,7 +409,7 @@ void register_menu_select(RoutineRegistry& registry) {
         [](auto& z) { return item_poll(z); });
     add(registry,0x2E0C,m::item_selection_unit,
         {returned_at(0x2E12),returned_at(0x2E1B),returned_at(0x2E20),core_final_at(0x2E34)},{},[](auto& z) { return item_finish(z); });
-    add(registry,0x2E37,m::item_selection_unit,{core_final_at(0x2DAC)},{},[](auto& z) { return item_recount(z); });
+    add(registry,0x2E37,m::item_selection_unit,{core_final_at(0x2E5F)},{},[](auto& z) { return item_recount(z); });
     // The cursor blink.
     add(registry,0x2E62,m::cursor_blink_unit,{returned_at(0x2E66),returned_at(0x2EAB)},{.scratch_stack=2},
         [](auto& z) { return cursor_blink(z); });

@@ -492,7 +492,120 @@ FrameOutput FrameDriver::run(const FrameInput& input,bool last_in_batch) {
                 if(ret==0x0b14 || ret==0x0f48) { exploration_wait_=ret;exploration_sp_=sp; }
                 else exploration_wait_.reset();
             }
+            // Remember cursor: while the remembered menu's selection is on,
+            // its choice is kept.
+            if (cursor_key_ && !machine_->depth() && machine_->peek(0xc268)==0xff)
+                cursor_memory_[*cursor_key_]=machine_->peek(0xc26b);
             return {};
+        }
+        // Remember cursor (an option): the cursor loop (00:2D51) sets the
+        // choice (C26B) to the first line before its first wait; the item
+        // list's loop (00:2DA5) takes the one its opening (00:34EB) set. For
+        // the menus below, the host puts back the choice they were left on
+        // (at most the last line, C26E): for 00:2D51 it does the loop's
+        // start itself and resumes at its wait (00:2D60); for the item list
+        // it sets the choice, on the list's opening only (not after a page
+        // turn, 00:2E37). Shops, the hospital and church, yes or no, save
+        // slots and the title keep the original first line.
+        if ((pc==0x2d51 || pc==0x2da5 || pc==0x34eb) && mapping==Memory::Mapping{Memory::Kind::rom,0} && !machine_->depth() &&
+            store_.remember_cursor_preference()) {
+            if (pc==0x34eb) item_list_opening_=true;
+            else {
+                const auto sp=machine_->cpu().sp.uint16_value;
+                const auto back=static_cast<std::uint16_t>(machine_->peek(sp)|(machine_->peek(static_cast<std::uint16_t>(sp+1))<<8));
+                const auto by=[&](std::uint16_t member) { return (std::uint32_t{back}<<8)|machine_->peek(member); };
+                std::optional<std::uint32_t> key;
+                switch (back) {
+                case 0x1c02:                                    // the field menu's commands
+                case 0x21e7:                                    // an item's action
+                case 0x1ca4: case 0x1d50: case 0x2346: case 0x26f1:              // a member, on the map
+                case 0x1ab5: case 0x1ae2: case 0x1e32: case 0x20c7:              // a member or target (00:3682)
+                    key=std::uint32_t{back}<<8; break;
+                case 0x1d93: key=by(0xc2c2); break;             // spells, by the member casting
+                case 0x10a9: case 0x1a1c: key=by(0xc267); break; // battle commands and spells, by the member acting
+                case 0x350f: if (pc==0x2da5 && item_list_opening_) key=std::uint32_t{back}<<8; break;   // the items
+                }
+                if (pc==0x2da5) item_list_opening_=false;
+                cursor_key_=key;
+                if (key) if (const auto kept=cursor_memory_.find(*key); kept!=cursor_memory_.end()) {
+                    top_level("menu cursor");
+                    auto& memory=machine_->memory();
+                    const auto choice=std::min<std::uint8_t>(kept->second,machine_->peek(0xc26e));
+                    memory.write(0xc26b,choice);
+                    if (pc==0x2d51) {
+                        memory.write(0xc268,0xff); memory.write(0xc26c,0); memory.write(0xc26d,0);
+                        auto& cpu=machine_->cpu();
+                        cpu.hl.uint16_value=0; cpu.af.uint8_values.at_1=0; cpu.af.uint8_values.at_0=0x44;   // as its xor a leaves them
+                        return std::uint16_t{0x2d60};
+                    }
+                }
+            }
+        }
+        // Hover button (an option): on a world map (area below 4), buttons 1
+        // and 2 reach the field menu through 00:3BC2's dispatch, which returns
+        // to 00:3BC5. On foot (C29E not zero, as the item asks) with the
+        // Hovercraft in the bag, the game's boarding search (01:76C1) runs
+        // first, but only its two tries on the side the party faces; aboard,
+        // its getting-out search (01:7732) the same way. Its ret comes back here: found, the transport byte is set
+        // as the item sets it (00:2307, 00:21AD) and the menu's ret to 3BC5 is
+        // made; not found, what the search changed is put back and the menu
+        // opens as before.
+        if (pc==0x1be1 && mapping==Memory::Mapping{Memory::Kind::rom,0} && !machine_->depth() &&
+            (hover_trip_ || store_.hover_button_preference())) {
+            auto& memory=machine_->memory();
+            auto& cpu=machine_->cpu();
+            const auto sp=cpu.sp.uint16_value;
+            const auto back=static_cast<std::uint16_t>(machine_->peek(sp)|(machine_->peek(static_cast<std::uint16_t>(sp+1))<<8));
+            if (hover_trip_ && hover_trip_->sp==sp) {
+                top_level("hover button");
+                const auto trip=*hover_trip_;
+                hover_trip_.reset();
+                if (!cpu.af.uint8_values.at_1) {
+                    memory.write(0xc30e,trip.boarding ? 8 : 0);
+                    memory.write(0xc2d8,0xff);
+                    cpu.sp.uint16_value=static_cast<std::uint16_t>(sp+2);
+                    return back;
+                }
+                memory.write(0xffff,trip.slot2);
+                memory.write(0xc2e5,trip.tile);
+                cpu.af.uint16_value=trip.af; cpu.bc.uint16_value=trip.bc; cpu.de.uint16_value=trip.de; cpu.hl.uint16_value=trip.hl;
+            } else if (!hover_trip_ && back==0x3bc5 && memory.mapping(0x3bc5)==Memory::Mapping{Memory::Kind::rom,0} &&
+                       memory.mapping(0x76c4)==Memory::Mapping{Memory::Kind::rom,1} &&
+                       machine_->peek(0xc202)==0x0d && machine_->peek(0xc308)<4) {
+                // The side faced, 0 up, 1 right, 2 down, 3 left, as getting
+                // out counts it: from the frame byte the button kept in C2D7,
+                // the Hovercraft's 4-7 (01:5A70), on foot a walker's standing
+                // pose (the tables at 01:5A13, 5A27, 5A3B: Alis and Odin, Myau,
+                // Noah).
+                const auto vehicle=machine_->peek(0xc30e);
+                const auto frame=machine_->peek(0xc2d7);
+                int facing=-1;
+                if (vehicle==8) facing=frame&3;
+                else switch (frame) {
+                case 0x01: case 0x05: facing=0; break;
+                case 0x0c: case 0x0b: case 0x0f: facing=1; break;
+                case 0x00: facing=2; break;
+                case 0x09: case 0x08: case 0x0e: facing=3; break;
+                }
+                bool hovercraft=false;
+                const unsigned count=std::min<unsigned>(machine_->peek(0xc4e2),24);
+                for (unsigned k=0;k<count;++k) hovercraft|=machine_->peek(static_cast<std::uint16_t>(0xc4c0+k))==0x22;
+                std::optional<std::uint16_t> search;
+                std::uint8_t start=0;
+                if (facing<0) {}
+                else if (vehicle==8) { search=0x773e; start=static_cast<std::uint8_t>(facing*6); }
+                else if (vehicle==0 && hovercraft && machine_->peek(0xc29e)) { search=0x76c4; start=static_cast<std::uint8_t>(facing*12); }
+                if (search) {
+                    top_level("hover button");
+                    hover_trip_=HoverTrip{sp,vehicle==0,cpu.af.uint16_value,cpu.bc.uint16_value,cpu.de.uint16_value,cpu.hl.uint16_value,
+                                          machine_->peek(0xffff),machine_->peek(0xc2e5)};
+                    cpu.bc.uint16_value=static_cast<std::uint16_t>(0x0200|start);
+                    const auto top=static_cast<std::uint16_t>(sp-2);
+                    memory.write(top,0xe1); memory.write(static_cast<std::uint16_t>(top+1),0x1b);
+                    cpu.sp.uint16_value=top;
+                    return *search;
+                }
+            }
         }
         // Door keys (an option): in a dungeon, buttons 1 and 2 open a plain
         // door ahead and open the field menu on anything else (01:6802; the

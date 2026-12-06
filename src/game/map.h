@@ -120,7 +120,7 @@ inline constexpr RoutineEntry ice_preset_unit=at1(0x7602);       // and 01:761F
 inline constexpr RoutineEntry landrover_unit=at1(0x7656);        // vehicle placement from the item menu
 inline constexpr RoutineEntry hovercraft_unit=at1(0x76C1);
 inline constexpr RoutineEntry leave_vehicle_unit=at1(0x7732);
-inline constexpr std::array<Segment,29> terrain_segments{{
+inline constexpr std::array<Segment,31> terrain_segments{{
     {tile_attribute_unit,tile_attribute_unit},
     {blocked_unit,blocked_unit},{at1(0x74FD),blocked_unit},{at1(0x7516),blocked_unit},{at1(0x751F),blocked_unit},
     {at1(0x7535),blocked_unit},{at1(0x753E),blocked_unit},{at1(0x7552),blocked_unit},{at1(0x755A),blocked_unit},
@@ -129,9 +129,9 @@ inline constexpr std::array<Segment,29> terrain_segments{{
     {at1(0x761D),ice_preset_unit},{at1(0x761F),ice_preset_unit},
     {landrover_unit,landrover_unit},{at1(0x7665),landrover_unit},{at1(0x766E),landrover_unit},
     {at1(0x7677),landrover_unit},{at1(0x7680),landrover_unit},
-    {hovercraft_unit,hovercraft_unit},{at1(0x76D0),hovercraft_unit},{at1(0x76D9),hovercraft_unit},
+    {hovercraft_unit,hovercraft_unit},{at1(0x76C4),hovercraft_unit},{at1(0x76D0),hovercraft_unit},{at1(0x76D9),hovercraft_unit},
     {at1(0x76E2),hovercraft_unit},{at1(0x76EB),hovercraft_unit},
-    {leave_vehicle_unit,leave_vehicle_unit},{at1(0x7749),leave_vehicle_unit}}};
+    {leave_vehicle_unit,leave_vehicle_unit},{at1(0x773E),leave_vehicle_unit},{at1(0x7749),leave_vehicle_unit}}};
 
 // -- entrances (entrances, transfers, special ground)
 inline constexpr RoutineEntry tile_interaction_unit=at1(0x77AC);

@@ -533,12 +533,17 @@ void register_map_terrain(RoutineRegistry& registry) {
         add(hv,entry,{F(static_cast<std::uint16_t>(0x76D6+9*k)),F(0x76CD),R(0x76F9,2)},{.inherited_stack=2},
             [k](auto& z) { return chain_after(z,hovercraft,k,[](auto&) -> Exit { throw std::logic_error("unreachable"); }); });
     }
+    // 01:76C4: the top of the tries, a second way in: the host's Hover
+    // button runs only the two tries on the side the party faces, with B and
+    // C set by it (the frame driver).
+    add(hv,0x76C4,{F(0x76CD,-2)},{.scratch_stack=2},[](auto& z) { return chain_loop(z,hovercraft); });
     add(hv,0x76EB,{F(0x76CD),R(0x76F9,2),R(0x7731,2)},{.inherited_stack=2},
         [](auto& z) { return chain_after(z,hovercraft,3,[](auto& zz) { return hovercraft_found(zz); }); });
 
     // 01:7732: getting out
     const auto lv=map::leave_vehicle_unit;
     add(lv,0x7732,{F(0x7746,-2)},{.scratch_stack=2},[](auto& z) { return leave_entry(z); });
+    add(lv,0x773E,{F(0x7746,-2)},{.scratch_stack=2},[](auto& z) { return leave_try(z); });   // the same, getting out
     add(lv,0x7749,{F(0x7746),R(0x775D,2),R(0x7731,2)},{.inherited_stack=2},[](auto& z) { return leave_after(z); });
 }
 }

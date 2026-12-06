@@ -61,11 +61,13 @@ const std::vector<Expect>& expectations() {
         {0x7677,{F(0x767D),F(0x7662),R(0x768E,2)},false,0,2},
         {0x7680,{F(0x7662),R(0x768E,2),R(0x7692,2),R(0x76C0,2)},false,0,2},
         {0x76C1,{F(0x76CD,-2)},false,2,0},
+        {0x76C4,{F(0x76CD,-2)},false,2,0},
         {0x76D0,{F(0x76D6),F(0x76CD),R(0x76F9,2)},false,0,2},
         {0x76D9,{F(0x76DF),F(0x76CD),R(0x76F9,2)},false,0,2},
         {0x76E2,{F(0x76E8),F(0x76CD),R(0x76F9,2)},false,0,2},
         {0x76EB,{F(0x76CD),R(0x76F9,2),R(0x7731,2)},false,0,2},
         {0x7732,{F(0x7746,-2)},false,2,0},
+        {0x773E,{F(0x7746,-2)},false,2,0},
         {0x7749,{F(0x7746),R(0x775D,2),R(0x7731,2)},false,0,2},
     };
     return table;
@@ -395,6 +397,18 @@ void vehicle_probes(Rig& g) {
     // The heads: any state of the registers.
     for (const auto entry:{0x7656,0x76C1,0x7732})
         for (unsigned k=0;k<200;++k) g.run(at(static_cast<std::uint16_t>(entry)),g.world(0x0D),{});
+    // The tops of the Hovercraft's tries and of getting out, where the host's
+    // Hover button enters with B tries and the try offset C of its choice.
+    for (unsigned k=0;k<300;++k) {
+        const auto tries=static_cast<std::uint8_t>(1+g.pick(8));
+        const auto c=static_cast<std::uint8_t>(6*g.pick(9u-tries));
+        g.run(at(0x76C4),g.world(0x0A),{},[=](Machine& m) { set_bc(m,tries,c); });
+    }
+    for (unsigned k=0;k<300;++k) {
+        const auto tries=static_cast<std::uint8_t>(1+g.pick(8));
+        const auto c=static_cast<std::uint8_t>(3*g.pick(8));
+        g.run(at(0x773E),g.world(0x0D),{},[=](Machine& m) { set_bc(m,tries,c); });
+    }
 }
 
 // ---- Whole flows ------------------------------------------------------------------------------
@@ -415,6 +429,11 @@ void flow_probes(Rig& g) {
     }
     for (unsigned k=0;k<400;++k) g.flow(at(0x76C1),g.world(0x0A),{});
     for (unsigned k=0;k<400;++k) g.flow(at(0x7732),g.world(0x0D),{});
+    for (unsigned k=0;k<200;++k) {
+        const auto facing=static_cast<std::uint8_t>(g.pick(4));
+        g.flow(at(0x76C4),g.world(0x0A),[facing](Machine& m) { set_bc(m,2,static_cast<std::uint8_t>(facing*12)); });
+        g.flow(at(0x773E),g.world(0x0D),[facing](Machine& m) { set_bc(m,2,static_cast<std::uint8_t>(facing*6)); });
+    }
     for (unsigned k=0;k<200;++k) {
         auto w=g.world(1,0x0C,2);
         g.flow(at(0x7602),w,{});

@@ -4,6 +4,7 @@
 #include "rando/generator.h"
 #include "rando/session.h"
 #include <deque>
+#include <map>
 #include "game/observed.h"
 #include "app/save_store.h"
 #include <filesystem>
@@ -152,6 +153,10 @@ public:
     void request_revealed_map(bool revealed) { store_.request_revealed_map(revealed); }
     bool door_keys_option() const { return store_.door_keys_preference(); }
     void request_door_keys(bool on) { store_.request_door_keys(on); }
+    bool remember_cursor_option() const { return store_.remember_cursor_preference(); }
+    void request_remember_cursor(bool on) { store_.request_remember_cursor(on); }
+    bool hover_button_option() const { return store_.hover_button_preference(); }
+    void request_hover_button(bool on) { store_.request_hover_button(on); }
     const game::Exploration* exploration() const { return tracker_ ? &tracker_->exploration() : nullptr; }
     const game::DungeonTables* dungeon_tables() const { return tables_.get(); }
     // The view built once when a map hold began, until the next one.
@@ -202,8 +207,18 @@ private:
     std::deque<rando::HostCall> rando_calls_;      // still to call after the current one
     struct RandoNotice { std::string text; bool sticky=false; };
     std::deque<RandoNotice> rando_notices_;
+    // Remember cursor: each menu's last choice (C26B), by the address its
+    // cursor loop returns to, and for spells and battle commands the member;
+    // the menu whose loop is running; the item list opening (00:34EB).
+    std::map<std::uint32_t,std::uint8_t> cursor_memory_;
+    std::optional<std::uint32_t> cursor_key_;
+    bool item_list_opening_=false;
+    // Hover button: a search of the game's run from the world map's button,
+    // with what it changes put back if it finds nothing.
+    struct HoverTrip { std::uint16_t sp; bool boarding; std::uint16_t af,bc,de,hl; std::uint8_t slot2,tile; };
+    std::optional<HoverTrip> hover_trip_;
     std::optional<std::string> rando_current_;
-    bool rando_sticky_=false;                    // the current notice waits for a button
+    bool rando_sticky_=false;                    // the current notice waits for a button (every one, since 2026-12-06)
     bool rando_buttons_held_=false, rando_swallow_=false;
     std::uint64_t rando_frames_=0,rando_notice_from_=0,rando_notice_until_=0;
     struct RetroUiState {

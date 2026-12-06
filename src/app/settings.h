@@ -19,6 +19,8 @@ struct SettingsRecord {
     InterfaceMode interface_preference=InterfaceMode::original;
     bool revealed_map=false;   // the automap shows each floor whole (with automap on)
     bool door_keys=false;      // facing a locked or magic door, a button opens it when the bag holds its key
+    bool remember_cursor=false;   // menus reopen where their cursor was left (this session)
+    bool hover_button=false;      // on the world map a button boards or leaves the Hovercraft
     bool operator==(const SettingsRecord&) const = default;
 };
 struct SettingsImage {
@@ -29,7 +31,7 @@ struct SettingsImage {
     std::optional<SettingsRecord> select(std::string_view digest) const;
     std::optional<game::Options> matching(std::string_view digest) const;
 };
-// Format 8 adds the door keys switch (0 or 1) after the interface field. Format 7 allows 2 in the automap field (on, revealed). Format 6 adds the interface preference after widescreen. Format 5 allows FILL in the widescreen field added in format 3. The
+// Format 9 adds the remember cursor and hover button switches (0 or 1) after door keys. Format 8 adds the door keys switch (0 or 1) after the interface field. Format 7 allows 2 in the automap field (on, revealed). Format 6 adds the interface preference after widescreen. Format 5 allows FILL in the widescreen field added in format 3. The
 // unpublished format 4 has a retired switch after the binary widescreen
 // field. Formats 1 and 2 have no widescreen field. Writes use the oldest
 // format covering all records (2, 3, 5, 6 or 7). At most 1,024 bytes.

@@ -153,7 +153,7 @@ void five_choice_frames(const RomFont& font,Language language) {
     rig.down();check(rig.tap({.accept=true})==LanguageAction::close,"Cancel follows Save");
     OptionsMenu menu;menu.open({},false);menu.update({},0);
     menu.update({.up=true},1);menu.update({},2);menu.update({.up=true},3);menu.update({},4);menu.update({.up=true},5);
-    check(menu.selected()==options_layout::language_row && menu.first_visible()==3,"language selected on scrolled page");
+    check(menu.selected()==options_layout::language_row && menu.first_visible()==5,"language selected on scrolled page");
     for(auto p:{P::sms_english,P::sms_literal,P::portuguese}) {
         menu.set_language(p,{true,true,true},true);
         menu.render(pixels,font,language);

@@ -270,6 +270,32 @@ page row: choosing it turns the page instead of returning an item, and every
 other row returns its number minus one. With fewer items the row number is
 returned as it is (**ROM static**).
 
+**Menu cursor (an option).** **Host.** With the Menu cursor switch on,
+`00:2D51`, `00:2DA5` and `00:34EB` (the item list's opener, which sets the
+choice before the loop starts) are observed entries. On each entry the host
+reads the caller's return address and keeps one remembered choice per menu:
+the field menu's commands (`00:1C02`), the item action (`00:21E7`), the member
+choices of Status, Magic, item use and Equip (`00:1CA4`, `00:1D50`,
+`00:2346`, `00:26F1`) and of `00:3682` (`00:1AB5`, `00:1AE2`, `00:1E32`,
+`00:20C7`), the field spells per member (`00:1D93` with `$C2C2`), the battle
+commands and the battle spells per actor (`00:10A9` and `00:1A1C` with
+`$C267`), and the item list only when it is first opened (`00:350F` after
+`00:34EB`; a page turn re-enters `00:2DA5` and keeps its own choice). While
+such a loop runs with the selection on, every frame wait copies `$C26B` into
+that menu's memory. When the menu is entered again, its kept choice, never
+above `$C26E`, goes into `$C26B`; for `00:2D51` the host does the loop's own
+start (selection on, blink counter and the choice's high bytes cleared, HL
+and A as the loop leaves them) and resumes at its first wait, `00:2D60`.
+Shops (`00:392B`, `00:3797`), the hospital and the church (`00:29A6`,
+`00:2AA8`), the save slots (`00:39D5`), yes/no (`00:37C3`, `00:3A46`,
+`00:2D1D`) and the title (`00:05E4`) are not remembered. The memory lasts for
+the session (**Maintainer decision, 2026-12-06**). Because `00:2DA5` is
+observed, the page turn's jump back into it (`00:2E37`) leaves its segment
+through `00:2E5F` instead of rendering it inline. **ROM run.**
+`menu_cursor_session` opens the field menu in each cartridge's
+first-dungeon recording, moves the cursor, closes and reopens it: with the
+switch on it reopens on the command it was left on, with it off on the first.
+
 **Yes or no (`00:2D19`).** It opens the yes/no window, waits for the choice with
 the cursor loop, closes the window and returns the answer with the flags set
 from it (**ROM static**). The registers BC are saved around it.

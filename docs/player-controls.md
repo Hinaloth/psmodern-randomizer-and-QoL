@@ -93,7 +93,7 @@ speed. `1x` is unchanged: it always runs at the console's own rate.
 ## In-game options
 
 Press Options (`Escape` or controller `Y` by default) while walking freely in a
-town, on the world map, or in a dungeon. The nine options scroll through seven visible rows.
+town, on the world map, or in a dungeon. The twelve options scroll through seven visible rows.
 The list on the left shows each active value in grey,
 the choices for the selected row beside it (current choice in yellow), and a
 description at the bottom whose last line shows the save state (`SAVES ON
@@ -109,6 +109,8 @@ the windows and the music keeps playing.
 | EXP / Meseta | 100, 200, 400% | Experience and meseta awarded per fight. Characters still gain at most one level per fight. |
 | Automap | Off, On, Revealed (`NAO`, `SIM`, `REVELADO`) | Enables the dungeon floor map (`M` / `X`). Revealed shows each floor whole. Off is the original game. |
 | Door keys | Off, On (`NAO`, `SIM`) | In a dungeon, button 1 or 2 opens a locked door when the Dungeon Key or the Miracle Key is in the bag, and a magic door when the Miracle Key is, as a plain door opens. Off is the original game (the key is used from the field menu). |
+| Menu cursor (`CURSOR`) | Off, On (`NAO`, `SIM`) | The field menu, the item, magic and member lists and the battle commands open where you left their cursor, for the rest of the session (each battle command and spell list per character). Shops, inns and yes/no questions still open at the top. Off is the original game. |
+| Hover button (`HOVERCRAFT`) | Off, On (`NAO`, `SIM`) | On a world map, button 1 or 2 while facing the sea with the Hovercraft in the bag boards it; aboard, facing land, it gets off. It works where the item would, on the side you face; anywhere else the button opens the field menu as usual. Off is the original game. |
 | Widescreen | Off, On, Fill (`NAO`, `SIM`, `TOTAL`) | Off gives the original picture. On uses whole steps. Fill fits the wide picture into the available space with light smoothing. |
 | Interface | Original, Enhanced (`ORIGINAL`, `NOVA` in Portuguese) | Changes the game windows when you return to exploration. Original is the default. |
 | Controls | - | Button 1 opens the Controls screen to remap keys and buttons. |

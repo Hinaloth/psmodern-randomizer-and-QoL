@@ -80,7 +80,7 @@ void plan() {
             check(own || native_first.count(unit),"unit "+name(unit)+" is not its own entry");
         }
     }
-    check(total==178,"178 planned map segments");
+    check(total==180,"180 planned map segments");
     check(entries.count(map::options_boundary)==0,"00:0B14 is not a planned entry");
 }
 
@@ -106,7 +106,7 @@ void registrations_together() {
     }
     check(all.entries().size()==registered,"the six parts register distinct entries");
     app::guard_observed_instructions(all);
-    std::cout<<registered<<" of 178 planned map segments registered; plan and registrations pass the base checks.\n";
+    std::cout<<registered<<" of 180 planned map segments registered; plan and registrations pass the base checks.\n";
 }
 
 // Milestone 14: nothing stays native. The list of native stretches is empty, and

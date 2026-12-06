@@ -128,6 +128,14 @@ on both cartridges in the tests, one route each, without a stop.
   locked or magic door when the bag holds its key, through the game's own
   opening routine with the value the key's use gives it; off is the original
   (the key is used from the field menu).
+- **Menu cursor (an Options switch).** The field menu, its lists (items,
+  magic, the member choices) and the battle commands and spells reopen where
+  their cursor was left, for the session; shops, inns, saves and yes/no
+  questions keep the original top line.
+- **Hover button (an Options switch).** On a world map, button 1 or 2 boards
+  the Hovercraft when the party faces the sea with it in the bag, and gets
+  off when it faces land, through the game's own placement searches; anything
+  else opens the field menu.
 - **Options (off by default):** two flags after the ROM path, each a percentage
   of the original (100 is the original game): `--encounter-rate` 0, 25, 50, 100
   or 200 (how often random fights start, on the map and in dungeons; story and
@@ -138,7 +146,7 @@ on both cartridges in the tests, one route each, without a stop.
 - **In-game options:** the Options shortcut (Escape or Y) opens one page of
   three windows in the game's own style (cartridge font and borders) during
   free exploration in towns, on the world map and in dungeons; the scene stays
-  behind it and music continues. The nine rows scroll through seven visible
+  behind it and music continues. The twelve rows scroll through seven visible
   slots. INTERFACE follows WIDESCREEN, and CRT TV follows SOUND. The current
   value appears in grey on the left and in yellow in the choice window.
   The bottom window explains the row and reports whether the choice is saved.

@@ -25,7 +25,10 @@ struct Adder {
     template<class Logic> void operator()(RoutineEntry entry, RoutineEntry unit, std::vector<SegmentExit> exits,
                                           mk::Permissions permissions, Logic logic) const {
         auto spec=mk::segment(unit,std::move(exits),permissions);
-        spec.observe_entry=retro_window_entry(entry.address);
+        // 00:34EB too: with Remember cursor the host marks the item list as
+        // opening, so the choice is put back at the list's loop (00:2DA5)
+        // but not after a page turn.
+        spec.observe_entry=retro_window_entry(entry.address) || (entry.bank==0 && entry.address==0x34EB);
         mk::add_segment(registry,entry,std::move(spec),std::move(logic));
     }
 };
