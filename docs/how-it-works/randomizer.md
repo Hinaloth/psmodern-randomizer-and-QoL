@@ -248,6 +248,12 @@ closes and stays until a fresh press of button 1 or 2, which the game does
 not receive; a blinking arrow marks it. The timed notices (joins, money)
 wait while the game runs one of the session's calls.
 
+**Maintainer decision (2026-12-06).** Every note behaves as a hint does: it
+stays, with the blinking arrow, until a press of button 1 or 2 that starts
+after it has been up for half a second (30 frames; the game does not see
+that press), or for 30 seconds (1,800 frames), and then the next queued note
+takes its place.
+
 **ROM static.** A chest gives its item with `00:293F`: `ld hl,B592` (bank 12,
 "YOU FOUND ]." where `]` is the name of the item in `$C2C4`), `call 31CF`
 (opens the dialogue window if `$C2D3` is clear, prints, waits),

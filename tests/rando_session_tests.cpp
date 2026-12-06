@@ -56,6 +56,11 @@ void run(const std::vector<std::uint8_t>& image, const replay::Recording& rec, c
                 big_flag=static_cast<std::uint16_t>(image[r+2]|(image[r+3]<<8));
             }
         check(big_flag!=0,"the seed holds the 10,000 bundle");
+        // The other bundles go back to the original contents: the recording
+        // opens chests on its own, and a note waiting for a press would take
+        // one of its presses.
+        for(std::size_t i=0;i<placement.contents.size();++i)
+            if(placement.contents[i].xp && placement.contents[i].xp!=10000) placement.contents[i]=rando::original_content(catalog.locations()[i]);
         // Suelo gives a known item; Myau's join gives a companion.
         std::size_t healer=0, myau=0;
         for(std::size_t i=0;i<catalog.locations().size();++i) {
@@ -96,8 +101,14 @@ void run(const std::vector<std::uint8_t>& image, const replay::Recording& rec, c
         std::uint16_t shop_money=0;
         bool message_text_gone=false;
         bool healer_item=false, myau_joined=false, odin_joined=false, saw_notice=false, odin_named=false;
+        std::uint64_t note_since=0, timed_since=0, timed_gone=0; std::string note_text;
         for(std::uint64_t n=0;n<rec.frames;++n) {
             auto input=rec.input_at(n);
+            if(d.rando_notice() && *d.rando_notice()!=note_text) { note_text=*d.rando_notice(); note_since=n; }
+            if(!d.rando_notice()) note_text.clear();
+            if(timed_since && !timed_gone && note_since!=timed_since) timed_gone=n;
+            if(timed_since && n==timed_since+1790) check(d.rando_notice() && note_since==timed_since,"a note left alone is still up after 29.8 seconds");
+            const bool shop_at_pressing=shop_at && !shop_back;
             // From the first event on, the party stands still on the map: the
             // recording never saw what the seed changes. The test presses the
             // button in pulses while a window is open, and once for the hint.
@@ -106,6 +117,15 @@ void run(const std::vector<std::uint8_t>& image, const replay::Recording& rec, c
                 if(m.peek(0xC2D3)!=0) input.pads[0].two=(n/4)%2==0;
                 if(shop_at && !shop_back) input.pads[0].two=(n/4)%2==0;     // yes, then the first row
                 if(hint_at && n==hint_at+400) input.pads[0].two=true;
+                // Notes stay until a press (or 30 seconds): any but the hint,
+                // whose own check presses at 400 frames, is dismissed after 40.
+                const bool hint=d.rando_notice() && (d.rando_notice()->rfind("Hint: ",0)==0 || d.rando_notice()->rfind("Dica: ",0)==0);
+                // The first level-up note is left alone: it must go by itself after 30 seconds.
+                const bool timed=d.rando_notice() && (d.rando_notice()->find(" reached level ")!=std::string::npos ||
+                                                      d.rando_notice()->find(" chegou ao nível ")!=std::string::npos) && !timed_since;
+                if(d.rando_notice() && !hint && !timed && !(timed_since && note_since==timed_since) && n>=note_since+40 && n<note_since+42 &&
+                   !shop_at_pressing) input.pads[0].one=true;
+                if(timed && !timed_since) timed_since=note_since;
             }
             const auto out=d.run(input);
             check(!d.stopped(),"the game stopped at frame "+std::to_string(n)+": "+d.stopped().value_or(""));
@@ -142,7 +162,8 @@ void run(const std::vector<std::uint8_t>& image, const replay::Recording& rec, c
             if(message_closed && !suelo_noted && received()) { suelo_noted=n<=message_closed+600; suelo_note=n; }
             // Nothing opens: the party stays on the map.
             if(message_closed && n<=message_closed+120 && m.peek(0xC202)!=9) stayed_on_map=false;
-            if(message_closed && !hint_at && d.rando_notice_waits()) {
+            if(message_closed && !hint_at && d.rando_notice_waits() &&
+               (d.rando_notice()->rfind("Hint: ",0)==0 || d.rando_notice()->rfind("Dica: ",0)==0)) {
                 hint_at=n;
                 check(d.rando_notice()->rfind("Hint: ",0)==0 || d.rando_notice()->rfind("Dica: ",0)==0,"the hint is shown");
             }
@@ -268,6 +289,8 @@ void run(const std::vector<std::uint8_t>& image, const replay::Recording& rec, c
         for(unsigned k=0;k<m.peek(rando::party::inventory_count);++k) tokens+=m.peek(static_cast<std::uint16_t>(rando::party::inventory+k))==rando::item::xp_token;
         check(tokens==0,"the EXP placeholder left the bag");
         check(m.peek(0xC202)==9,"the party is on the map");
+        check(timed_since && timed_gone>=timed_since+1800 && timed_gone<=timed_since+1802,
+              "a note left alone gives way after 30 seconds ("+std::to_string(timed_since)+" to "+std::to_string(timed_gone)+")");
         std::filesystem::remove_all(folder);
         std::cout<<(enhanced ? "Enhanced" : "Original")<<": events at frame "<<first_event<<", placeholder at "<<token_at<<", Suelo's item "<<message_at<<" (note "<<suelo_note<<")"
                  <<", hint "<<hint_at<<"-"<<hint_gone<<", gift "<<gift_at<<"/"<<gift_named<<"/"<<gift_landed<<"/"<<gift_back

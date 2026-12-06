@@ -441,11 +441,13 @@ FrameOutput FrameDriver::run(const FrameInput& input,bool last_in_batch) {
     if(rando_) {
         ++rando_frames_;
         const bool buttons=input.pads[0].one || input.pads[0].two;
-        if(rando_current_ && rando_sticky_) {
-            // A hint: a press that starts after it has been up half a second
-            // takes it away; the game does not see that press.
+        if(rando_current_) {
+            // A note (a hint too) stays up until a press that starts after it
+            // has been up half a second, which the game does not see, or for
+            // 30 seconds; then the next one comes, if any (maintainer, 2026-12-06).
             if(buttons && !rando_buttons_held_ && rando_frames_>=rando_notice_from_+30) { rando_current_.reset(); rando_swallow_=true; }
-        } else if(rando_current_ && rando_frames_>=rando_notice_until_) rando_current_.reset();
+            else if(rando_frames_>=rando_notice_until_) rando_current_.reset();
+        }
         rando_buttons_held_=buttons;
         if(rando_swallow_) {
             if(buttons) { rando_input.pads[0].one=rando_input.pads[0].two=false; }
@@ -453,8 +455,8 @@ FrameOutput FrameDriver::run(const FrameInput& input,bool last_in_batch) {
         }
         if(!rando_current_ && !rando_call_ && !rando_notices_.empty()) {
             auto next=std::move(rando_notices_.front()); rando_notices_.pop_front();
-            rando_current_=std::move(next.text); rando_sticky_=next.sticky; rando_notice_from_=rando_frames_;
-            rando_notice_until_=rando_frames_+(rando_current_->size()>40 ? 360 : 180);
+            rando_current_=std::move(next.text); rando_sticky_=true; rando_notice_from_=rando_frames_;
+            rando_notice_until_=rando_frames_+30*60;
         }
     }
     if(stopped_)throw std::logic_error("The game stopped; the session cannot continue.");

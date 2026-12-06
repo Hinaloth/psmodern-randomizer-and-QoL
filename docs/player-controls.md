@@ -506,7 +506,9 @@ In every seed, companions join in their usual order, Myau, Odin and then
 Noah, whichever event brings them. What people give you, story gifts and
 dungeon sellers included, is named in a note at the bottom of the screen
 ("Received …"), since their own words still name the original item; a
-companion joining, money and hints appear there too. The game's text is
+companion joining, money and hints appear there too. Each note stays, with a
+blinking arrow, until you press button 1 or 2 (that press only closes the
+note) or for 30 seconds; then the next one, if any, takes its place. The game's text is
 never changed. The screen remembers the last seed you started and says
 when that seed already has a save, which Start then continues.
 
