@@ -193,7 +193,9 @@ try {
 
 	$sourceLocation = "$github/tree/$head (commit $head)"
 	if ($BuildDir) { $sourceLocation = "Local test build based on commit $head. Use the matching source snapshot beside the package." }
-@"
+	# The here-string takes this script's own line endings (LF under
+	# .gitattributes), so the notice is normalized to CRLF for Windows.
+	$notice = @"
 PSModern $version - third-party notices
 
 PSModern is free software under the GNU General Public License version 3 or
@@ -226,7 +228,8 @@ Package versions:
   $packages
 
 No Phantasy Star data is included; bring your own cartridge dump.
-"@ | Set-Content -Encoding ascii -LiteralPath (Join-Path $stage 'THIRD-PARTY.txt')
+"@
+	$notice -replace "`r?`n", "`r`n" | Set-Content -Encoding ascii -LiteralPath (Join-Path $stage 'THIRD-PARTY.txt')
 
 	# The staged program must report its version with only System32 on PATH.
 	$info = New-Object System.Diagnostics.ProcessStartInfo

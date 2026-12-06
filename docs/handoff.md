@@ -20,9 +20,13 @@ and the [macOS packaging run](https://github.com/carbiecarbie/psmodern/actions/r
 passed. All three assets downloaded from the release matched their local
 SHA-256. Evidence is in `../release-1.6.1/`.
 
-The packaged `THIRD-PARTY.txt` now mixes CRLF and LF line endings: under
-`.gitattributes`, `tools/package-release.ps1` is checked out with LF, and its
-here-string keeps the script's line endings. The text is unchanged.
+The published 1.6.1 Windows ZIP's `THIRD-PARTY.txt` mixes CRLF and LF line
+endings, with unchanged text: under `.gitattributes`, `tools/package-release.ps1`
+is checked out with LF, and its here-string kept the script's line endings.
+The script now normalizes that notice to CRLF; a `-BuildDir` test package
+produced a CRLF-only notice with the same text. The Android and macOS
+notices are LF-only, as before.
+
 RecompLauncher catalog approval is tracked separately; the README badge links
 to the launcher home until the project has a catalog ID. The next milestone
 awaits a maintainer decision.
