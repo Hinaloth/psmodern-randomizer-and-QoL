@@ -6,18 +6,24 @@
 
 namespace psmodern::app {
 Buttons keyboard(const Keys& k) { return {{k[0],k[1],k[2],k[3],k[4],k[5]},k[6],k[7]}; }
+int wide_columns(int width,int height) {
+    const int scale=std::min(height/picture_height,width/wide_min_columns);
+    if (scale>=1) return std::min(wide_width,(width/scale)/2*2);
+    return std::clamp(width/2*2,wide_min_columns,wide_width);
+}
 Viewport viewport(int w,int h,int canvas) {
-    if (canvas!=picture_width && canvas!=wide_width) throw std::invalid_argument("Unsupported canvas width.");
+    if (canvas!=picture_width && (canvas<wide_min_columns || canvas>wide_width || canvas%2))
+        throw std::invalid_argument("Unsupported canvas width.");
     const int scale=std::max(1,std::min(w/canvas,h/picture_height));
     return {(w-canvas*scale)/2,(h-picture_height*scale)/2,canvas*scale,picture_height*scale,scale};
 }
-WindowRect fill_viewport(WindowRect area) {
+WindowRect fill_viewport(WindowRect area,int columns) {
     if (area.width<=0 || area.height<=0) return {};
     const auto by_width=std::int64_t(area.width)*wide_height;
-    const auto by_height=std::int64_t(area.height)*wide_width;
+    const auto by_height=std::int64_t(area.height)*columns;
     int width=area.width,height=area.height;
     if (by_width<=by_height)
-        height=std::clamp(static_cast<int>((by_width+wide_width/2)/wide_width),1,area.height);
+        height=std::clamp(static_cast<int>((by_width+columns/2)/columns),1,area.height);
     else
         width=std::clamp(static_cast<int>((by_height+wide_height/2)/wide_height),1,area.width);
     return {area.x+(area.width-width)/2,area.y+(area.height-height)/2,width,height};

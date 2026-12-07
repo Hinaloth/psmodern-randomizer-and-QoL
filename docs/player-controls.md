@@ -250,10 +250,13 @@ ON and FILL (NAO, SIM and TOTAL in Portuguese). OFF is the default. The
 choice takes effect when you leave Options and is saved with your other options.
 
 - **Where it applies.** With ON or FILL the world map, the towns and the
-  spaceship flight between planets are
-  shown at 344 by 192 pixels, slightly wider than 16:9, with the original 256 pixels in the middle and 44
-  more on each side, drawn from the map (in space, from the stars) with the game's own tiles
-  and colours, including the 8 pixels on the left that the cartridge leaves blank. Walking
+  spaceship flight between planets show 320 to 344 columns on Windows and
+  macOS, with the original 256 in the middle and 32 to 44 more on each side.
+  The picture shows as many columns as fit at the largest whole-number scale,
+  and ON and FILL show the same columns. On Android it always shows all 344.
+  The extra view uses the game's map tiles and
+  colours (or stars in space) and includes the 8 pixels on the left that the
+  cartridge leaves blank. Walking
   past the edge of a town shows what the game has there; the world maps wrap
   around. In space the sides repeat the stars: those at the right of the
   middle are the same as those at the left. Battles, dialogue, shops,
@@ -269,10 +272,10 @@ choice takes effect when you leave Options and is saved with your other options.
   window. The two can look identical at a whole-number fit. Resize the window,
   maximize it or go fullscreen to see the difference. On a 1920 by 1080
   output, ON draws 1720 by 960 and FILL draws 1920 by 1072, with four black
-  pixels above and below. On a 1366 by 768 output, ON draws 1032 by 576 and
-  FILL draws 1366 by 762. FILL keeps the picture's proportions, so some
-  outputs still have bars. If the renderer cannot create the texture FILL
-  needs, the picture uses ON's scaling.
+  pixels above and below. On a 1366 by 768 output, both draw 1360 by 768.
+  On a 1920 by 1200 output, both draw 1920 by 1152. FILL keeps the picture's
+  proportions, so some outputs still have bars. If your graphics setup
+  cannot use FILL, the picture uses ON's scaling.
 - **Recording.** While recording, the Options shortcut is ignored, so the
   row cannot be changed: the game stays exactly as the cartridge ran it.
 - **The game never notices.** WIDESCREEN only changes what is shown. See

@@ -102,11 +102,13 @@ The window title shows the active language, rates, speed and shortcut bindings
 (localized to the active language). The picture lives on one
 344x192 canvas and texture (milestone 10): the 256x192 original picture uses
 its first 256 columns with nearest-neighbour integer scaling, centred with
-black bars in a resizable window initially 768x576; with the widescreen
-mode ON or FILL, all 344 columns are shown and the 256-column centre sits at
-x 44 (`src/app/host.h`, `src/app/sdl_host.h`). OFF and ON use `viewport` with
-whole-number scaling. FILL uses `fill_viewport` with drawable pixels on each
-presentation. Only a canvas-width change snaps a normal window to its current
+black bars in a resizable window initially 768x576. The widescreen canvas
+holds the 256-column centre at x 44 (`src/app/host.h`, `src/app/sdl_host.h`).
+On desktop, ON and FILL show the middle 320 to 344 columns. The host picks
+the widest even crop that fits at the largest whole-number scale for 320x192.
+OFF and ON use `viewport` with whole-number scaling. FILL uses `fill_viewport`
+with the selected columns and drawable pixels on each presentation.
+Only a canvas-width change snaps a normal window to its current
 whole-number scale, lowered until it fits the usable display bounds. A
 maximized, minimized or fullscreen window keeps its size. Alt+Enter toggles
 borderless desktop fullscreen.
@@ -467,12 +469,14 @@ it reads and why. In the code:
   [Program](#program)) manage the canvas and window. ON and FILL use the
   same canvas, including the 256-column overlays and any black side bands.
 - `present` uses the nearest source texture directly at an exact integer
-  fit. At fractional sizes FILL expands the full canvas by the ceiling of
-  the larger of the two destination scale ratios, then draws the result
+  fit. At fractional sizes FILL expands the selected columns by the ceiling
+  of the larger of the two destination scale ratios, then draws the result
   with linear sampling. The display caches the intermediate for that
-  multiple and releases it on renderer reset or destruction. If the
-  renderer lacks target support or allocation fails, the host uses ON and
-  writes one diagnostic for the display. The upload stays at canvas size.
+  multiple and column count and releases it on renderer reset or destruction.
+  If the renderer lacks target support or allocation fails, the host uses ON
+  and writes one diagnostic for the display. The upload stays at canvas size.
+  CRT TV uses the same source crop and destination. An explicit target
+  keeps the full width of the uploaded canvas.
 - `touch_layout` uses the same `fill_viewport` for Android. In landscape,
   hidden controls leave the entire safe area available. Visible controls
   keep the original layout and reserve the space around the central 256

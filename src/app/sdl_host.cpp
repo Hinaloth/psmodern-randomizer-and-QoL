@@ -184,6 +184,7 @@ void recreate_picture_texture(Display& display) {
     display.crt_warned=false;
     display.fill_texture.reset();
     display.fill_multiple=0;
+    display.fill_columns=0;
     display.texture.reset(SDL_CreateTexture(display.renderer.get(),SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_STREAMING,wide_width,wide_height));
     sdl_check(bool(display.texture),"Creating picture texture");
     sdl_check(SDL_SetTextureScaleMode(display.texture.get(),SDL_ScaleModeNearest)==0,"Setting nearest-neighbour scaling");
@@ -231,7 +232,8 @@ void apply_canvas(Display& display,WidescreenMode mode) {
     if (was_wide==wide) return;
     auto* window=display.window.get();
     int ow,oh; sdl_check(SDL_GetRendererOutputSize(display.renderer.get(),&ow,&oh)==0,"Reading output size");
-    const int scale=viewport(ow,oh,canvas_width(was_wide)).scale;
+    // The scale the picture had: a wide window shows wide_columns of the canvas.
+    const int scale=viewport(ow,oh,was_wide ? wide_columns(ow,oh) : picture_width).scale;
     SDL_SetWindowMinimumSize(window,canvas_width(wide),picture_height);
     if (SDL_GetWindowFlags(window)&(SDL_WINDOW_FULLSCREEN|SDL_WINDOW_MAXIMIZED|SDL_WINDOW_MINIMIZED)) return;
     WindowRect current;
@@ -249,10 +251,10 @@ void apply_canvas(Display& display,WidescreenMode mode) {
 #endif
 }
 namespace {
-bool needs_fill_texture(WindowRect rect) {
-    return rect.width%wide_width!=0 || rect.height%wide_height!=0 || rect.width/wide_width!=rect.height/wide_height;
+bool needs_fill_texture(WindowRect rect,int columns) {
+    return rect.width%columns!=0 || rect.height%wide_height!=0 || rect.width/columns!=rect.height/wide_height;
 }
-bool prepare_unfiltered_fill(Display& display,WindowRect rect) {
+bool prepare_unfiltered_fill(Display& display,WindowRect rect,int columns) {
     if (rect.width<=0 || rect.height<=0) return true;
     auto* renderer=display.renderer.get();
     auto fallback=[&](const char* reason) {
@@ -263,15 +265,16 @@ bool prepare_unfiltered_fill(Display& display,WindowRect rect) {
         return false;
     };
     if (!SDL_RenderTargetSupported(renderer)) return fallback("renderer has no target textures");
-    if (!needs_fill_texture(rect)) return true;
-    const int multiple=std::max((rect.width-1)/wide_width,(rect.height-1)/wide_height)+1;
-    if (multiple==display.fill_multiple) return bool(display.fill_texture);
+    if (!needs_fill_texture(rect,columns)) return true;
+    const int multiple=std::max((rect.width-1)/columns,(rect.height-1)/wide_height)+1;
+    if (multiple==display.fill_multiple && columns==display.fill_columns) return bool(display.fill_texture);
 
     display.fill_texture.reset();
     display.fill_multiple=multiple;
+    display.fill_columns=columns;
     SDL_RendererInfo info{};
     if (SDL_GetRendererInfo(renderer,&info)!=0) return fallback(SDL_GetError());
-    const auto width=std::int64_t(multiple)*wide_width,height=std::int64_t(multiple)*wide_height;
+    const auto width=std::int64_t(multiple)*columns,height=std::int64_t(multiple)*wide_height;
     if (width>std::numeric_limits<int>::max() || height>std::numeric_limits<int>::max() ||
         (info.max_texture_width>0 && width>info.max_texture_width) ||
         (info.max_texture_height>0 && height>info.max_texture_height))
@@ -285,9 +288,9 @@ bool prepare_unfiltered_fill(Display& display,WindowRect rect) {
     return true;
 }
 }
-bool prepare_fill(Display& display,WindowRect rect) {
+bool prepare_fill(Display& display,WindowRect rect,int columns) {
     if (display.crt_enabled) return rect.width>0 && rect.height>0;
-    return prepare_unfiltered_fill(display,rect);
+    return prepare_unfiltered_fill(display,rect,columns);
 }
 namespace {
 void prepare_crt(CrtOutput& crt,SDL_Renderer* renderer,int canvas,const SDL_Rect& dest) {
@@ -333,27 +336,36 @@ void grille_geometry(CrtOutput& crt,const SDL_Rect& dest) {
         vertices[0]=a;vertices[1]=b;vertices[2]=c;vertices[3]=a;vertices[4]=c;vertices[5]=d;
     }
 }
-bool draw_crt(Display& display,int canvas,const SDL_Rect& dest) {
-    if (display.bands.size()!=std::size_t(canvas*picture_height)) return false;
+bool draw_crt(Display& display,const SDL_Rect& source,const SDL_Rect& dest) {
+    const int stride=canvas_width(display.wide_canvas());
+    if (display.bands.size()!=std::size_t(stride*picture_height)) return false;
     try {
         if (!display.crt) display.crt=std::make_unique<CrtOutput>();
         auto& crt=*display.crt;
+        const int canvas=source.w;
+        std::span<const std::uint32_t> pixels=display.bands;
+        if (canvas!=stride) {
+            crt.cropped_canvas.resize(canvas*picture_height);
+            for (int y=0;y<picture_height;++y)
+                std::copy_n(display.bands.data()+y*stride+source.x,canvas,crt.cropped_canvas.data()+y*canvas);
+            pixels=crt.cropped_canvas;
+        }
         auto* renderer=display.renderer.get();
         for (;;) {
             prepare_crt(crt,renderer,canvas,dest);
             if (!crt.texture) return false;
-            if (crt.last_canvas!=display.bands) {
-                void* pixels=nullptr;int pitch=0;
-                sdl_check(SDL_LockTexture(crt.texture.get(),nullptr,&pixels,&pitch)==0,"Locking CRT texture");
+            if (!std::ranges::equal(crt.last_canvas,pixels)) {
+                void* texture_pixels=nullptr;int pitch=0;
+                sdl_check(SDL_LockTexture(crt.texture.get(),nullptr,&texture_pixels,&pitch)==0,"Locking CRT texture");
                 try {
-                    auto* out=static_cast<std::uint32_t*>(pixels);
+                    auto* out=static_cast<std::uint32_t*>(texture_pixels);
                     if (crt.atlas)
-                        crt.filter.render_grille(display.bands,canvas,picture_height,dest.w,dest.h,
+                        crt.filter.render_grille(pixels,canvas,picture_height,dest.w,dest.h,
                                                 crt.plane_width,crt.plane_height,out,int(pitch/sizeof(*out)));
-                    else crt.filter.render(display.bands,canvas,picture_height,dest.w,dest.h,out,int(pitch/sizeof(*out)));
+                    else crt.filter.render(pixels,canvas,picture_height,dest.w,dest.h,out,int(pitch/sizeof(*out)));
                 } catch (...) { SDL_UnlockTexture(crt.texture.get());throw; }
                 SDL_UnlockTexture(crt.texture.get());
-                crt.last_canvas=display.bands;
+                crt.last_canvas.assign(pixels.begin(),pixels.end());
             }
             if (!crt.atlas) {
                 sdl_check(SDL_RenderCopy(renderer,crt.texture.get(),nullptr,&dest)==0,"Drawing CRT picture");
@@ -375,21 +387,24 @@ void present(Display& display,const PictureTarget* target,const std::function<vo
     auto* renderer=display.renderer.get();
     int w,h; sdl_check(SDL_GetRendererOutputSize(renderer,&w,&h)==0,"Reading output size");
     const int canvas=canvas_width(display.wide_canvas());
-    const auto v=viewport(w,h,canvas);
+    const int columns=!target && display.wide_canvas() ? wide_columns(w,h) : canvas;
+    const auto v=viewport(w,h,columns);
     PictureTarget picture{{v.x,v.y,v.width,v.height},false};
     if (target) picture=*target;
     else if (display.widescreen_mode==WidescreenMode::fill) {
-        const auto rect=fill_viewport({0,0,w,h});
-        if (prepare_fill(display,rect)) picture={rect,true};
+        const auto rect=fill_viewport({0,0,w,h},columns);
+        if (prepare_fill(display,rect,columns)) picture={rect,true};
     }
     const auto& r=picture.rect;
-    const SDL_Rect source{0,0,canvas,picture_height},dest{r.x,r.y,r.width,r.height};
+    const SDL_Rect source{(canvas-columns)/2,0,columns,picture_height},dest{r.x,r.y,r.width,r.height};
     sdl_check(SDL_SetRenderDrawColor(renderer,0,0,0,255)==0,"Setting black bars");
     sdl_check(SDL_RenderClear(renderer)==0,"Clearing picture");
-    if (r.width>0 && r.height>0 && !(display.crt_enabled && draw_crt(display,canvas,dest))) {
+    if (r.width>0 && r.height>0 && !(display.crt_enabled && draw_crt(display,source,dest))) {
         auto* texture=display.texture.get();
         const SDL_Rect* crop=&source;
-        if (picture.fill && needs_fill_texture(r) && (!display.crt_enabled || prepare_unfiltered_fill(display,r))) {
+        const int fill_columns=target ? wide_width : columns;
+        if (picture.fill && needs_fill_texture(r,fill_columns) &&
+            (!display.crt_enabled || prepare_unfiltered_fill(display,r,fill_columns))) {
             auto* intermediate=display.fill_texture.get();
             const int bound=SDL_SetRenderTarget(renderer,intermediate);
             const int copied=bound==0 ? SDL_RenderCopy(renderer,texture,&source,nullptr) : -1;
