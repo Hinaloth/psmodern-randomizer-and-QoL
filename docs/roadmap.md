@@ -57,6 +57,8 @@ Release 1.6.1 adds the RecompLauncher setup file to the Windows and macOS
 downloads (2026-12-05).
 Release 1.7.0 ships milestone 23's six more SMS Power! scripts and the
 first-save window fix on Windows, Android and macOS (2026-12-06).
+Release 1.8.0 makes the optional widescreen fit 16:10 screens on Windows and
+macOS (2026-12-07).
 
 ## Next milestones
 

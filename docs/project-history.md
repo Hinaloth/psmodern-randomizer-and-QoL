@@ -515,4 +515,19 @@ rendered through the presentation code matched the old ones at 1080p and
 1440p, and the Android project compiled for both ABIs. The maintainer
 played it on Windows, found the difference subtle on his 16:9 monitor, ran
 the 1366x768 case and approved all three decisions; his notes file was left
-empty. No release yet. Implementation: `7413dcb`.
+empty. Implementation: `7413dcb`; released as 1.8.0 (below).
+
+## Release 1.8.0 - Widescreen on 16:10 screens (2026-12-07)
+
+The release ships the issue 15 change on Windows x64, Android ARM64 and
+ARMv7 (signed APK, `versionCode 10800`) and universal macOS; Android behaves
+as in 1.7.0. The version commit `75d9b97` changed only the version and its
+tests, so the complete suite of `7413dcb` (480/480, no skip) was reused and
+the fast tests passed 208/208 on the release commit. Windows and macOS CI
+passed on it, the Windows zip ran with `PATH` limited to System32, and all
+three downloaded packages matched their local SHA-256. The macOS workflow
+needed three runs: two were cancelled after 15 minutes without a runner,
+the third succeeded. No play-test of the exact packages was held: the
+maintainer played a development build of the same code, and he authorized
+the release on 2026-12-07. Release tag `v1.8.0` points to `75d9b97`.
+[GitHub release](https://github.com/carbiecarbie/psmodern/releases/tag/v1.8.0)

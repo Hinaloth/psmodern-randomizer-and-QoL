@@ -9,13 +9,14 @@ language, the slot window and save dialogue that stayed on the screen after
 the first save into an unused slot.
 [Milestone 23 results](milestone-23-plan.md)
 
-The latest published release, **1.7.0** (2026-12-06), ships milestone 23:
-the six more SMS Power! v2.6.1 scripts, which its launcher downloads and
-installs with the two English ones, and the fix of the Enhanced windows left
-on the screen after the first save. It ships on Windows x64, Android ARM64
-and ARMv7 (signed APK, `versionCode 10700`), and macOS on Apple silicon and
-Intel.
-[GitHub release](https://github.com/carbiecarbie/psmodern/releases/tag/v1.7.0)
+The latest published release, **1.8.0** (2026-12-07), makes the optional
+widescreen fit 16:10 screens on Windows and macOS (issue 15) and changes
+nothing else. It ships on Windows x64, Android ARM64 and ARMv7 (signed APK,
+`versionCode 10800`), and macOS on Apple silicon and Intel. Release 1.7.0
+(2026-12-06) shipped milestone 23: the six more SMS Power! v2.6.1 scripts,
+which the launcher downloads and installs with the two English ones, and the
+fix of the Enhanced windows left on the screen after the first save.
+[GitHub release](https://github.com/carbiecarbie/psmodern/releases/tag/v1.8.0)
 
 Phantasy Star runs from the player's US Rev-A or Brazilian cartridge image.
 The whole game runs in C++ (milestone 14, see its [plan](milestone-14-plan.md)).
@@ -84,8 +85,7 @@ on both cartridges in the tests, one route each, without a stop.
   the picture shows 320 to 344 of those columns, as many as fit at the
   largest whole-number scale for 320, so a 16:10 screen is filled across its
   width (1920x1200 shows 320 columns at 6x); 16:9 outputs at 1080p to 4K
-  still show all 344 (issue 15, on `main` after release 1.7.0, not yet
-  released). On Android FILL
+  still show all 344 (issue 15, release 1.8.0). On Android FILL
   takes the whole safe area while the touch controls are hidden and fits
   beside them while they show. The choice is saved with the shared
   options; recording mode ignores the Options shortcut and keeps widescreen off.

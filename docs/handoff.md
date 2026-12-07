@@ -2,32 +2,25 @@
 
 Last updated: 2026-12-07
 
-[PSModern 1.7.0](https://github.com/carbiecarbie/psmodern/releases/tag/v1.7.0)
-is published, tagged at `09bd44b`, with milestone 23's six more SMS Power!
-scripts and the first-save window fix. Nothing is pending for it.
-RecompLauncher catalog approval is tracked separately.
+[PSModern 1.8.0](https://github.com/carbiecarbie/psmodern/releases/tag/v1.8.0)
+is published (2026-12-07), tagged at `75d9b97`: the optional widescreen fits
+16:10 screens on Windows and macOS (issue 15), nothing else changed.
+Nothing is pending for it. RecompLauncher catalog approval is tracked
+separately.
 
 No milestone is chosen next; the maintainer starts each one explicitly.
 
-## Issue 15: widescreen on 16:10 screens (accepted, not released)
+## Issue 15 (open)
 
-Accepted by the maintainer on 2026-12-07 after a Windows play-test and
-committed on `main` as `7413dcb`. With no new option, ON and FILL on Windows
-and macOS show 320 to 344 columns, as many as fit at the largest whole-number
-scale for 320; Android keeps 344. The complete suite passed 480/480 with no
-skip on that code. His notes file was left empty and his saved options hold
-ON only, so what he looked at is his word: he found the difference subtle on
-his 16:9 monitor, ran the 1366x768 case and approved all three decisions.
+The reply was posted on 2026-12-07. The issue stays open: the HD upscaling
+filter and texture packs are not done. Candidates for later (roadmap): the
+filter folded into the CRT TV row, the 16:10 fit on Android, Windows display
+scaling (the program declares no DPI awareness; not measured).
 
-- **No release is planned.** If one is made, run the real package scripts
-  (`tools/package-release.ps1`, `tools/package-android-release.ps1`); the
-  Android project compiled for both ABIs, but the release script's symbol
-  check was not run on this change.
-- **The reply on the issue is not posted.** A draft is in
-  `../issue15-wide/issue-answer-draft.md`; posting needs the maintainer's word.
-  The issue stays open: the filter and texture-pack suggestions are not done.
-- **Candidates for later** (roadmap): the filter folded into the CRT TV row,
-  the 16:10 fit on Android, Windows display scaling.
+About the release: no play-test of the exact packages was held (the
+maintainer approved a development build of the same code and authorized the
+release). The macOS workflow needed three runs because the first two never
+got a runner.
 
 ## Cleanup
 
@@ -36,8 +29,10 @@ Done on 2026-12-07 with the maintainer's word: the worktrees `../m23-wt`,
 the branch `milestone-23`, local and on GitHub, are removed.
 
 Left over: the worktree `../issue15-wt` (a copy of what is now committed)
-and the scratch folders `../issue15-wide` and `../issue15-playtest` can be
-removed with the maintainer's word. Also three empty folders, `../m23-review-a`, `../m23-review-c` and
+and the scratch folders `../issue15-wide`, `../issue15-playtest` and
+`../release-1.8.0` (packages, logs, downloaded copies) can be removed with
+the maintainer's word; the release notes are in
+`../releases/release-notes-1.8.0.md`. Also three empty folders, `../m23-review-a`, `../m23-review-c` and
 `../m23-review-d`, are held open by an idle process and can be deleted once
 it exits.
 
