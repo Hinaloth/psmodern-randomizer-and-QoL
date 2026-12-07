@@ -498,3 +498,21 @@ SHA-256. No play-test of the exact packages was held: the maintainer's
 reduced play-test used a test APK of the milestone build, and he authorized
 publication on 2026-12-06. Release tag `v1.7.0` points to `09bd44b`.
 [GitHub release](https://github.com/carbiecarbie/psmodern/releases/tag/v1.7.0)
+
+## Issue 15 - Widescreen on 16:10 screens (2026-12-07)
+
+A player asked for a 16:10 widescreen, an HD upscaling filter and texture
+packs. The maintainer chose the first and postponed the rest, because the
+Options page is already crowded. With no new option, ON and FILL on Windows
+and macOS now show the middle 320 to 344 of the 344 columns, as many as fit
+at the largest whole-number scale for 320: 1920x1200 shows 320 columns at 6x
+(1920x1152) where it showed 1720x960, and 1080p, 1440p and 4K outputs are
+unchanged pixel for pixel; 1366x768 now shows 340 columns at 4x. Android
+keeps all 344. GPT-6.2 Sol (high) wrote it from a brief and the orchestrator
+added the fix that returns a narrower wide window to OFF at the right scale.
+The complete suite passed 480/480 with no skip on the final build, frames
+rendered through the presentation code matched the old ones at 1080p and
+1440p, and the Android project compiled for both ABIs. The maintainer
+played it on Windows, found the difference subtle on his 16:9 monitor, ran
+the 1366x768 case and approved all three decisions; his notes file was left
+empty. No release yet. Implementation: `7413dcb`.

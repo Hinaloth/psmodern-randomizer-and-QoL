@@ -700,9 +700,14 @@ are story items whose names this chapter does not establish.
 
 **Maintainer decision.** Widescreen is an option, off by default (see
 [the controls](../player-controls.md#options-widescreen)). When it is on, the
-world map, the towns and the spaceship flight are shown 344 by 192 pixels, 16:9 in square pixels: the
+world map, the towns and the spaceship flight are drawn 344 by 192 pixels, 16:9 in square pixels: the
 original 256 columns in the middle, 44 more on each side, drawn from the map
-with the cartridge's own tiles and palette (in space, from the stars). Everything else keeps 256 pixels,
+with the cartridge's own tiles and palette (in space, from the stars). On
+Windows and macOS the screen then shows the middle 320 to 344 of those
+columns, as many as fit at the largest whole-number scale, so that a 16:10
+screen is filled across its width (**Maintainer decision**, 2026-12-07,
+issue 15); this crops the finished picture and reads nothing more from the
+game. Everything else keeps 256 pixels,
 centred. When it is off or in recording mode, nothing
 changes at all.
 
@@ -797,7 +802,8 @@ original blanks, are drawn from the map in widescreen, so the picture has no
 black stripe inside it; with the option off they stay blank as on the cartridge.
 
 **The window.** With the option on, the whole game, not only the map, uses the
-344-pixel window, so it does not change size while you play; the start screen
+wide window (344 pixels, or the 320 to 344 the screen's shape allows), so it
+does not change size while you play; the start screen
 and the screens that are not widened show 256 pixels in the middle. The
 Options window, the Controls and Language screens, the dungeon map and the
 speed mark stay 256 pixels wide in the middle, over bands that stay still.

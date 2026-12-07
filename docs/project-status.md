@@ -80,7 +80,12 @@ on both cartridges in the tests, one route each, without a stop.
   black bars; the start screen stays 256. While the option is on, the window
   keeps the wide size on every screen. ON scales the picture by whole steps;
   FILL (TOTAL in Portuguese, 1.4.0) scales it by a fraction to the largest
-  size that keeps its proportion, with light smoothing. On Android FILL
+  size that keeps its proportion, with light smoothing. On Windows and macOS
+  the picture shows 320 to 344 of those columns, as many as fit at the
+  largest whole-number scale for 320, so a 16:10 screen is filled across its
+  width (1920x1200 shows 320 columns at 6x); 16:9 outputs at 1080p to 4K
+  still show all 344 (issue 15, on `main` after release 1.7.0, not yet
+  released). On Android FILL
   takes the whole safe area while the touch controls are hidden and fits
   beside them while they show. The choice is saved with the shared
   options; recording mode ignores the Options shortcut and keeps widescreen off.
@@ -379,7 +384,8 @@ the [per-recording census](coverage.md).
   starfield wrapped as the video chip would draw it, so stars at the right
   repeat those at the left; on some routes the last take-off frames show map
   bands beside a partial top row of stars (at most 7 lines, 3 frames).
-- **No aspect correction of the picture** yet.
+- **No pixel aspect correction.** The picture keeps square pixels (decided
+  against on 2026-11-24, [milestone 18](milestone-18-plan.md) withdrawn).
 - **Translated scripts.** No native speaker has reviewed PSModern's own
   in-play text in French, Spanish, Catalan and German. The fit sweep does
   not cover the motion of the status, equipment, shop and save windows or of

@@ -73,6 +73,22 @@ Candidates left by milestone 23, none decided:
   battle magic list is open; the edges of the field menu and of "Who?" show
   under the status windows.
 
+Candidates left by issue 15 (2026-12-07, after the 16:10 widescreen fit), none
+decided:
+
+- **An HD upscaling filter** (an xBRZ-style pixel-art scaler), the issue's
+  second suggestion. The maintainer postponed it because the Options page is
+  already crowded. If it returns, fold it into the CRT TV row (off, CRT,
+  smooth) instead of adding a row, as milestone 18's lesson says; a filter
+  that needs shaders does not fit the renderer in use.
+- **The 16:10 fit on Android** with the touch controls hidden: today Android
+  keeps all 344 columns, because the touch layout is sized from the 44 extra
+  ones.
+- **Windows display scaling.** The program declares no DPI awareness, so on a
+  display scaled above 100% Windows may stretch the picture. Not measured.
+- **Texture packs**, the issue's third suggestion, belong to the modding
+  direction below.
+
 Candidates left by milestone 19, none decided and none needing a release:
 
 - **Narrowing the reasons.** 102 of the 426 reasons for segments no recording

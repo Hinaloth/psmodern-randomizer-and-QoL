@@ -57,7 +57,9 @@ jogo (`Escape` ou botão `Y` no controle durante a exploração):
   masmorra para ver os trechos já explorados do andar atual, salvo junto com
   cada partida.
 - **Tela larga (Widescreen):** amplia o mapa-múndi, as cidades e o voo da nave
-  para `344x192` usando os próprios mapas e tiles do cartucho. Batalhas, menus e
+  para até `344x192` usando os próprios mapas e tiles do cartucho (no Windows e
+  no macOS mostra de 320 a 344 colunas, conforme o formato da sua tela, então
+  telas 16:10 também ficam preenchidas). Batalhas, menus e
   masmorras continuam centralizados nos `256x192` originais. Escolha `SIM` para
   escala inteira (pixels nítidos) ou `TOTAL` para aproveitar mais da tela com
   uma leve suavização.

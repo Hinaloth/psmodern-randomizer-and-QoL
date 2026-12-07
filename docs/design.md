@@ -25,8 +25,10 @@ no longer waits for the map rewrite (sections 5.3 and 8), and section 5.4
 records the study's findings, the 344-pixel width, the town edges and the
 filled left column. Amended again on 2026-11-14 by the maintainer after his
 milestone 10 play-test: the spaceship flight between planets widens too
-(sections 2 and 5.4). Changes to this design need the maintainer's approval
-and are recorded here.
+(sections 2 and 5.4). Amended on 2026-12-07 by the maintainer (issue 15,
+after his play-test): on Windows and macOS the widescreen view shows 320 to
+344 columns according to the shape of the output (section 5.4). Changes to
+this design need the maintainer's approval and are recorded here.
 
 ## 1. What it is and why
 
@@ -295,9 +297,18 @@ From the milestone 10 study and the maintainer's decisions of
   town lies on a sheet of screens whose other screens are filler, which the
   original already shows near a town's edge; widescreen shows what the
   cartridge has there, with no clamp, no black and no repeated tile.
-- **The width:** 344 x 192 with square pixels, about 16:9; the original 256
-  pixels stay in the centre, 44 more on each side. Every other screen keeps
-  its 256 pixels, centred between black bars.
+- **The width:** the wide renderer draws 344 x 192 with square pixels, about
+  16:9; the original 256 pixels stay in the centre, 44 more on each side.
+  Every other screen keeps its 256 pixels, centred between black bars.
+- **Shape of the output** (maintainer decision, 2026-12-07, issue 15): on
+  Windows and macOS the presentation shows the middle 320 to 344 of those
+  columns, as many as fit at the largest whole-number scale that fits 320
+  columns, so a 16:10 screen (1920 x 1200 shows 320 columns at 6x) is filled
+  across its width with sharp pixels. 16:9 outputs at 1080p, 1440p and 4K
+  show all 344; 1366 x 768 shows 340 at 4x instead of 344 at 3x. ON and FILL
+  show the same columns. There is no new option or setting: the wide renderer
+  and the machine do not change. Android keeps all 344, because its touch
+  layout is sized from the 44 extra columns.
 - **The spaceship flight** (maintainer decision, 2026-11-14, after his
   play-test; it was first left out): the scene between planets (load
   `00:0A5C`, flight `00:086F`) widens, entered only from an interaction exit.

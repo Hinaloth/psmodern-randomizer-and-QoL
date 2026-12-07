@@ -53,7 +53,9 @@ controller `Y` while exploring):
 - **Dungeon automap:** press `M` (or controller `X`) inside a dungeon to view
   the parts of the current floor you have explored, saved alongside each slot.
 - **Widescreen:** widens the world map, towns, and spaceship flights to
-  `344x192` using the cartridge's own map data and tiles. Battles, menus, and
+  up to `344x192` using the cartridge's own map data and tiles (on Windows and
+  macOS it shows 320 to 344 columns to suit the shape of your screen, so 16:10
+  screens are filled too). Battles, menus, and
   dungeons stay centered in their original `256x192` frame. Choose `ON` for
   sharp integer scaling or `FILL` to use more of the screen with light
   smoothing.

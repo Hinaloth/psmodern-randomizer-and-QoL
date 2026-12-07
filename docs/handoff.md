@@ -9,13 +9,35 @@ RecompLauncher catalog approval is tracked separately.
 
 No milestone is chosen next; the maintainer starts each one explicitly.
 
+## Issue 15: widescreen on 16:10 screens (accepted, not released)
+
+Accepted by the maintainer on 2026-12-07 after a Windows play-test and
+committed on `main` as `7413dcb`. With no new option, ON and FILL on Windows
+and macOS show 320 to 344 columns, as many as fit at the largest whole-number
+scale for 320; Android keeps 344. The complete suite passed 480/480 with no
+skip on that code. His notes file was left empty and his saved options hold
+ON only, so what he looked at is his word: he found the difference subtle on
+his 16:9 monitor, ran the 1366x768 case and approved all three decisions.
+
+- **No release is planned.** If one is made, run the real package scripts
+  (`tools/package-release.ps1`, `tools/package-android-release.ps1`); the
+  Android project compiled for both ABIs, but the release script's symbol
+  check was not run on this change.
+- **The reply on the issue is not posted.** A draft is in
+  `../issue15-wide/issue-answer-draft.md`; posting needs the maintainer's word.
+  The issue stays open: the filter and texture-pack suggestions are not done.
+- **Candidates for later** (roadmap): the filter folded into the CRT TV row,
+  the 16:10 fit on Android, Windows display scaling.
+
 ## Cleanup
 
 Done on 2026-12-07 with the maintainer's word: the worktrees `../m23-wt`,
 `../m23-fit`, `../m23-review-a`, `../m23-review-c` and `../m23-review-d` and
 the branch `milestone-23`, local and on GitHub, are removed.
 
-Left over: three empty folders, `../m23-review-a`, `../m23-review-c` and
+Left over: the worktree `../issue15-wt` (a copy of what is now committed)
+and the scratch folders `../issue15-wide` and `../issue15-playtest` can be
+removed with the maintainer's word. Also three empty folders, `../m23-review-a`, `../m23-review-c` and
 `../m23-review-d`, are held open by an idle process and can be deleted once
 it exits.
 
