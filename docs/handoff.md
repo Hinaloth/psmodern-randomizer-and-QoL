@@ -1,6 +1,6 @@
 # Session handoff
 
-Last updated: 2026-12-06
+Last updated: 2026-12-07
 
 [PSModern 1.7.0](https://github.com/carbiecarbie/psmodern/releases/tag/v1.7.0)
 is published, tagged at `09bd44b`, with milestone 23's six more SMS Power!
@@ -9,15 +9,20 @@ RecompLauncher catalog approval is tracked separately.
 
 No milestone is chosen next; the maintainer starts each one explicitly.
 
-## Cleanup, with the maintainer's word
+## Cleanup
 
-The worktree `../m23-wt` and its branch `milestone-23` (merged, at the same
-commit as `main`) can be removed, and so can the snapshot worktrees
-`../m23-fit`, `../m23-review-a`, `../m23-review-c` and `../m23-review-d`.
+Done on 2026-12-07 with the maintainer's word: the worktrees `../m23-wt`,
+`../m23-fit`, `../m23-review-a`, `../m23-review-c` and `../m23-review-d` and
+the branch `milestone-23`, local and on GitHub, are removed.
 
-Kept outside the repository: evidence in `../m23-evidence/`, the play-test
-kit in `../m23-playtest/`, the release packages and logs in
-`../release-1.7.0/`, the release notes in
+Left over: three empty folders, `../m23-review-a`, `../m23-review-c` and
+`../m23-review-d`, are held open by an idle process and can be deleted once
+it exits.
+
+Kept outside the repository: evidence in `../m23-evidence/` (the suite and
+build logs of the removed worktrees are in its `build-logs/`), the plan
+review material in `../m23-plan/`, the play-test kit in `../m23-playtest/`,
+the release packages and logs in `../release-1.7.0/`, the release notes in
 `../releases/release-notes-1.7.0.md`.
 
 ## Lesson for the next milestone that adds source files
