@@ -172,7 +172,7 @@ std::string_view help(Setting row,Language language,bool script,SoundAvailabilit
     case Setting::map:return localized(language,"Shows explored parts of a dungeon.\nOpen it using the Map button.","Mostra as partes já exploradas.\nAbra com o botão do mapa na masmorra.");
     case Setting::widescreen:return localized(language,"Shows more of towns and maps.\nFill reaches the edges with smoothing.","Amplia a vista em cidades e no mapa.\nPreencher suaviza a imagem até a borda.");
     case Setting::windows:
-        return script ? localized(language,"The SMS Power! script uses Enhanced\nwhile it is active.","A tradução SMS Power! em uso requer\nas janelas Aprimoradas.")
+        return script ? localized(language,"The selected language uses Enhanced\nwhile it is active.","O idioma selecionado requer\nas janelas Aprimoradas.")
                       : localized(language,"Enhanced shows extra item and spell\ndetails in game windows.","Aprimoradas mostram mais detalhes\nde itens e magias nas janelas.");
     case Setting::sound:
         if(sound==SoundAvailability::failed)return localized(language,"FM stopped. It is available again\nafter restarting the game.","FM interrompido. Volta a ficar\ndisponível após reiniciar o jogo.");
@@ -320,7 +320,7 @@ MenuAction OptionsMenu::update(const MenuInput& input,double now) {
     case Setting::map:draft_.automap=!draft_.automap;break;
     case Setting::widescreen:draft_.widescreen=static_cast<WidescreenMode>(cycle(unsigned(draft_.widescreen),3,next));break;
     case Setting::windows:
-        if(!choice_script(language_))draft_.interface_mode=draft_.interface_mode==InterfaceMode::original ? InterfaceMode::enhanced : InterfaceMode::original;
+        if(!uses_enhanced_text(language_))draft_.interface_mode=draft_.interface_mode==InterfaceMode::original ? InterfaceMode::enhanced : InterfaceMode::original;
         break;
     case Setting::sound:
         if(sound_availability_==SoundAvailability::available)
@@ -346,7 +346,7 @@ void OptionsMenu::render(std::span<std::uint32_t> pixels,Language language) cons
         }
     } else {
         const auto visible_rows=rows(page_);
-        const bool script=choice_script(language_).has_value();
+        const bool script=uses_enhanced_text(language_);
         for(unsigned i=0;i<visible_rows.size();++i) {
             const int y=34+19*int(i);
             if(i==selected_)highlight(pixels,y);

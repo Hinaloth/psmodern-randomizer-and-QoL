@@ -57,8 +57,9 @@ int play(const SessionRoms& session,Display* launcher_display,const std::optiona
     auto language=session.host_language();
     failure_language=language;
     LanguageFile language_file(production_save_folder());
-    // A saved script that cannot run is offered as AUTO; the file keeps it.
-    auto preference=choice_script(session.preference) && !session.script_active() ? LanguagePreference::native : session.preference;
+    // An unavailable saved text choice plays as Automatic for this session.
+    auto preference=uses_enhanced_text(session.preference) && !session.available(session.preference) ?
+        LanguagePreference::native : session.preference;
     std::optional<SaveStore> store;
     try {
         store=open_shared_save(production_save_folder(),[&](const LegacySaves& saves) {
@@ -411,7 +412,8 @@ int play(const SessionRoms& session,Display* launcher_display,const std::optiona
                     controls_screen.open(controller.bindings());
                 } else if(action==MenuAction::language) {
                     languages.open(preference,session.available(LanguagePreference::english),
-                        session.available(LanguagePreference::portuguese),native_language(version),session.scripts(),false);
+                        session.available(LanguagePreference::portuguese),native_language(version),session.scripts(),
+                        false,session.japanese_available());
                 }
             }
             const auto count=clock.due(now());

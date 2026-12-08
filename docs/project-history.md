@@ -551,3 +551,13 @@ checked with an isolated profile and both cartridges. The APK uses the
 official 1.8.0 signer. The Mac package passed signature, version, and
 architecture checks. All three published files matched their local SHA-256.
 [GitHub release](https://github.com/carbiecarbie/psmodern/releases/tag/v1.9.0)
+
+## Milestone 25 - Original Japanese text on US Rev-A (2026-12-08)
+
+Japanese is a cartridge-language choice on US Rev-A. PSModern reads its
+game text and glyphs from the player's Japanese dump, enables Enhanced
+windows and shares saves with the other languages. FM has its own setting.
+The final build passed 485 normal checks and 378 playthrough checks. The
+maintainer accepted the Windows play-test and waived Android device testing.
+Closing commit: **Close milestone 25 with original Japanese text**.
+[Milestone 25 results](milestone-25-plan.md)

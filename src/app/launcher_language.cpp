@@ -14,12 +14,17 @@ void LauncherLanguage::roms(const RomList& list) {
     profile_=list.us ? RomVersion::us_rev_a : RomVersion::brazilian;
     refresh();
 }
+void LauncherLanguage::japanese_available(bool available) {
+    japanese_available_=available;
+    refresh();
+}
 ScriptSet LauncherLanguage::scripts() const { return installed_scripts(installed_); }
 ScriptId LauncherLanguage::credits_script() const {
     const auto chosen=choice_script(preference_);
     return chosen && installed_.available(*chosen) ? *chosen : ScriptId::en;
 }
 LanguagePreference LauncherLanguage::draft() const {
+    if(preference_==LanguagePreference::japanese && !japanese_available_)return LanguagePreference::native;
     const auto script=choice_script(preference_);
     return script && !installed_.available(*script) ? LanguagePreference::native : preference_;
 }
@@ -31,6 +36,10 @@ LauncherLanguage::SaveOutcome LauncherLanguage::save(LanguagePreference draft,La
     // Play reads the installation from disk again; so does Save, before
     // anything is written. A script that is gone keeps the previous bytes.
     if (reload_) installed_=reload_();
+    if(draft==LanguagePreference::japanese && !japanese_available_) {
+        refresh();
+        return {SaveResult::unavailable,{}};
+    }
     if (const auto script=choice_script(draft); script && !installed_.available(*script)) {
         refresh();
         return {SaveResult::unavailable,{}};
@@ -71,7 +80,9 @@ LauncherSaveReport save_from_screen(LauncherLanguage& state,LanguageScreen& scre
 }
 void LauncherLanguage::refresh() {
     const auto wanted=resolve_language(preference_,profile_);
-    if (const auto script=choice_script(preference_))
+    if (preference_==LanguagePreference::japanese)
+        language_=japanese_available_ ? Language::english : native_language(profile_);
+    else if (const auto script=choice_script(preference_))
         language_=installed_.available(*script) ? screen_language(preference_,profile_) : native_language(profile_);
     else language_=!list_ || list_->get(language_rom(wanted)) ? wanted : native_language(profile_);
 }

@@ -2,6 +2,42 @@
 
 Last updated: 2026-12-08
 
+## Milestone 25
+
+[Milestone 25](milestone-25-plan.md) was accepted on 2026-12-08. The
+maintainer completed the Windows play-test, waived the Android device
+play-test, and authorized closing and publishing the milestone. The
+maintainer chose US Rev-A as the playable base and
+the player's Japanese dump as the source of the original text and glyphs.
+Both dumps must be registered to choose Japanese. The same Japanese dump
+also supplies FM if the player enables it independently.
+
+The Japanese text reader, font, language picker, live switch and authored
+Enhanced help are integrated. PSModern's settings use English and the
+save-name editor uses the US Latin keyboard. The tested BR to Japanese to
+Automatic round trip kept the save, automap and selected FM audio.
+
+The first complete UCRT64 run (`ctest --test-dir build-rel -LE
+'^playthrough$' -j 16 --output-on-failure --no-tests=error`) returned 8 with
+484 passed, zero skips, and a stale `app_unit` watch-list assertion. Only the
+test expectation changed. The rebuilt `app_unit` passed in the `-L '^fast$'`
+rerun, which returned 0 with 208/208 passed and zero skips on the same
+production build. Both exits were awaited. Logs: `build-rel/m25-complete.log`
+and `build-rel/m25-fast-recheck.log`. The separate `-L '^playthrough$'` run
+returned 0 with 378/378 passed and zero skips. Its exit was awaited, and
+`build-rel/m25-playthrough.log` records the result.
+
+The fit sweep found zero remaining Japanese pixel-level issues. The real
+ending test resumes from the original US recording's pre-finale frame and
+checks Japanese portrait dialogue, native credits and the return to the title.
+
+The fixed test kit is in `../m25-playtest/`. The three Windows launchers and
+the standalone MesenCE Japanese reference launcher were opened and checked.
+The signed Android test APK passed package checks for ARM64 and ARMv7 with
+the official signer. No Android device was connected. The kit's `build.txt`
+records the artifact hashes and `Guia.md` describes the maintainer play-test.
+The closure is recorded in **Close milestone 25 with original Japanese text**.
+
 ## Milestone 24
 
 The maintainer accepted the Windows play-test and requested matching setup

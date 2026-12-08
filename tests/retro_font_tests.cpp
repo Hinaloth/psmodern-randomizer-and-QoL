@@ -3,10 +3,12 @@
 #include "app/retro_helpers.h"
 #include <algorithm>
 #include <array>
+#include <initializer_list>
 #include <iostream>
 #include <iterator>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 using namespace psmodern::app;
 using namespace psmodern::app::retro;
@@ -130,6 +132,84 @@ void test_layout() {
     box(image, -2, -2, 8, 8);
     check(image[0] == white && image[width + 1] == black && image[6] == cyan, "clipped box");
 }
+
+// Synthetic tiles exercise the decoder without retaining cartridge data.
+void put_font_packets(std::span<std::uint8_t> output, std::size_t rows,
+                      std::initializer_list<std::pair<std::size_t, std::uint8_t>> ink) {
+    for (unsigned plane = 0; plane < 4; ++plane) {
+        std::vector<std::uint8_t> data(rows);
+        if (plane == 1) for (auto [row, bits] : ink) data[row] = bits;
+        for (std::size_t i = 0; i < data.size();) {
+            const auto byte = data[i];
+            unsigned count = 1;
+            while (i + count < data.size() && count < 127 && data[i + count] == byte) ++count;
+            output[0] = count | (count == 1 ? 0x80 : 0);
+            output[1] = byte;
+            output = output.subspan(2);
+            i += count;
+        }
+        output.front() = 0;
+        output = output.subspan(1);
+    }
+}
+
+void test_japanese() {
+    std::vector<std::uint8_t> rom(0x80000);
+    auto data = std::span(rom);
+    const auto row = [](unsigned tile) { return (tile - 0xc0) * 8; };
+    put_font_packets(data.subspan(0x43ad8), 64 * 8, {
+        {row(0xd0) + 1, 0x28}, {row(0xd0) + 6, 0x10}, {row(0xe4) + 4, 0x70},
+        {row(0xfd) + 6, 0x50}, {row(0xfd) + 7, 0x50},
+        {row(0xfe) + 4, 0x60}, {row(0xfe) + 5, 0x90}, {row(0xfe) + 6, 0x60},
+    });
+    put_font_packets(data.subspan(0x43f5e), 8 * 8, {{2 * 8 + 7, 0x82}});
+    put_font_packets(data.subspan(0x4c010), 0xa5 * 8, {{0xa4 * 8 + 5, 0x24}});
+    const JapaneseFont font(rom);
+    check(!has_glyph(U'カ'), "Japanese glyphs require a font scope");
+    const int ascii_width = text_width("HP 128");
+    {
+        const ScopedJapaneseFont scope(&font);
+        check(has_glyph(U'カ') && has_glyph(U'ガ') && has_glyph(U'パ') && has_glyph(U'年') && has_glyph(U'ォ'),
+              "native kana, voiced kana and scene glyphs");
+        check(!has_glyph(U'猫') && text_width("HP 128") == ascii_width, "unsupported and Latin glyphs");
+        check(text_width("ＨＰ １２８") == ascii_width, "fullwidth Latin fallback");
+        check(text_width("カ") == 3 && text_width("年") == 7 && text_width("ォ") == 4, "trim tile bearings");
+        check(glyph_bytes("カ\u3099キ") == std::string_view("カ\u3099").size(), "reveals a voiced kana as one glyph");
+        check(text_width("カ\u3099キ") == text_width("ガキ"), "decomposed dakuten width");
+        std::array<std::uint32_t, width * height> image{}, decomposed{};
+        text(image, 5, 2, "ガ", cyan, Align::right);
+        text(decomposed, 5, 2, "カ\u3099", cyan, Align::right);
+        check(decomposed == image, "precomposed and decomposed dakuten use the same ink");
+        check(image[2] == cyan && image[4] == cyan && image[3] == 0 &&
+              image[3 * width + 2] == cyan && image[8 * width + 3] == cyan,
+              "mark above native body, proportional right alignment and bit order");
+        image.fill(0);
+        text(image, 0, 2, "ハ\u309a");
+        check(image[1] == white && image[2] == white && image[width] == white && image[width + 3] == white &&
+              image[2 * width + 1] == white && image[2 * width + 2] == white && image[6 * width + 1] == white,
+              "handakuten ring above native body");
+        check(wrap("カカ。カ", text_width("カ。")) == Lines{"カ", "カ。", "カ"}, "Japanese full stop stays on its line");
+        check(wrap("カカッカ", text_width("カッ")) == Lines{"カ", "カッ", "カ"}, "small kana stays on its line");
+        check(wrap("カカーカ", text_width("カー")) == Lines{"カ", "カー", "カ"}, "prolongation mark stays on its line");
+        check(wrap("カ「カ", text_width("カ「")) == Lines{"カ", "「カ"}, "opening bracket moves to the next line");
+        check(wrap("カHP128カ", text_width("HP128")) == Lines{"カ", "HP128", "カ"}, "Latin token stays intact");
+        check(wrap("カ12,345カ", text_width("12,345")) == Lines{"カ", "12,345", "カ"}, "formatted number stays intact");
+        check(wrap("カ　カ\n\nカ", text_width("カ")) == Lines{"カ", "カ", "", "カ"}, "ideographic space and hard breaks");
+        check(wrap("カ\u3099カ", 1) == Lines{"カ\u3099", "カ"}, "narrow boxes still split between clusters");
+        {
+            const ScopedJapaneseFont nested(nullptr);
+            check(!has_glyph(U'カ'), "nested ordinary font scope");
+        }
+        check(has_glyph(U'カ'), "nested font scope restores Japanese");
+    }
+    check(!has_glyph(U'ガ'), "Japanese font never leaks out of its scope");
+    rom[0x43f5e] = 0;
+    try {
+        const JapaneseFont invalid(rom);
+        check(false, "decoder accepted an incomplete plane");
+    } catch (const std::invalid_argument&) {}
+}
+
 void test_helpers() {
     using G=PlayLanguage;
     for (unsigned id = 1; id <= 18; ++id)
@@ -158,6 +238,7 @@ int main() {
         test_new_glyphs();
         test_new_glyph_layout();
         test_layout();
+        test_japanese();
         test_helpers();
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n';

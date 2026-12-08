@@ -77,6 +77,9 @@ jogo (`Escape` ou botão `Y` no controle durante a exploração):
 - **Troca de idioma ao vivo:** alterne entre inglês e português durante a
   exploração sem reiniciar o jogo (quando tiver as duas ROMs adicionadas),
   usando um único arquivo de save compartilhado entre todos os idiomas.
+- **Texto original em japonês:** escolha **Idioma → Cartucho → Japonês (ROM)**
+  com as ROMs americana (US Rev-A) e japonesa registradas. O jogo segue as
+  regras da versão americana e lê o texto e a fonte originais do seu dump japonês.
 - **Traduções do SMS Power!:** importe a
   [versão oficial 2.6.1][sms-power-release] para habilitar oito das suas
   variantes com qualquer um dos cartuchos jogáveis e os mesmos saves:
@@ -107,10 +110,11 @@ PSModern valida o arquivo e avisa se a ROM não for uma das versões aceitas.
 
 Extras opcionais:
 
-- **Som FM japonês:** registre a cópia do seu cartucho japonês (SHA-1
+- **Texto japonês e som FM:** registre a cópia do seu cartucho japonês (SHA-1
   `c9a40ddd217c58dddcd6b5c0fe66c3a50d3e68e4`) em **ADICIONAR ROM** na tela
-  inicial. Veja [Fontes e preferências de som](docs/player-controls.md#sound)
-  (em inglês).
+  inicial. O texto requer a US Rev-A. O som FM é uma opção independente e
+  funciona nos dois cartuchos jogáveis. Veja os ajustes de
+  [idioma](docs/player-controls.md#language) e [som](docs/player-controls.md#sound) (em inglês).
 - **Traduções do SMS Power!:** abra **TRADUCAO SMS POWER!** na tela
   inicial e escolha **Baixar e instalar**. Para instalar manualmente, importe
   **Source code (zip)** da [versão oficial 2.6.1][sms-power-release]. Escolha

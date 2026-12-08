@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/translation_text.h"
+#include "app/japanese_text.h"
 #include <stdexcept>
 namespace psmodern::app {
-TranslationText::TranslationText(const TranslationVariant& variant,std::span<const std::uint8_t> rom)
-    :variant_(variant) {
+TranslationText::TranslationText(const TranslationVariant& variant,std::span<const std::uint8_t> rom,bool japanese)
+    :variant_(variant),japanese_(japanese) {
     const std::array<std::uint8_t,8192> empty{};
     const retro::Cartridge cart(rom,empty);
 
@@ -11,7 +12,9 @@ TranslationText::TranslationText(const TranslationVariant& variant,std::span<con
     const auto base=cart.word(0x5760);
     const auto add=[&](unsigned bank,unsigned address,unsigned record,unsigned operand) {
         const auto [it,inserted]=bindings_.emplace(std::pair{bank,address},Binding{record,operand});
-        if (!inserted && it->second.record!=record) throw std::logic_error("Ambiguous translation text event.");
+        if (!inserted && it->second.record!=record &&
+            (!japanese_ || variant_.records.at(it->second.record)!=variant_.records.at(record)))
+            throw std::logic_error("Ambiguous translation text event.");
     };
     struct Operand {unsigned location,bank,record;};
     constexpr Operand operands[]={
@@ -23,7 +26,8 @@ TranslationText::TranslationText(const TranslationVariant& variant,std::span<con
     };
     static_assert(std::size(slots)==341);
     for (unsigned slot=0;slot<std::size(slots);++slot)
-        if (slots[slot]>=0) add(indexed,cart.word(base+2*(slot+1),indexed),slots[slot],0);
+        if (slots[slot]>=0) add(indexed,cart.word(base+2*(slot+1),indexed),
+                                japanese_ ? japanese_indexed_record_base+slot : unsigned(slots[slot]),0);
 }
 retro::Script TranslationText::resolve(retro::TextKey key,const retro::TextArguments& args) const {
     if (key.event==retro::TextEvent::close) return {};
@@ -33,18 +37,27 @@ retro::Script TranslationText::resolve(retro::TextKey key,const retro::TextArgum
     auto [record,operand]=binding->second;
     // The guard and the trader share one cartridge refusal. The trader's
     // item-search branch supplies the context for the localized wording.
-    if (record==46 && args.trader_refusal) record=122;
-    if (record==377 && args.number==1) record=378;
+    if (!japanese_ && record==46 && args.trader_refusal) record=122;
+    if (!japanese_ && record==377 && args.number==1) record=378;
+    const bool first=operand==0x4574 || operand==0x4580 || operand==0x458c || operand==0x45cf;
+    const bool finale=record==304 || record==305 || record==306 || record==311;
+    // The Japanese finale prints these passages once. The second US print
+    // still flows through the native printer, keeping the Japanese text up.
+    if (japanese_ && finale && !first) {
+        retro::Script script;
+        script.keep_display=true;
+        return script;
+    }
     auto script=variant_.render(record,args.player_id,args.item_id,args.monster_id,args.number);
     // Each title prompt replaces the previous question or instruction.
     if (operand>=0x067a && operand<=0x06f0) script.keep_previous=false;
-    if (record>=459) {
+    if (record>=459 && (!japanese_ || record<japanese_indexed_record_base)) {
         // The original load/delete UI owns the selector. Both variants keep
         // its immediate handoffs and its skippable countdown before loading.
         script.ending=record==461 ? retro::TextEnd::interruptible : retro::TextEnd::immediate;
     }
-    split_ending(script,variant_.script,record,
-                 operand==0x4574 || operand==0x4580 || operand==0x458c || operand==0x45cf);
+    if (!japanese_) split_ending(script,variant_.script,record,first);
+    else if (finale && record!=311) script.ending=retro::TextEnd::delay;
     return script;
 }
 void split_ending(retro::Script& script,ScriptId id,unsigned record,bool first_call) {

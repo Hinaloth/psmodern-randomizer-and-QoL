@@ -1,9 +1,9 @@
 # PSModern - Project Status
 
-**Milestone 24 was completed and accepted on 2026-12-08.** Options are
-grouped into four RPG-style categories. The launcher and Options share the
-language picker, and the first-launch setup, start screen and SMS Power!
-installer share the new layout. [Milestone 24 results](milestone-24-plan.md)
+**Milestone 25 was completed and accepted on 2026-12-08.** US Rev-A can
+display the original Japanese game text and font from the player's Japanese
+cartridge dump. The shared language picker enables it in Enhanced windows.
+[Milestone 25 results](milestone-25-plan.md)
 
 The latest published release, **1.9.0** (2026-12-08), ships milestone 24 on
 Windows x64, Android ARM64 and ARMv7 (signed APK, `versionCode 10900`), and
@@ -55,8 +55,7 @@ on both cartridges in the tests, one route each, without a stop.
   scales, with Original or Enhanced text. Android keeps its touch controls
   sharp over the picture. [CRT TV](player-controls.md#crt-tv)
 - **Japanese FM sound (PSG by default):** with the player's Japanese
-  cartridge added through ADD ROM (identified by its digest, a sound source
-  and never a game), the SOUND row of Options switches between PSG, the US
+  cartridge added through ADD ROM, the sound row of Options switches between PSG, the US
   and Brazilian sound, and FM, the Japanese release's music and effects on
   its FM chip. The switch is heard and saved at once, with the music at the
   same point. A private Japanese sound driver in C++ runs beside the game
@@ -103,7 +102,10 @@ on both cartridges in the tests, one route each, without a stop.
   menus update at once, and game text changes when play resumes. Automatic
   follows the ROM played. Eight SMS Power! scripts are available on either
   cartridge with the v2.6.1 pack. A selected script uses Enhanced windows
-  while keeping the current scene and progress.
+  while keeping the current scene and progress. **Japanese (ROM)** uses the
+  original Japanese text and glyphs on US Rev-A with the shared saves. It
+  requires both dumps, uses Enhanced windows and keeps the app menus in
+  English. The sound setting is independent of the language.
   [Language](player-controls.md#language)
 - **Saves:** the game's own save menu writes one shared cartridge file,
   `phantasy-star.sav`, under `%APPDATA%\PSModern\shared` on Windows or
@@ -153,7 +155,7 @@ layer.
 | Part | Folder | What it does |
 | --- | --- | --- |
 | Console | `src/hw/`, `src/machine/` | The register file, memory and mapper, cartridge RAM, ports, VDP, PSG, the FM chip (Nuked-OPLL in `third_party/`), pads, Pause and Reset, driven by one cycle counter |
-| ROM | `src/rom/` | Identifies the two supported cartridges, and the Japanese one as a sound source, by SHA-1 |
+| ROM | `src/rom/` | Identifies the two playable cartridges and the Japanese text and FM source by SHA-1 |
 | Game | `src/game/` | Cartridge-driven C++ game routines, the Japanese sound driver, optional game rules, dungeon exploration and map-screen readers |
 | Program | `src/app/` | SDL window, sound (with the private FM engine), input and its bindings, save files, the start, Options, Controls, Language and map screens (the first three in the game's window style), `WideView` (the widescreen renderer), frame pacing, command-line options |
 | Android host | `android/`, `src/app/` | Android activity, document picker, app storage, touch controls and SDL lifecycle |

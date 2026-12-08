@@ -72,6 +72,9 @@ controller `Y` while exploring):
 - **Live language switching:** switch between English and Portuguese during
   exploration without restarting (when both ROMs are added), sharing one save
   file across all languages.
+- **Original Japanese text:** select **Language → Cartridge → Japanese (ROM)**
+  with both the US Rev-A and Japanese dumps registered. The game uses the US
+  release's rules and reads the original Japanese text and font from your dump.
 - **SMS Power! scripts:** import the official
   [v2.6.1 source release][sms-power-release] to unlock eight of its scripts on
   either playable cartridge, sharing the same saves: **SMS POWER!** (localized
@@ -102,9 +105,11 @@ the file and refuses unsupported dumps with an explanation.
 
 Optional add-ons:
 
-- **Japanese FM sound:** register your Japanese cartridge (SHA-1
+- **Japanese text and FM sound:** register your Japanese cartridge (SHA-1
   `c9a40ddd217c58dddcd6b5c0fe66c3a50d3e68e4`) via **ADD ROM** on the start
-  screen. See [Sound sources and preferences](docs/player-controls.md#sound).
+  screen. Text requires US Rev-A. FM is a separate option on either playable
+  cartridge. See the [language](docs/player-controls.md#language) and
+  [sound](docs/player-controls.md#sound) settings.
 - **SMS Power! scripts:** open **SMS POWER! TRANSLATION** on the start
   screen and choose **Download and install**. For manual installation, import
   **Source code (zip)** from the [official v2.6.1 release][sms-power-release]. Choose

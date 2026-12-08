@@ -32,6 +32,7 @@ struct Script {
     // Stream address reached after the load/delete menu scrolls to its second row.
     unsigned second_title_row=0;
     bool keep_previous=true;
+    bool keep_display=false;
 };
 class TextSource {
 public:

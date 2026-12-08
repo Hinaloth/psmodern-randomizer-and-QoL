@@ -18,7 +18,7 @@ LanguagePreference parse_language(std::string_view text) {
     };
     const auto version=line();
     unsigned number=0;
-    for(unsigned candidate=1;candidate<=3;++candidate)
+    for(unsigned candidate=1;candidate<=4;++candidate)
         if(version=="psmodern-language "+std::to_string(candidate))number=candidate;
     if(!number)throw std::runtime_error("Unsupported language file format or version.");
     const auto value=line();
@@ -26,7 +26,7 @@ LanguagePreference parse_language(std::string_view text) {
     // A token is read only under the version that writes it.
     for(const auto& choice:language_choices)
         if(choice.file_version==number && choice.file_token==value)return choice.preference;
-    throw std::runtime_error(number==1 ? "Unknown language preference." : "Unknown SMS language preference.");
+    throw std::runtime_error("Unknown language preference.");
 }
 std::string format_language(LanguagePreference preference) {
     const auto& choice=language_choice(preference);

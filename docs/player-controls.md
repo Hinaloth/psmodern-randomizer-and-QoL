@@ -162,6 +162,19 @@ already seen.
 
 ## Language
 
+To play with the original Japanese text, register both your **US Rev-A** and
+**Japanese** dumps through **Add ROM**. In **Language → Cartridge**, select
+**Japanese (ROM)** and confirm **Apply language**. Japanese uses US Rev-A game
+rules, Enhanced windows and the same save slots, including the US save-name
+keyboard. The game reads its text and font from your Japanese dump.
+PSModern's launcher and settings use English,
+and the Enhanced help shown during play is in Japanese. PSG and FM are
+available independently of the language choice.
+
+If a required dump becomes unavailable, the game shows a warning and uses the
+playable cartridge's own language. It keeps the Japanese preference and
+resumes it once both dumps are available again.
+
 On the start screen, open **Language**, press Right for **SMS Power!**, and
 choose **Install pack** or **Manage pack**. Choose **Download and install** or
 **Import Source code (zip)** with the official v2.6.1 source archive,

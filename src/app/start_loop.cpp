@@ -210,6 +210,13 @@ std::optional<SessionRoms> run_launcher(std::optional<Display>& display,Language
     if(current_language)*current_language=platform.language;
     RomList unreadable;
     auto list=prepare_launcher(platform,&unreadable);
+    auto check_japanese_roms=[&]() {
+        if(!platform.sound_rom || !list.us)return false;
+        try {
+            return platform.identify(*list.us)==CartridgeKind::us_rev_a &&
+                platform.identify(*platform.sound_rom)==CartridgeKind::japanese_sound;
+        } catch (const std::exception&) { return false; }
+    };
     // The platform, window title and caller follow the state's language.
     auto apply_language=[&]() {
         const bool changed=platform.language!=state.language();
@@ -219,6 +226,7 @@ std::optional<SessionRoms> run_launcher(std::optional<Display>& display,Language
     };
     auto refresh_language=[&]() {
         if (!list.empty()) state.roms(list);
+        state.japanese_available(check_japanese_roms());
         apply_language();
         if(platform.window)SDL_SetWindowTitle(platform.window,launcher_title(platform.language).c_str());
     };
@@ -239,7 +247,7 @@ std::optional<SessionRoms> run_launcher(std::optional<Display>& display,Language
     auto open_languages=[&]() {
         const auto available=load_session_roms(primary_rom(list),list,state.preference());
         languages.open(state.preference(),available.available(Language::english),available.available(Language::portuguese),
-                       native_language(available.source_version),state.scripts());
+                       native_language(available.source_version),state.scripts(),true,state.japanese_available());
     };
     auto start_screen=[&](StartAction selected=StartAction::none) { return StartScreen(list,selected,platform.show_folder,true); };
     auto screen=start_screen();
@@ -308,9 +316,10 @@ std::optional<SessionRoms> run_launcher(std::optional<Display>& display,Language
             const auto action=languages.update(start_input_now(),now());
             if(action==LanguageAction::translations)translation.open();
             if(action==LanguageAction::save) {
+                if(languages.draft()==LanguagePreference::japanese)state.japanese_available(check_japanese_roms());
                 const auto report=save_from_screen(state,languages,language_file);
                 if (report.missing) {
-                    std::cerr<<"The selected script is no longer installed: "<<language_choice(*report.missing).file_token<<'\n';
+                    std::cerr<<"The selected game text is no longer available: "<<language_choice(*report.missing).file_token<<'\n';
                     if (state.installed().warning) std::cerr<<*state.installed().warning<<'\n';
                 }
                 if (report.error) std::cerr<<*report.error<<'\n';

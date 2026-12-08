@@ -40,8 +40,8 @@ constexpr Translation catalog[]{
     {"Cannot remember the chosen ROMs.","Nao foi possivel lembrar as ROMs escolhidas."},
     {"Some remembered ROMs are missing or have changed. Choose them again.","Algumas ROMs lembradas sumiram ou foram alteradas. Escolha os arquivos novamente."},
     {"Some ROMs cannot be read now. They are still remembered; check the drive and try again.","Algumas ROMs nao podem ser lidas agora. Continuam lembradas; verifique a unidade e tente novamente."},
-    {"Choose your uncompressed .sms dump of the US Rev-A or Brazilian Tec Toy cartridge to play, or the Japanese cartridge for FM sound.",
-     "Escolha sua ROM .sms descompactada do cartucho US Rev-A ou brasileiro Tec Toy para jogar, ou do japones para som FM."},
+    {"Choose an uncompressed US Rev-A or Brazilian Tec Toy .sms dump to play. Add the Japanese ROM for Japanese text on US Rev-A or FM sound.",
+     "Escolha uma ROM .sms descompactada US Rev-A ou Tec Toy brasileira. Adicione a ROM japonesa para texto japonês no jogo dos EUA ou som FM."},
     {"This ROM cannot be used.","Esta ROM nao pode ser usada."},
     {"POWER CYCLE DISABLED","REINICIO DESATIVADO"},{"RECORDING","GRAVANDO"},{"Speed","Velocidade"},
     {"CHANGES SAVED, WAITING FOR GAME","ALTERACOES SALVAS, AGUARDANDO O JOGO"},
@@ -86,8 +86,8 @@ constexpr Translation catalog[]{
     // a body does not handle; the details follow on their own line.
     {"The game stopped: it reached a part of the cartridge that PSModern cannot run.\nYour saved game was kept as it was just before the stop. Please report this, with the details below:",
      "O jogo parou: chegou a uma parte do cartucho que o PSModern nao consegue executar.\nSeu jogo salvo foi mantido como estava logo antes da parada. Por favor, informe isto com os detalhes abaixo:"},
-    {"The Japanese ROM supplies FM sound. Choose a US Rev-A or Brazilian ROM to play.",
-     "A ROM japonesa fornece som FM. Escolha uma ROM US Rev-A ou brasileira para jogar."},
+    {"The Japanese ROM supplies Japanese text and FM sound. Choose US Rev-A to play in Japanese, or a Brazilian ROM to play in Portuguese.",
+     "A ROM japonesa fornece texto japones e som FM. Escolha US Rev-A para jogar em japones ou a ROM brasileira para jogar em portugues."},
     // Milestone 17: the Options SOUND row (mockups approved 2026-11-22). Its
     // third line names what FM lacks when it cannot be chosen; Language and
     // Sound save when changed.
@@ -110,7 +110,9 @@ constexpr Translation catalog[]{
     {"SHOW THE GAME THROUGH A\nCOLOUR TV TUBE. CHANGE IT\nHERE TO SEE THE EFFECT.",
      "MOSTRA O JOGO EM UMA TV\nDE TUBO COLORIDA. MUDE AQUI\nPARA VER O EFEITO."},
     // After a script's label on the Language screen's status line.
-    {" MISSING."," AUSENTE."}
+    {" MISSING."," AUSENTE."},
+    {"Japanese needs both the US Rev-A and Japanese ROMs. Using the available cartridge language; your preference is retained.",
+     "O japones precisa das ROMs US Rev-A e japonesa. Usando o idioma do cartucho disponivel; sua preferencia foi mantida."}
 };
 static_assert(std::size(catalog)==std::size_t(UiText::count));
 }
@@ -127,6 +129,7 @@ std::string_view language_label(LanguagePreference preference,Language language)
     case LanguagePreference::native:return ui_text(UiText::automatic,language);
     case LanguagePreference::english:return ui_text(UiText::english,language);
     case LanguagePreference::portuguese:return ui_text(UiText::portuguese,language);
+    case LanguagePreference::japanese:return language==Language::portuguese ? "JAPONÊS (ROM)" : "JAPANESE (ROM)";
     default:return language_choice(preference).screen_label; // a script: its own name, the same in both languages
     }
 }

@@ -22,7 +22,7 @@ option(PSMODERN_FULL_SWEEP_TESTS "Register the full interrupt sweeps (label full
 option(PSMODERN_PLAYTHROUGH_TESTS "Register the playthrough group (label playthrough)" OFF)
 set(PSMODERN_ROM_US "" CACHE FILEPATH "US Rev-A ROM for tests")
 set(PSMODERN_ROM_BR "" CACHE FILEPATH "Brazilian ROM for tests")
-set(PSMODERN_ROM_JP "" CACHE FILEPATH "Japanese sound-source ROM for tests")
+set(PSMODERN_ROM_JP "" CACHE FILEPATH "Japanese text and sound source ROM for tests")
 set(PSMODERN_REFERENCE_DIR "" CACHE PATH "External reference emulator output")
 set(PSMODERN_REFERENCE_SHA256 "4f9168fa95b17979bababe777a42ac270f3d6399e35a6a45ef6be80528ea4511"
     CACHE STRING "Expected reference executable SHA-256 for checkpoints")
@@ -144,7 +144,7 @@ add_library(psmodern_app src/app/host.cpp src/app/touch_controls.cpp src/app/set
   src/app/automap_store.cpp src/app/automap_screen.cpp src/app/bindings.cpp src/app/controls_screen.cpp
   src/app/language.cpp src/app/session_roms.cpp src/app/localization.cpp src/app/language_screen.cpp src/app/shared_save.cpp
   src/app/clean_background.cpp src/app/retro_font.cpp src/app/retro_screen.cpp src/app/retro_field_motion.cpp src/app/retro_helpers.cpp src/app/retro_play_text.cpp src/app/retro_cartridge.cpp src/app/retro_text.cpp src/app/retro_windows.cpp src/app/retro_menu_motion.cpp
-  src/app/crt_filter.cpp src/app/crt_preference.cpp src/app/fm_audio.cpp src/app/sound_preference.cpp src/app/translation_archive.cpp src/app/translation_pack.cpp src/app/translation_grammar.cpp src/app/translation_text.cpp src/app/translation_import.cpp src/app/translation_credits.cpp src/app/launcher_language.cpp)
+  src/app/crt_filter.cpp src/app/crt_preference.cpp src/app/fm_audio.cpp src/app/sound_preference.cpp src/app/translation_archive.cpp src/app/translation_pack.cpp src/app/translation_grammar.cpp src/app/translation_text.cpp src/app/japanese_text.cpp src/app/translation_import.cpp src/app/translation_credits.cpp src/app/launcher_language.cpp)
 find_package(Threads REQUIRED)
 target_link_libraries(psmodern_app PUBLIC psmodern_hw psmodern_rom psmodern_replay PRIVATE miniz_reader Threads::Threads)
 target_include_directories(psmodern_app PUBLIC ${CMAKE_CURRENT_BINARY_DIR}/generated)
@@ -347,8 +347,8 @@ if(BUILD_TESTING)
   target_link_libraries(psmodern_retro_font_tests PRIVATE psmodern_app)
   add_test(NAME retro_font_unit COMMAND psmodern_retro_font_tests)
   set_tests_properties(retro_font_unit PROPERTIES LABELS fast)
-  # PSModern's own in-play text in six languages and the translation credits
-  # (milestone 23): every string present, drawable and within its limit.
+  # PSModern's own in-play text and the translation credits: every string
+  # present, drawable and within its limit. Japanese uses its ROM font.
   add_executable(psmodern_host_text_tests tests/host_text_tests.cpp)
   target_link_libraries(psmodern_host_text_tests PRIVATE psmodern_app)
   add_test(NAME retro_host_text COMMAND psmodern_host_text_tests)
@@ -367,6 +367,23 @@ if(BUILD_TESTING)
   add_executable(psmodern_sound_ui_session tests/sound_ui_session.cpp)
   target_link_libraries(psmodern_sound_ui_session PRIVATE psmodern_platform)
   if(PSMODERN_ROM_TESTS)
+    add_executable(psmodern_japanese_text_tests tests/japanese_text_tests.cpp)
+    target_link_libraries(psmodern_japanese_text_tests PRIVATE psmodern_app)
+    add_test(NAME rom_japanese_text COMMAND psmodern_japanese_text_tests "${PSMODERN_ROM_JP}")
+    set_tests_properties(rom_japanese_text PROPERTIES LABELS "rom;language" SKIP_RETURN_CODE 77)
+    add_test(NAME rom_japanese_host_text COMMAND psmodern_host_text_tests "${PSMODERN_ROM_JP}")
+    set_tests_properties(rom_japanese_host_text PROPERTIES LABELS "rom;language" SKIP_RETURN_CODE 77)
+    add_test(NAME rom_japanese_fit COMMAND psmodern_fit_sweep_tests --japanese "${PSMODERN_ROM_US}" "${PSMODERN_ROM_JP}")
+    set_tests_properties(rom_japanese_fit PROPERTIES LABELS "rom;language" SKIP_RETURN_CODE 77)
+    add_executable(psmodern_japanese_session_tests tests/japanese_session_tests.cpp)
+    target_link_libraries(psmodern_japanese_session_tests PRIVATE psmodern_app)
+    add_test(NAME rom_japanese_session COMMAND psmodern_japanese_session_tests
+      "${PSMODERN_ROM_US}" "${PSMODERN_ROM_BR}" "${PSMODERN_ROM_JP}" "${CMAKE_CURRENT_SOURCE_DIR}/recordings")
+    set_tests_properties(rom_japanese_session PROPERTIES LABELS "rom;language" SKIP_RETURN_CODE 77)
+    add_test(NAME rom_japanese_ending COMMAND psmodern_japanese_session_tests
+      "${PSMODERN_ROM_US}" "${PSMODERN_ROM_BR}" "${PSMODERN_ROM_JP}" "${CMAKE_CURRENT_SOURCE_DIR}/recordings"
+      --ending "${PSMODERN_REFERENCE_DIR}")
+    set_tests_properties(rom_japanese_ending PROPERTIES LABELS "rom;language" SKIP_RETURN_CODE 77)
     add_test(NAME rom_us_sound_ui_flow
       COMMAND psmodern_sound_ui_session "${PSMODERN_ROM_US}" "${PSMODERN_ROM_BR}" "${PSMODERN_ROM_JP}"
       "${CMAKE_CURRENT_SOURCE_DIR}/recordings")

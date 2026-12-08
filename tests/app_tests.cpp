@@ -317,11 +317,13 @@ void driver() {
 // The host-observed instructions stay native: activating routines fails at
 // once when any of them is a registered entry or a declared exit address.
 void guard() {
-    check(host_observed_instructions.size()==13,"thirteen observed instructions");
+    check(host_observed_instructions.size()==14,"fourteen observed instructions");
     for (const auto address:{0x00af,0x0055,0x0085,0x0b14,0x0f48,0x2d93,0x02ed,0x02f5,0x1d2d,0x06b4,0x05f4})
         check(std::count(host_observed_instructions.begin(),host_observed_instructions.end(),RoutineEntry{0,static_cast<std::uint16_t>(address)})==1,"bank 0 instruction observed");
     for (const auto address:{0x8043,0x82ef})
         check(std::count(host_observed_instructions.begin(),host_observed_instructions.end(),RoutineEntry{12,static_cast<std::uint16_t>(address)})==1,"tempo audio instruction observed");
+    check(std::count(host_observed_instructions.begin(),host_observed_instructions.end(),RoutineEntry{1,0x46bf})==1,
+          "the opening caption observes the layout change after the fade");
     const auto bound=[](const Machine&){return 10u;};
     const auto body=[](RoutineContext& c){scaffold::native_return(c,0);};
     auto returning=[](RoutineEntry entry) { return SegmentSpec{entry,{SegmentExit{RoutineExit::returned,entry.address}}}; };

@@ -46,14 +46,14 @@ void write(const std::filesystem::path& path,std::string_view value) {
 void storage() {
     using P=LanguagePreference;
     // Every choice, byte for byte: versions 1 and 2 exactly as milestones 9
-    // and 21 wrote them, version 3 only for the six milestone 23 scripts.
+    // and 21 wrote them, version 3 for milestone 23 and version 4 for Japanese.
     const std::pair<P,std::string_view> files[]{
         {P::native,"psmodern-language 1\nnative\n"},{P::english,"psmodern-language 1\nen\n"},
         {P::portuguese,"psmodern-language 1\npt-br\n"},{P::sms_english,"psmodern-language 2\nsms-en\n"},
         {P::sms_literal,"psmodern-language 2\nsms-literal\n"},{P::sms_french,"psmodern-language 3\nsms-fr\n"},
         {P::sms_french_extended,"psmodern-language 3\nsms-fr-extended\n"},{P::sms_portuguese,"psmodern-language 3\nsms-pt-br\n"},
         {P::sms_spanish,"psmodern-language 3\nsms-es\n"},{P::sms_catalan,"psmodern-language 3\nsms-ca\n"},
-        {P::sms_german,"psmodern-language 3\nsms-de\n"}};
+        {P::sms_german,"psmodern-language 3\nsms-de\n"},{P::japanese,"psmodern-language 4\nja\n"}};
     static_assert(std::size(files)==language_choice_count);
     for(const auto& [preference,expected]:files) {
         const auto text=format_language(preference);
@@ -92,7 +92,7 @@ void storage() {
     check(std::distance(std::filesystem::directory_iterator(folder.path),{})==1,"only language.txt created");
     // A version this release does not know (a later one) keeps today's
     // behaviour: native, a warning, and the file untouched until Save.
-    const std::string later="psmodern-language 4\nsms-la\n";
+    const std::string later="psmodern-language 5\nsms-la\n";
     write(folder.path/language_file_name,later);
     auto unknown=load_language(folder.path);
     check(unknown.preference==P::native && unknown.warning && read(folder.path/language_file_name)==later,"unknown version warned and preserved");
@@ -124,7 +124,7 @@ struct Rig {
     LanguageScreen screen;
     double now=0;
     Rig(LanguagePreference preference=LanguagePreference::native,bool us=true,bool br=true,ScriptSet scripts={},
-        Language language=Language::english) {screen.open(preference,us,br,language,scripts);step({});}
+        Language language=Language::english,bool japanese=false) {screen.open(preference,us,br,language,scripts,true,japanese);step({});}
     LanguageAction step(MenuInput input,double elapsed=.02) {now+=elapsed;return screen.update(input,now);}
     LanguageAction tap(MenuInput input) {step({});auto result=step(input);step({});return result;}
     void down() {tap({.down=true});}
@@ -140,7 +140,7 @@ void navigation() {
     opening.update({.down=true},3.36);check(opening.selected()==2,"held direction repeats");
     opening.update({.down=true,.focused=false},4);opening.update({.down=true},5);
     check(opening.selected()==2,"focus return does not move held direction");
-    opening.update({},6);opening.update({.down=true},7);check(opening.selected()==opening.save_row(),"focus rearmed");
+    opening.update({},6);opening.update({.down=true},7);check(opening.choice(opening.selected())==P::japanese,"focus rearmed");
     Rig rig;
     rig.down();rig.down();
     check(rig.screen.draft()==P::portuguese && rig.tap({.accept=true})==A::none &&
@@ -159,6 +159,18 @@ void navigation() {
     check(missing.tap({.accept=true})==A::save && missing.screen.draft()==P::english,"explicit available selection accepted");
     Rig none(P::native,false,false);none.up();
     check(none.tap({.accept=true})==A::none && none.tap({.cancel=true})==A::close,"no image cannot Save or trap Back");
+    Rig japan(P::japanese,true,false,{},Language::english,true);
+    check(japan.screen.available(P::japanese) && !japan.screen.sms_source() && japan.screen.draft()==P::japanese,
+          "Japanese is an available cartridge choice with both dumps");
+    Rig select_japan(P::native,true,false,{},Language::english,true);
+    select_japan.up();
+    select_japan.up();
+    check(select_japan.screen.draft()==P::japanese,"selecting the last cartridge choice previews Japanese");
+    select_japan.tap({.accept=true});
+    check(select_japan.tap({.accept=true})==A::save,"Japanese can be applied");
+    Rig no_us(P::japanese,false,true,{},Language::portuguese,true);
+    check(!no_us.screen.available(P::japanese) && no_us.screen.missing_choice()==P::japanese,
+          "the Japanese dump alone doesn't enable Japanese");
 }
 // The one mapping (milestone 23, decision 7), checked against a table typed
 // here independently of language_mapping.h, for every choice and every
@@ -177,7 +189,8 @@ void mapping() {
         {P::sms_portuguese,ScriptId::pt_br,G::portuguese,L::portuguese,"SMS PT","PRÓX."},
         {P::sms_spanish,ScriptId::es,G::spanish,L::english,"SMS ES","SIG."},
         {P::sms_catalan,ScriptId::ca,G::catalan,L::english,"SMS CA","SEG."},
-        {P::sms_german,ScriptId::de,G::german,L::english,"SMS DE","Nächste"}};
+        {P::sms_german,ScriptId::de,G::german,L::english,"SMS DE","Nächste"},
+        {P::japanese,{},G::japanese,L::english,"JAPANESE","ツギ"}};
     static_assert(std::size(rows)==language_choice_count);
     // A pack holding both English scripts (the milestone 21 file) and one
     // holding all eight; the tests need no imported text.
@@ -195,10 +208,10 @@ void mapping() {
             check(play_language(row.choice,cartridge)==(row.play ? *row.play : play_language(cartridge)),"in-play language");
             check(screen_language(row.choice,cartridge)==(row.screens ? *row.screens : cartridge),"configuration language");
             for(const bool recording:{false,true})for(const auto preference:{InterfaceMode::original,InterfaceMode::enhanced})
-                check(resolve_interface(preference,row.script,recording)==(recording ? InterfaceMode::original :
-                      row.script ? InterfaceMode::enhanced : preference),"a script forces Enhanced except while recording");
+                check(resolve_interface(preference,row.script,recording,row.choice==P::japanese)==(recording ? InterfaceMode::original :
+                      row.play ? InterfaceMode::enhanced : preference),"replacement text forces Enhanced except while recording");
         }
-        if(row.script)check(retro::play_text(retro::PlayText::next,play_language(row.choice,L::english))==row.next &&
+        if(row.play)check(retro::play_text(retro::PlayText::next,play_language(row.choice,L::english))==row.next &&
                             retro::play_text(retro::PlayText::next,play_language(row.choice,L::portuguese))==row.next,
                             "a script shows its own language's in-play text, whatever the cartridge");
         else check(retro::play_text(retro::PlayText::next,play_language(row.choice,L::english))=="NEXT" &&
@@ -222,15 +235,15 @@ void mapping() {
             check(session.play_language()==(installed ? *row.play : play_language(active)),"in-play language falls back to the cartridge");
         }
     }
-    check(OfferedChoices(ScriptSet{}).count==3 && OfferedChoices(ScriptSet::english_pair()).count==5 &&
-          OfferedChoices(ScriptSet::all()).count==11,"5, 7 and 13 list rows with Save and Cancel");
+    check(OfferedChoices(ScriptSet{}).count==4 && OfferedChoices(ScriptSet::english_pair()).count==6 &&
+          OfferedChoices(ScriptSet::all()).count==12,"four cartridge choices plus the eight possible scripts");
     refuses([&] {(void)language_choice(static_cast<P>(language_choice_count));});
 }
 void lists() {
     using P=LanguagePreference;using A=LanguageAction;
     for(const auto scripts:{ScriptSet{},ScriptSet::english_pair(),ScriptSet::all()}) {
         Rig rig(P::native,true,true,scripts);
-        check(rig.screen.choice_count()==3 && !rig.screen.sms_source(),"three cartridge choices, independent of installed scripts");
+        check(rig.screen.choice_count()==cartridge_language_count && !rig.screen.sms_source(),"cartridge choices are independent of installed scripts");
         rig.tap({.right=true});
         const OfferedChoices offered(scripts);
         const unsigned count=offered.count-cartridge_language_count;
@@ -415,8 +428,8 @@ void launcher_save() {
               state.draft()==(old_survives ? P::sms_literal : P::native) && state.language()==Language::english,
               "a refused Save refreshes the installation");
         screen.missing(P::sms_german,state.draft(),state.scripts());
-        check(screen.visible() && screen.choice_count()==(old_survives ? 2u : 3u) && !screen.available(P::sms_german) &&
-              screen.draft()==state.draft() && screen.missing_script()==P::sms_german,
+        check(screen.visible() && screen.choice_count()==(old_survives ? 2u : cartridge_language_count) && !screen.available(P::sms_german) &&
+              screen.draft()==state.draft() && screen.missing_choice()==P::sms_german,
               "the list offers what is installed and names the missing script");
         // With the script back, the same Save writes it.
         later={full_pack(),{}};
@@ -461,7 +474,7 @@ void launcher_save_failure() {
               "a failed Save refreshes the language from the installation read again");
         check(screen.visible() && screen.save_failed() && screen.choice_count()==cartridge_language_count &&
               !screen.available(P::sms_portuguese) && screen.draft()==P::native && screen.selected()==screen.save_row() &&
-              !screen.missing_script(),"the open list offers what is installed and shows the failure");
+              !screen.missing_choice(),"the open list offers what is installed and shows the failure");
         std::vector<std::uint32_t> frame(256*192),expected(256*192);
         render_translation_frame(frame,state,1,TranslationError::none);
         render_translation_screen(expected,Language::english,ScriptId::en,1,
@@ -514,6 +527,20 @@ void startup_notices() {
 // CRLF, so even a rewrite of the same choice would be seen.
 void unavailable_preference_files() {
     using P=LanguagePreference;
+    {
+        Temporary folder;
+        const std::string saved="psmodern-language 4\r\nja\r\n";
+        write(folder.path/language_file_name,saved);
+        LauncherLanguage state(P::japanese,{},RomVersion::us_rev_a,{});
+        RomList list;list.us="us.sms";state.roms(list);
+        LanguageFile file(folder.path);
+        check(state.draft()==P::native && state.save(P::japanese,file).result==LauncherLanguage::SaveResult::unavailable,
+              "the launcher cannot apply Japanese without both ROMs");
+        check(read(folder.path/language_file_name)==saved,"missing Japanese text keeps the saved language bytes");
+        state.japanese_available(true);
+        check(state.draft()==P::japanese && state.language()==Language::english,
+              "re-registering the ROM restores the saved Japanese choice");
+    }
     const std::string crlf="psmodern-language 3\r\nsms-de\r\n";
     enum class Pack { none, damaged_new, old_only };
     for(const auto situation:{Pack::none,Pack::damaged_new,Pack::old_only}) {

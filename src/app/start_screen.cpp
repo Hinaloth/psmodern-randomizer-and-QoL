@@ -143,7 +143,7 @@ std::optional<CartridgeKind> choose_rom(LauncherPlatform& platform,RomList& list
         } catch (const std::exception& e) {
             if (platform.ask_retry((path ? utf8(path->filename()) : "Document")+" cannot be used: "+e.what()+
                 "\n\nChoose your uncompressed .sms dump of the US Rev-A or Brazilian Tec Toy cartridge to play,"
-                " or the Japanese cartridge for FM sound.")) continue;
+                " or the Japanese cartridge for Japanese text and FM sound.")) continue;
             return {};
         }
         if (const auto version=playable_version(imported.kind)) {
@@ -154,7 +154,7 @@ std::optional<CartridgeKind> choose_rom(LauncherPlatform& platform,RomList& list
         try { platform.save_sound_rom(imported.path); }
         catch (const std::exception& e) { platform.show_notice(UiText::cannot_remember_roms,std::string("PSModern cannot remember the sound ROM: ")+e.what()); }
         if (!list.empty()) return imported.kind;
-        platform.show_notice(UiText::sound_rom_needs_game,"The Japanese ROM supplies FM sound. Choose a US Rev-A or Brazilian ROM to play.");
+        platform.show_notice(UiText::sound_rom_needs_game,"Choose US Rev-A to play in Japanese, or a Brazilian ROM to play in Portuguese.");
     }
 }
 const std::filesystem::path& primary_rom(const RomList& list) {

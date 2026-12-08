@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <span>
 #include <string>
@@ -12,6 +13,36 @@ inline constexpr int width = 256, height = 192, glyph_height = 10;
 inline constexpr std::uint32_t white = 0xffffffff, black = 0xff000000,
     gold = 0xfff7d358, grey = 0xff9aa2b1, cyan = 0xff66d9ff, rule = 0xff4a4e5a;
 enum class Align { left, right, center };
+
+// The caller supplies the Japanese ROM after cartridge identification.
+// Bitmaps are decoded once and owned by the font.
+class JapaneseFont {
+public:
+    struct Bitmap {
+        int width{};
+        std::array<std::uint8_t, glyph_height> rows{};
+    };
+
+    explicit JapaneseFont(std::span<const std::uint8_t> verified_rom);
+    const Bitmap* glyph(char32_t character) const;
+
+private:
+    std::array<Bitmap, U'\u30fc' - U'\u3000' + 1> glyphs_{};
+    std::array<Bitmap, 6> opening_{};
+};
+
+// Selects the font on this thread for both measurement and drawing. Nested
+// scopes restore the previous font, and nullptr selects the ordinary font.
+class ScopedJapaneseFont {
+public:
+    explicit ScopedJapaneseFont(const JapaneseFont* font);
+    ~ScopedJapaneseFont();
+    ScopedJapaneseFont(const ScopedJapaneseFont&) = delete;
+    ScopedJapaneseFont& operator=(const ScopedJapaneseFont&) = delete;
+
+private:
+    const JapaneseFont* previous_;
+};
 
 // UTF-8. The anchor y is the cap line; accents occupy the two pixels above.
 // Alignment uses the exact width without a trailing inter-letter gap.
@@ -47,7 +78,8 @@ public:
 DrawObserver* set_draw_observer(DrawObserver* observer);
 
 // Hard line breaks (including blank lines) survive pagination. An oversized
-// word splits between glyphs. A single glyph may exceed a narrower budget.
+// word splits between glyphs. Japanese lines use kinsoku rules when the
+// Japanese font is selected. A single glyph may exceed a narrower budget.
 using Lines = std::vector<std::string>;
 Lines wrap(std::string_view message, int max_width);
 std::vector<Lines> paginate(std::string_view message, int max_width, unsigned lines_per_page = 2);

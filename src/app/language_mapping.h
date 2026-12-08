@@ -11,19 +11,18 @@
 namespace psmodern::app {
 // The language of the text the Enhanced interface shows during play: helps,
 // prompts and short labels (milestone 23, decision 8).
-enum class PlayLanguage : std::uint8_t { english, portuguese, french, spanish, catalan, german };
-inline constexpr std::size_t play_language_count=6;
+enum class PlayLanguage : std::uint8_t { english, portuguese, french, spanish, catalan, german, japanese };
+inline constexpr std::size_t play_language_count=7;
 
 // One row per LanguagePreference (milestone 23, decision 7): the only place
 // that says what a choice means. Start-up, Options, the launcher, rendering,
 // touch labels and credits ask it instead of testing choices themselves.
 struct LanguageChoice {
     LanguagePreference preference;
-    // The imported script it plays, or none for a cartridge choice.
+    // The imported SMS Power! script it plays, if any.
     std::optional<ScriptId> script;
-    // For a script: the in-play language, and the language of the
-    // configuration screens and launcher (English or Portuguese). A cartridge
-    // choice follows the cartridge that runs, so both are unset.
+    // Replacement texts specify the in-play language and the English or
+    // Portuguese host language. Native text follows the running cartridge.
     std::optional<PlayLanguage> play;
     std::optional<Language> screens;
     // language.txt: the file version that stores it and its token.
@@ -45,6 +44,7 @@ inline constexpr std::array<LanguageChoice,language_choice_count> language_choic
     {LanguagePreference::sms_spanish,ScriptId::es,PlayLanguage::spanish,Language::english,3,"sms-es","SMS ESPANOL","SMS ES"},
     {LanguagePreference::sms_catalan,ScriptId::ca,PlayLanguage::catalan,Language::english,3,"sms-ca","SMS CATALA","SMS CA"},
     {LanguagePreference::sms_german,ScriptId::de,PlayLanguage::german,Language::english,3,"sms-de","SMS DEUTSCH","SMS DE"},
+    {LanguagePreference::japanese,{},PlayLanguage::japanese,Language::english,4,"ja","JAPANESE (ROM)","JP ROM"},
 }};
 // Throws std::invalid_argument for a value outside the enumeration.
 constexpr const LanguageChoice& language_choice(LanguagePreference preference) {
@@ -54,6 +54,7 @@ constexpr const LanguageChoice& language_choice(LanguagePreference preference) {
     return language_choices[index];
 }
 constexpr std::optional<ScriptId> choice_script(LanguagePreference preference) { return language_choice(preference).script; }
+constexpr bool uses_enhanced_text(LanguagePreference preference) { return language_choice(preference).play.has_value(); }
 constexpr LanguagePreference script_choice(ScriptId script) {
     for(const auto& choice:language_choices)if(choice.script==script)return choice.preference;
     throw std::invalid_argument("Unknown script.");
@@ -88,14 +89,15 @@ struct ScriptSet {
     static constexpr ScriptSet english_pair() { return ScriptSet{}.add(ScriptId::en).add(ScriptId::literal); }
     bool operator==(const ScriptSet&) const=default;
 };
-// The choices a list offers: the three cartridge choices, then every script
-// in `scripts`, in LanguagePreference order.
+// The choices a list offers: the cartridge tab, then installed SMS scripts.
 struct OfferedChoices {
     std::array<LanguagePreference,language_choice_count> values{};
     unsigned count=0;
     constexpr explicit OfferedChoices(ScriptSet scripts) {
         for(const auto& choice:language_choices)
-            if(!choice.script || scripts.contains(*choice.script))values[count++]=choice.preference;
+            if(!choice.script)values[count++]=choice.preference;
+        for(const auto& choice:language_choices)
+            if(choice.script && scripts.contains(*choice.script))values[count++]=choice.preference;
     }
     constexpr std::optional<unsigned> index(LanguagePreference preference) const {
         for(unsigned i=0;i<count;++i)if(values[i]==preference)return i;

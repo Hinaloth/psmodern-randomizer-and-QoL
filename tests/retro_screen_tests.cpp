@@ -401,6 +401,7 @@ void status_and_menus(const std::vector<std::uint8_t>& rom, RomVersion, Language
 void play_languages(const std::vector<std::uint8_t>& rom) {
     for (unsigned i = 0; i < play_language_count; ++i) {
         const auto language = static_cast<PlayLanguage>(i);
+        if (language==PlayLanguage::japanese) continue; // Japanese needs its source ROM.
         const auto local = [&](PlayText id) { return std::string(play_text(id, language)); };
         Frame f(rom, Language::english);
         f.play = language;

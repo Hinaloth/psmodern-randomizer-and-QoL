@@ -87,6 +87,21 @@ language. Switching languages does not promise the same later random draws:
 different message lengths and control codes spend different amounts of time,
 as the original cartridges do ([original quirks](../original-quirks.md)).
 
+### Original Japanese text
+
+Japanese uses the US Rev-A simulation and the verified Japanese image as a
+second data source. At session load, the application reads Japanese dialogue,
+names, menu strings and glyphs from the player's image. Indexed dialogue
+keeps its original slot, while direct messages are matched to the
+corresponding US call. Name and number substitutions use the live US game
+state. The Enhanced renderer lays out the Japanese strings and uses the
+cartridge font, including combined voicing marks. The game's native windows
+and input continue to run underneath.
+
+The guarded language change installs the US image and the Japanese text
+source together after the Options hold releases. The preference and save
+storage are shared with the other languages. The Japanese image can also
+supply FM sound through its independent setting.
 
 ### Interrupt-boundary completion
 

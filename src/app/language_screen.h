@@ -11,7 +11,7 @@ class LanguageScreen {
 public:
     static constexpr unsigned visible_rows=4;
     void open(LanguagePreference preference,bool us_available,bool br_available,Language native=Language::english,
-              ScriptSet scripts={},bool launcher=true);
+              ScriptSet scripts={},bool launcher=true,bool japanese_available=false);
     void show_sms();
     bool visible() const { return visible_; }
     void close() { visible_=false; }
@@ -28,8 +28,8 @@ public:
     void failed();
     void failed(ScriptSet scripts);
     bool save_failed() const { return failed_; }
-    void missing(LanguagePreference script,LanguagePreference draft,ScriptSet scripts);
-    std::optional<LanguagePreference> missing_script() const { return missing_; }
+    void missing(LanguagePreference choice,LanguagePreference draft,ScriptSet scripts);
+    std::optional<LanguagePreference> missing_choice() const { return missing_; }
     void render(std::span<std::uint32_t> pixels,Language language) const;
 private:
     void source(bool sms);
@@ -42,6 +42,6 @@ private:
     OfferedChoices offered_{ScriptSet{}};
     std::optional<LanguagePreference> missing_;
     unsigned selected_=0,top_=0;
-    bool visible_=false,failed_=false,us_=false,br_=false,sms_=false,launcher_=true;
+    bool visible_=false,failed_=false,us_=false,br_=false,japanese_=false,sms_=false,launcher_=true;
 };
 }

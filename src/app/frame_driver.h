@@ -205,17 +205,20 @@ private:
     Language language_=Language::english;
     PlayLanguage play_=PlayLanguage::english;
     std::optional<ScriptId> script_;
+    bool japanese_=false;
     InterfaceMode effective_interface_=InterfaceMode::original;
     struct LanguageTarget {
         Language cartridge;
         std::optional<ScriptId> script;
+        bool japanese=false;
         bool operator==(const LanguageTarget&) const=default;
     };
     Language cartridge_language_=Language::english;
     std::shared_ptr<const TranslationPack> translation_pack_;
+    std::shared_ptr<const JapaneseLanguage> japanese_data_;
     // [cartridge][script]: every installed script, prepared at configuration.
     std::array<std::array<std::unique_ptr<TranslationText>,script_count>,2> translation_sources_;
-    void install_script(LanguageTarget target);
+    void install_language(LanguageTarget target);
     std::optional<LanguageTarget> prepared_language_,pending_language_;
     std::uint64_t language_changes_=0;
     bool languages_configured_=false;

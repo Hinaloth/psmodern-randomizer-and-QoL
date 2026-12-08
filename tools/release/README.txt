@@ -18,8 +18,9 @@ Any other file is refused with an explanation.
 
 Optional: with your own Japanese cartridge dump
 (SHA-1 c9a40ddd217c58dddcd6b5c0fe66c3a50d3e68e4) added through ADD ROM, you
-can hear the Japanese release's FM music and sound effects while playing the
-US or Brazilian game. It is a sound source only, not a playable version.
+can play the US Rev-A game with original Japanese text or use the Japanese
+FM music and sound effects with either playable version. Select the text
+under Language > Cartridge > Japanese (ROM) and the sound in Options.
 
 HOW TO START
 

@@ -23,6 +23,8 @@ public:
     LauncherLanguage(LanguagePreference preference,InstalledTranslation installed,RomVersion initial_profile,Loader reload);
     // The ROMs the launcher has; a cartridge choice needs its ROM.
     void roms(const RomList& list);
+    void japanese_available(bool available);
+    bool japanese_available() const { return japanese_available_; }
     LanguagePreference preference() const { return preference_; }
     const InstalledTranslation& installed() const { return installed_; }
     ScriptSet scripts() const;
@@ -52,6 +54,7 @@ private:
     std::optional<RomList> list_;
     Loader reload_;
     Language language_=Language::english;
+    bool japanese_available_=false;
 };
 // The Language screen's Save as the launcher runs it: saved (the screen
 // closes), refused because the script is gone (`missing`), or not written
