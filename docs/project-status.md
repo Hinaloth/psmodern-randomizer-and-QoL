@@ -5,11 +5,10 @@ display the original Japanese game text and font from the player's Japanese
 cartridge dump. The shared language picker enables it in Enhanced windows.
 [Milestone 25 results](milestone-25-plan.md)
 
-The latest published release, **1.9.0** (2026-12-08), ships milestone 24 on
-Windows x64, Android ARM64 and ARMv7 (signed APK, `versionCode 10900`), and
-macOS on Apple silicon and Intel. It keeps the 16:10 widescreen fit of
-release 1.8.0 and all eight SMS Power! variants included since release 1.7.0.
-[GitHub release](https://github.com/carbiecarbie/psmodern/releases/tag/v1.9.0)
+The latest published release, **1.10.0** (2026-12-08), ships milestone 25 on
+Windows x64, Android ARM64 and ARMv7 (signed APK, `versionCode 11000`), and
+macOS on Apple silicon and Intel.
+[GitHub release](https://github.com/carbiecarbie/psmodern/releases/tag/v1.10.0)
 
 Phantasy Star runs from the player's US Rev-A or Brazilian cartridge image.
 The whole game runs in C++ (milestone 14, see its [plan](milestone-14-plan.md)).

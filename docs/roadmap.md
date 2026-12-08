@@ -63,6 +63,8 @@ Release 1.8.0 makes the optional widescreen fit 16:10 screens on Windows and
 macOS (2026-12-07).
 Release 1.9.0 ships milestone 24's RPG-style Options and setup on Windows,
 Android and macOS (2026-12-08).
+Release 1.10.0 ships milestone 25's original Japanese text on US Rev-A on
+Windows, Android and macOS (2026-12-08).
 
 ## Next milestones
 

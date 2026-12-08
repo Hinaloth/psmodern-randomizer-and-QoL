@@ -561,3 +561,13 @@ The final build passed 485 normal checks and 378 playthrough checks. The
 maintainer accepted the Windows play-test and waived Android device testing.
 Closing commit: **Close milestone 25 with original Japanese text**.
 [Milestone 25 results](milestone-25-plan.md)
+
+## Release 1.10.0 - Original Japanese text on US Rev-A (2026-12-08)
+
+Release tag `v1.10.0` points to `52895f3`. It ships Windows x64, Android
+ARM64 and ARMv7 (signed APK, `versionCode 11000`), and universal macOS.
+The 208 fast tests and Windows and macOS CI passed on the tag commit. The
+exact Windows ZIP passed an isolated setup and launch check. The APK uses
+the official 1.9.0 signer, and device testing was waived by the maintainer.
+All three downloaded files matched their local SHA-256 values.
+[GitHub release](https://github.com/carbiecarbie/psmodern/releases/tag/v1.10.0)

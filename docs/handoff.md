@@ -36,7 +36,7 @@ the standalone MesenCE Japanese reference launcher were opened and checked.
 The signed Android test APK passed package checks for ARM64 and ARMv7 with
 the official signer. No Android device was connected. The kit's `build.txt`
 records the artifact hashes and `Guia.md` describes the maintainer play-test.
-The closure is recorded in **Close milestone 25 with original Japanese text**.
+The milestone closed in `d6d3631` and ships in PSModern 1.10.0.
 
 ## Milestone 24
 
@@ -64,18 +64,20 @@ and a successful Brazilian ROM import in a separate profile. Renders are in
 
 ## Release baseline
 
-[PSModern 1.9.0](https://github.com/carbiecarbie/psmodern/releases/tag/v1.9.0)
+[PSModern 1.10.0](https://github.com/carbiecarbie/psmodern/releases/tag/v1.10.0)
 is published (2026-12-08). The tag points to
-`249fbff56255a39c3eac6368824c79f458e8183f`. It ships Windows x64, Android
-ARM64 and ARMv7, and universal macOS. The fast suite passed 208/208 on the
-tagged code. Logs, packages, and upload verification are in
-`../release-1.9.0/`. Published hashes are also in
-`../releases/release-notes-1.9.0.md`.
+`52895f3ce6976e3cbe7cff1b73619abfb758faa2`. It ships Windows x64, Android
+ARM64 and ARMv7 (`versionCode 11000`), and universal macOS. The fast suite
+passed 208/208 locally, and Windows and macOS CI passed on the tag commit.
+The exact Windows ZIP opened setup and registered US Rev-A from a path
+with accents, then launched with Japanese selected in an isolated profile.
+The Android APK matches the official 1.9.0 signer. Device testing was waived.
+The universal macOS package passed its signature, architecture and version
+checks. All three public downloads matched their local SHA-256 values.
 
-The exact Windows ZIP was exercised from a path with accents and a clean
-profile. The Android APK matches the official 1.8.0 signer. No Android
-device was connected. Windows and macOS CI passed on the tag commit.
-RecompLauncher catalog approval is tracked separately.
+Packages and verification logs are in `../release-1.10.0/` and the notes
+are in `../releases/release-notes-1.10.0.md`. RecompLauncher catalog approval
+is tracked separately.
 
 ## Issue 15 (open)
 
