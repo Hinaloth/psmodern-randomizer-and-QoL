@@ -33,7 +33,7 @@
       "id": "encounter-rate",
       "label": "Random encounter rate",
       "in": "args",
-      "help": "Applies at startup. Closing the in-game Options menu saves the displayed rate.",
+      "help": "Applies at startup. Use Save and go back under Gameplay to save the displayed rate.",
       "choices": [
         { "label": "Use in-game setting", "args": [] },
         { "label": "0%", "args": ["--encounter-rate", "0"] },
@@ -47,7 +47,7 @@
       "id": "experience-rate",
       "label": "Battle EXP and Meseta",
       "in": "args",
-      "help": "Applies at startup. Closing the in-game Options menu saves the displayed rate.",
+      "help": "Applies at startup. Use Save and go back under Gameplay to save the displayed rate.",
       "choices": [
         { "label": "Use in-game setting", "args": [] },
         { "label": "100%", "args": ["--experience-rate", "100"] },
