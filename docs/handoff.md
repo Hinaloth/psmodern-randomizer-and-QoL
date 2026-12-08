@@ -40,7 +40,7 @@ Verification on final production build (`build-rel`, UCRT64):
   exited `0`, `485/485` passed (`100%`), `0` failed, `0` skipped (`build-rel/ctest-full.log`).
 
 Pending:
-- Post reply on GitHub Issue #16 and include the fix in the next release (committed and pushed to `main`).
+- The fix is shipped in [PSModern 1.10.1](https://github.com/carbiecarbie/psmodern/releases/tag/v1.10.1). Posting the reply and closing GitHub Issue #16 awaits maintainer confirmation.
 
 ## Milestone 25
 
@@ -104,19 +104,23 @@ and a successful Brazilian ROM import in a separate profile. Renders are in
 
 ## Release baseline
 
-[PSModern 1.10.0](https://github.com/carbiecarbie/psmodern/releases/tag/v1.10.0)
+[PSModern 1.10.1](https://github.com/carbiecarbie/psmodern/releases/tag/v1.10.1)
 is published (2026-12-08). The tag points to
-`52895f3ce6976e3cbe7cff1b73619abfb758faa2`. It ships Windows x64, Android
-ARM64 and ARMv7 (`versionCode 11000`), and universal macOS. The fast suite
-passed 208/208 locally, and Windows and macOS CI passed on the tag commit.
-The exact Windows ZIP opened setup and registered US Rev-A from a path
-with accents, then launched with Japanese selected in an isolated profile.
-The Android APK matches the official 1.9.0 signer. Device testing was waived.
-The universal macOS package passed its signature, architecture and version
-checks. All three public downloads matched their local SHA-256 values.
+`137c68e75d8b2d7304630eb8cd3511f93ac3a682`. It ships Windows x64, Android
+ARM64 and ARMv7 (`versionCode 11001`), and universal macOS. The fast suite
+passed 208/208 locally (reusing the complete 485/485 run from `44ab800`),
+and Windows and macOS CI passed on the tag commit. The exact Windows ZIP
+passed a clean-profile smoke check from a path with accents with `PATH`
+restricted to `System32` (no interactive maintainer play-test was held, as the
+maintainer authorized publishing directly). The Android APK matches the official
+1.10.0 signer (`30d98c6879947a5f9b45f80e892bea3c3eb56527ce85a1e715c588bdfd29edfe`)
+with `versionCode 11001`, both ARM ABIs, and zero Z80/oracle symbols. The
+universal macOS package passed its signature, architecture, and version
+checks (second workflow dispatch after the first failed to acquire a runner).
+All three public downloads matched their local SHA-256 values.
 
-Packages and verification logs are in `../release-1.10.0/` and the notes
-are in `../releases/release-notes-1.10.0.md`. RecompLauncher catalog approval
+Packages and verification logs are in `../release-1.10.1/` and the notes
+are in `../releases/release-notes-1.10.1.md`. RecompLauncher catalog approval
 is tracked separately.
 
 ## Issue 15 (open)

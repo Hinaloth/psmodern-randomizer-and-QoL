@@ -65,6 +65,8 @@ Release 1.9.0 ships milestone 24's RPG-style Options and setup on Windows,
 Android and macOS (2026-12-08).
 Release 1.10.0 ships milestone 25's original Japanese text on US Rev-A on
 Windows, Android and macOS (2026-12-08).
+Release 1.10.1 fixes stuck Enhanced windows and overlapping chest menus (issue #16) on
+Windows, Android and macOS (2026-12-08).
 
 ## Next milestones
 
