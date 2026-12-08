@@ -16,6 +16,7 @@ namespace {
 std::vector<std::uint32_t> presented;
 int presented_width=0,presented_height=0;
 int target_allocations=0,target_binds=0;
+int crt_locks=0;
 bool no_targets=false,fail_target_allocation=false,fail_expansion=false;
 bool fail_crt_texture=false;
 SDL_bool SDLCALL target_supported(SDL_Renderer* renderer) {
@@ -40,6 +41,10 @@ int SDLCALL copy_texture(SDL_Renderer* renderer,SDL_Texture* texture,const SDL_R
     if (fail_expansion && SDL_GetRenderTarget(renderer)) return SDL_SetError("forced expansion failure");
     return SDL_RenderCopy(renderer,texture,source,dest);
 }
+int SDLCALL lock_crt_texture(SDL_Texture* texture,const SDL_Rect* rect,void** pixels,int* pitch) {
+    ++crt_locks;
+    return SDL_LockTexture(texture,rect,pixels,pitch);
+}
 void captured_present(SDL_Renderer* renderer) {
     if(SDL_GetRendererOutputSize(renderer,&presented_width,&presented_height)!=0)throw std::runtime_error("Reading the output size");
     presented.assign(std::size_t(presented_width)*presented_height,0);
@@ -55,7 +60,9 @@ void check(bool value,std::string_view message) {if(!value)throw std::runtime_er
 #define SDL_CreateTexture create_texture
 #define SDL_SetRenderTarget bind_target
 #define SDL_RenderCopy copy_texture
+#define SDL_LockTexture lock_crt_texture
 #include "../src/app/sdl_host.cpp"
+#undef SDL_LockTexture
 #undef SDL_RenderCopy
 #undef SDL_SetRenderTarget
 #undef SDL_CreateTexture
@@ -107,20 +114,21 @@ void expect_canvas(const std::vector<std::uint32_t>& canvas,int canvas_width,con
 // Pixel centres in the destination map into a virtual nearest-expanded image.
 // Compare both stripe axes with bilinear samples of that image, allowing for
 // the software renderer's fixed-point channel rounding.
-void expect_fill(WindowRect rect,int multiple,const std::vector<std::uint32_t>& centre,bool mixed=true) {
+void expect_fill_canvas(WindowRect rect,int multiple,std::span<const std::uint32_t> canvas,int columns,
+                        std::string_view what,bool mixed=true) {
     auto sample=[&](int x,int y) {
-        x=std::clamp(x/multiple,0,343)-44;
+        x=std::clamp(x/multiple,0,columns-1);
         y=std::clamp(y/multiple,0,191);
-        return x<0 || x>=256 ? 0 : static_cast<int>(centre[y*256+x]&255);
+        return static_cast<int>(canvas[y*columns+x]&255);
     };
     int blends=0,solids=0;
     for (int y=0;y<presented_height;++y) for (int x=0;x<presented_width;++x) {
         const auto pixel=presented[std::size_t(y)*presented_width+x];
         if (x<rect.x || x>=rect.x+rect.width || y<rect.y || y>=rect.y+rect.height) {
-            check(pixel==0xff000000,"FILL outside the destination is black");
+            check(pixel==0xff000000,what);
             continue;
         }
-        const double u=(x-rect.x+0.5)*344*multiple/rect.width-0.5;
+        const double u=(x-rect.x+0.5)*columns*multiple/rect.width-0.5;
         const double v=(y-rect.y+0.5)*192*multiple/rect.height-0.5;
         const int i=static_cast<int>(std::floor(u)),j=static_cast<int>(std::floor(v));
         const double a=u-i,b=v-j;
@@ -132,13 +140,25 @@ void expect_fill(WindowRect rect,int multiple,const std::vector<std::uint32_t>& 
             // output pixel, followed by 7-bit weights and channel truncation.
             constexpr double tolerance=11;
             if (std::abs(channel-expected)>tolerance)
-                throw std::runtime_error("FILL two-pass sample differs at "+std::to_string(x)+","+std::to_string(y)+
+                throw std::runtime_error(std::string(what)+" sample differs at "+std::to_string(x)+","+std::to_string(y)+
                     " (actual "+std::to_string(channel)+", expected "+std::to_string(expected)+")");
         }
         if (expected>8 && expected<247 && (pixel&255)>4 && (pixel&255)<251) ++blends;
         if (expected==255 && (pixel&255)==255) ++solids;
     }
     check(!mixed || (blends>0 && solids>0),"FILL stripe phase contains both mixed boundaries and solid interiors");
+}
+void expect_fill(WindowRect rect,int multiple,const std::vector<std::uint32_t>& centre,bool mixed=true) {
+    std::vector<std::uint32_t> canvas(344*192,0xff000000u);
+    for (int y=0;y<192;++y)
+        std::copy_n(centre.data()+y*256,256,canvas.data()+y*344+44);
+    expect_fill_canvas(rect,multiple,canvas,344,"legacy FILL two-pass sampling",mixed);
+}
+std::vector<std::uint32_t> wide_slice(std::span<const std::uint32_t> canvas,int left,int columns) {
+    std::vector<std::uint32_t> slice(columns*192);
+    for (int y=0;y<192;++y)
+        std::copy_n(canvas.data()+y*344+left,columns,slice.data()+y*columns);
+    return slice;
 }
 void fill_presentation(Display& display) {
     SDL_SetWindowSize(display.window.get(),900,620);
@@ -227,6 +247,82 @@ void fill_presentation(Display& display) {
               "fallback writes one diagnostic across repeated presents");
         check(target_allocations==before+(missing_support ? 0 : 1),"fallback does not repeatedly try allocation");
     }
+}
+
+void adaptive_widescreen() {
+    auto display=open_display("adaptive widescreen");
+    apply_canvas(display,WidescreenMode::on);
+    WidePicture wide{};
+    std::vector<std::uint32_t> whole(344*192),centre(256*192);
+    for (int y=0;y<192;++y) for (int x=0;x<344;++x) {
+        // Distinguish the first, eighth and twelfth band columns. A different
+        // stripe pattern in the centre marks its boundary on both sides.
+        const bool in_centre=x>=44 && x<300;
+        wide[y*344+x]=in_centre ? (((x-44)/5+y/7)%2 ? 0 : 63) :
+            (((x/4+x/12+y/7)%3)*21);
+        whole[y*344+x]=rgb(wide[y*344+x]);
+        if (in_centre) centre[y*256+x-44]=whole[y*344+x];
+    }
+    const auto crop320=wide_slice(whole,12,320);
+    const auto crop328=wide_slice(whole,8,328);
+    SDL_SetWindowSize(display.window.get(),640,400);
+    show(display,centre,&wide);
+    check(presented_width==640 && presented_height==400,"adaptive SDL output size");
+    check(presented[8*640]==whole[12],"adaptive ON starts at wide column 12");
+    check(presented[8*640+63]==whole[43] && presented[8*640+64]==centre[0],
+          "adaptive ON starts the original picture at output column 64");
+    expect_canvas(crop320,320,"adaptive ON draws all 320 centred columns and black bars");
+    const auto on=presented;
+
+    apply_canvas(display,WidescreenMode::fill);
+    const int binds=target_binds;
+    present(display);
+    check(presented==on,"exact adaptive FILL uses the same columns and rectangle as ON");
+    check(target_binds==binds,"exact adaptive FILL copies directly");
+
+    SDL_SetWindowSize(display.window.get(),643,400);
+    present(display);
+    expect_fill_canvas({0,7,643,386},3,crop320,320,"fractional adaptive FILL draws 320 centred columns");
+    const int allocations=target_allocations;
+    SDL_SetWindowSize(display.window.get(),659,400);
+    present(display);
+    expect_fill_canvas({0,7,659,386},3,crop328,328,"resized FILL draws 328 centred columns at the same multiple");
+    check(target_allocations==allocations+1,"FILL replaces the intermediate when only columns change");
+
+    const PictureTarget explicit_fill{{21,33,513,286},true};
+    check(prepare_fill(display,explicit_fill.rect),"prepare explicit full-width target");
+    present(display,&explicit_fill);
+    expect_fill_canvas(explicit_fill.rect,2,whole,344,"explicit FILL draws all 344 columns");
+
+    set_crt(display,true);
+    upload(display,centre,&wide);
+    CrtFilter reference;
+    auto expect_crt=[&](WindowRect rect,std::span<const std::uint32_t> crop,int columns) {
+        std::vector<std::uint32_t> expected(rect.width*rect.height);
+        reference.render(crop,columns,192,rect.width,rect.height,expected.data(),rect.width);
+        for (int y=0;y<presented_height;++y) for (int x=0;x<presented_width;++x) {
+            const auto colour=x>=rect.x && x<rect.x+rect.width && y>=rect.y && y<rect.y+rect.height ?
+                expected[(y-rect.y)*rect.width+x-rect.x] : 0xff000000u;
+            check(presented[y*presented_width+x]==colour,"adaptive CRT matches the cropped canvas and rectangle");
+        }
+    };
+    present(display);
+    expect_crt({0,7,659,386},crop328,328);
+    const auto crt_frame=presented;
+    const int locks=crt_locks;
+    present(display);
+    check(crt_locks==locks && presented==crt_frame,"unchanged adaptive CRT reuses the filtered frame");
+    apply_canvas(display,WidescreenMode::on);
+    SDL_SetWindowSize(display.window.get(),640,400);
+    present(display);
+    expect_crt({0,8,640,384},crop320,320);
+
+    set_crt(display,false);
+    apply_canvas(display,WidescreenMode::off);
+    SDL_SetWindowSize(display.window.get(),640,400);
+    const auto narrow=release_040(display,centre);
+    show(display,centre,nullptr);
+    check(presented==narrow,"narrow canvas at an adaptive output matches 0.4.0");
 }
 }
 
@@ -335,6 +431,12 @@ int main() {try {
         centre_pixels(centre,picture,nullptr);
         show(display,centre,nullptr);
         check(presented==release_040(display,centre),"narrow again presents what 0.4.0 presented");
+        // A wide window narrower than 344 columns goes narrow at the scale it
+        // showed: 640 x 400 shows 320 columns at 2x, where 344 would fit at 1x.
+        apply_canvas(display,WidescreenMode::on);
+        SDL_SetWindowSize(display.window.get(),640,400);
+        apply_canvas(display,WidescreenMode::off);
+        check(window_size(display)==std::pair{512,384},"an adaptive wide window goes narrow at the scale it showed");
         // Fullscreen: only the viewport changes.
         toggle_fullscreen(display.window.get());
         const auto full=window_size(display);
@@ -344,13 +446,16 @@ int main() {try {
         check(presented_width==full.first && presented_height==full.second,"fullscreen output");
         for(int y=0;y<192;++y)for(int x=0;x<344;++x)
             expected[y*344+x]=x<44 || x>=300 ? 0xff000000u : rgb(picture[y*256+x-44]);
-        expect_canvas(expected,344,"fullscreen wide viewport");
+        expect_canvas(wide_slice(expected,2,340),340,"fullscreen wide viewport");
         apply_canvas(display,WidescreenMode::fill);
         std::fill(centre.begin(),centre.end(),0xffffffff);
         show(display,centre,nullptr);
-        expect_fill({0,98,1024,572},3,centre,false);
+        for (int y=0;y<192;++y)
+            std::copy_n(centre.data()+y*256,256,expected.data()+y*344+44);
+        expect_fill_canvas({0,95,1024,578},4,wide_slice(expected,2,340),340,"fullscreen FILL",false);
     }
     crt_presentation();
+    adaptive_widescreen();
     SDL_Quit();
     std::cout<<"Canvas: narrow equals 0.4.0, ON stays nearest, and FILL geometry, sampling, resets and fallback passed.\n";
     return 0;

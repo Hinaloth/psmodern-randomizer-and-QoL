@@ -412,7 +412,7 @@ void register_all(RoutineRegistry& registry) {
         return call_at(z,0x2BE3);
     });
     // Observed: in a seed the host may turn a sale into leaving the list
-    // (milestone 24, an item the party carries and can never give up).
+    // (milestone 26, an item the party carries and can never give up).
     {
     auto spec=mk::segment(s,{F(0x2C0C,2),F(0x2C30,2),F(0x2C5B,2),F(0x2C71)},{.inherited_stack=2}); spec.observe_entry=true;
     mk::add_segment(registry,at0(0x2BE6),std::move(spec),[](auto& z) -> Exit {

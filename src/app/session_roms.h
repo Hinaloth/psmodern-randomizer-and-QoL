@@ -3,7 +3,9 @@
 #include "app/language.h"
 #include "app/language_mapping.h"
 #include "app/localization.h"
+#include "app/retro_font.h"
 #include "app/translation_import.h"
+#include "app/translation_text.h"
 #include "app/rom_list.h"
 #include "hw/memory.h"
 #include <array>
@@ -11,6 +13,14 @@
 #include <vector>
 
 namespace psmodern::app {
+struct JapaneseLanguage {
+    JapaneseLanguage(std::span<const std::uint8_t> japanese,std::span<const std::uint8_t> us);
+    JapaneseLanguage(const JapaneseLanguage&)=delete;
+    JapaneseLanguage& operator=(const JapaneseLanguage&)=delete;
+    const TranslationVariant text;
+    const retro::JapaneseFont font;
+    const TranslationText source;
+};
 // The scripts an installation can play, asked script by script (part A).
 inline ScriptSet installed_scripts(const InstalledTranslation& installed) {
     ScriptSet set;
@@ -25,16 +35,21 @@ struct SessionRoms {
     std::shared_ptr<const Memory::Rom> sound_rom;
     LanguagePreference preference=LanguagePreference::native;
     std::shared_ptr<const TranslationPack> pack;
+    std::shared_ptr<const JapaneseLanguage> japanese;
     // The installed scripts this session can play (none when restricted).
     ScriptSet scripts() const {
         return restricted ? ScriptSet{} : installed_scripts(InstalledTranslation{pack,{}});
     }
     // The choice as it runs: an unavailable script runs the cartridge.
     bool script_active() const { const auto script=choice_script(preference); return script && scripts().contains(*script); }
+    bool japanese_available() const { return !restricted && images[0] && japanese; }
+    bool japanese_active() const { return preference==LanguagePreference::japanese && japanese_available(); }
     // The language of configuration screens, dialogs and touch labels.
-    Language host_language() const { return script_active() ? screen_language(preference,active) : active; }
+    Language host_language() const { return script_active() || japanese_active() ? screen_language(preference,active) : active; }
     // The language of the Enhanced interface's own text during play.
-    PlayLanguage play_language() const { return script_active() ? app::play_language(preference,active) : app::play_language(active); }
+    PlayLanguage play_language() const {
+        return script_active() || japanese_active() ? app::play_language(preference,active) : app::play_language(active);
+    }
     Language active=Language::english;
     bool restricted=false,language_unavailable=false;
     std::vector<std::string> warnings;
@@ -43,6 +58,7 @@ struct SessionRoms {
     }
     bool available(Language language) const { return bool(image(language)); }
     bool available(LanguagePreference value) const {
+        if(value==LanguagePreference::japanese)return japanese_available();
         if(const auto script=choice_script(value))return scripts().contains(*script);
         return available(resolve_language(value,source_version));
     }

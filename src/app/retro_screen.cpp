@@ -73,6 +73,8 @@ private:
     unsigned cursor, party_size;
 
     std::string_view local(PlayText id) const { return play_text(id, lang); }
+    // Leave a pixel between rows even when a kana has an upper voicing mark.
+    int menu_step() const { return lang==PlayLanguage::japanese ? 11 : 10; }
     bool targeting() const {
         // Field magic and status leave the caster picker open underneath.
         // A healing spell opens a second picker for its recipient.
@@ -307,8 +309,10 @@ private:
         } else paint(*this);
     }
     void commands(bool fight) const {
+        const int step=menu_step();
+        const int height=(fight ? 72 : 61)+5*(step-10);
         const auto paint=[&](const Screen& layer) {
-            layer.panel(4, 4, 74, fight ? 72 : 61);
+            layer.panel(4, 4, 74, height);
             if (fight && (!field.active || field.actor_member)) {
                 layer.label(11, 10, cart.member_name(field.actor_member.value_or(actor())), gold);
                 divider(layer.px, 10, 19, 62);
@@ -317,22 +321,24 @@ private:
                 (!w.field_rows || cart.byte(0xc268));
             if (fight && field.active) {
                 for (unsigned row=0;row<5;++row) {
-                    const int y=23+10*static_cast<int>(row);
+                    const int y=23+step*static_cast<int>(row);
                     if (field.command_arrow==row) layer.label(10,y,"▸",gold);
                     const bool selected=active && cart.byte(0xc268) && cursor==row &&
                         cart.word(0xc269)==cart.word(0x30d9)+64;
                     layer.label(17,y,native_row(0x30d6,6,row),row_color(selected,true));
                 }
             } else {
-                layer.list_rows(fight ? 0x30d6 : 0x36f0, 6, 5, 27, 10, fight ? 23 : 11, 10, active);
+                layer.list_rows(fight ? 0x30d6 : 0x36f0, 6, 5, 27, 10, fight ? 23 : 11, step, active);
             }
         };
         if (fight && field.active) {
             constexpr std::array edges{0,16,26,27,36,37,46,47,56,57,66,72};
-            field_rows(field.command_rows,4,edges,paint);
+            constexpr std::array japanese_edges{0,16,26,27,37,38,48,49,59,60,70,77};
+            field_rows(field.command_rows,4,step==11 ? japanese_edges : edges,paint);
         } else if (w.field_rows && !fight) {
             constexpr std::array edges{0,6,12,17,23,28,34,39,45,50,56,61};
-            clipped(*w.field_rows,4,61,paint,edges);
+            constexpr std::array japanese_edges{0,6,12,17,24,29,36,41,48,53,60,66};
+            clipped(*w.field_rows,4,height,paint,step==11 ? japanese_edges : edges);
         } else paint(*this);
     }
     std::string capacity() const { return to_string(cart.byte(0xc4e2)) + "/24"; }
@@ -390,7 +396,7 @@ private:
         const unsigned caster = w.spell_group % 3 == 2 ? 3 : w.spell_group % 3;
         const int wd = battle ? battle_magic_width() : 132;
         const bool help_costs=battle && costs_in_help();
-        const int step = battle ? 10 : 11;
+        const int step = battle ? menu_step() : 11;
         list_motion(Window::magic,4,22+int(count)*step,2,23,step,count,[&](const Screen& layer) {
             layer.panel(4, 4, wd, 22 + static_cast<int>(count) * step);
             auto heading = cart.member_name(caster);
@@ -439,7 +445,7 @@ private:
                 for (unsigned i = 0; i < 3; ++i) {
                     const int y = 35 + 24 * static_cast<int>(i);
                     layer.label(11, y, slot_label(i), grey);
-                    layer.label(15, y + 10, cart.item_name(stat(w.equipment_member, 10 + i)));
+                    layer.label(15, y + menu_step(), cart.item_name(stat(w.equipment_member, 10 + i)));
                 }
             });
         }
@@ -525,21 +531,23 @@ private:
         const bool main = !w.show(Window::actions) && !targeting();
         const bool page_focus = !redraw && count > 8 && !cursor && main && has_selector(Window::items);
         const int wd=battle ? battle_items_width() : 156;
-        list_motion(Window::items,4,104,count>8 ? 5 : 3,23,10,8,[&](const Screen& layer) {
-            layer.panel(4, 4, wd, 104);
-            layer.label(11, 10, native_row(0x36f0, 6, 2), gold);
+        const int step=menu_step(), top=step==11 ? 22 : 23, height=step==11 ? 110 : 104;
+        const int heading=top-13;
+        list_motion(Window::items,4,height,count>8 ? 5 : 3,top,step,8,[&](const Screen& layer) {
+            layer.panel(4, 4, wd, height);
+            layer.label(11, heading, native_row(0x36f0, 6, 2), gold);
             const bool previous_header=redraw && !redraw->header_written;
             const unsigned page_first=previous_header ? redraw->previous_first : first;
             const unsigned page_count=previous_header ? redraw->previous_count : count;
             auto indicator = to_string(page_first / 8 + 1) + "/" + to_string(std::max(1u, (page_count + 7) / 8));
             if (!battle) indicator = to_string(page_count) + "/24 · " + indicator;
-            layer.value(battle ? 89 : 153, 10, indicator, page_focus ? gold : grey);
-            divider(layer.px, 10, 19, wd - 12);
+            layer.value(battle ? 89 : 153, heading, indicator, page_focus ? gold : grey);
+            divider(layer.px, 10, heading+9, wd - 12);
             for (unsigned i=0;i<8;++i) {
                 const auto id=redraw && i>=redraw->names_written ? redraw->previous_items[i] :
                               first+i<count ? cart.byte(0xc4c0+first+i) : 0;
                 if (!id) continue;
-                const int y = 23 + static_cast<int>(i) * 10;
+                const int y = top + static_cast<int>(i) * step;
                 const bool selected = !redraw && !page_focus && i == item_slot() && (!main || has_selector(Window::items));
                 layer.marked(10, y, selected, main);
                 layer.label(17, y, cart.item_name(id), row_color(selected, main));
@@ -548,11 +556,12 @@ private:
         const auto* items=w.motion(Window::items);
         if (!battle && (!items || (items->drawn>=2 && items->restored<2))) money(false,true);
         if (w.show(Window::actions)) {
-            list_motion(Window::actions,30,42,1,37,10,3,[&](const Screen& layer) {
-                layer.panel(164, 30, 64, 42);
+            const int actions_height=42+2*(step-10);
+            list_motion(Window::actions,30,actions_height,1,37,step,3,[&](const Screen& layer) {
+                layer.panel(164, 30, 64, actions_height);
                 const auto selected = targeting() ? w.action_row : cursor;
                 for (unsigned i = 0; i < 3; ++i) {
-                    const int y = 37 + static_cast<int>(i) * 10;
+                    const int y = 37 + static_cast<int>(i) * step;
                     layer.marked(170,y,selected==i && (targeting() || has_selector(Window::actions)),!targeting());
                     layer.label(177, y, native_row(0x3766, 5, i), row_color(selected==i && (targeting() || has_selector(Window::actions)),!targeting()));
                 }
@@ -615,6 +624,7 @@ private:
     }
 
     void shop() const {
+        const int step=menu_step();
         const auto count = cart.shop_count();
         const auto row = std::min(w.shop_browse ? cursor : w.shop_row, count - 1);
         const bool browsing=browsing_stock();
@@ -625,7 +635,7 @@ private:
                 // Its next row writes both the visible name and the price.
                 if (w.stock_rows.total && w.stock_rows.drawn<3+2*i) break;
                 const auto entry = cart.shop_item(i);
-                const int y = 11 + 10 * static_cast<int>(i);
+                const int y = 11 + step * static_cast<int>(i);
                 const bool selected=row==i && (!w.stock_rows.total || browsing);
                 if (w.stock_rows.total) {
                     if (w.stock_arrow==int(i)) layer.label(10,y,"▸",gold);
@@ -635,7 +645,8 @@ private:
             }
         };
         constexpr std::array limits{0,4,5,15,16,25,26,35,64};
-        if (w.stock_rows.total) clipped(w.stock_rows, 4, 64, paint, limits);
+        constexpr std::array japanese_limits{0,4,5,15,16,26,27,37,64};
+        if (w.stock_rows.total) clipped(w.stock_rows, 4, 64, paint, step==11 ? japanese_limits : limits);
         else paint(*this);
         if (browsing) item_info(cart.shop_item(row).id, true);
     }

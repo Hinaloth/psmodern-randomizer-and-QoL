@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Milestone 24: what a seed changes in the installed retranslation. The
+// Milestone 26: what a seed changes in the installed retranslation. The
 // retranslation names items from its own table, not the cartridge's, so the
 // item names a seed rewrites in the cartridge are rewritten here too: the
 // placeholder companion item (3Fh) is "Ally", and Scion's secret (item 40h)

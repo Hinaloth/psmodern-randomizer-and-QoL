@@ -783,7 +783,7 @@ void probes(const probe::Rom& rom) {
     phase("object synthetic",[&] { lab.object_synthetic(3000); });
     phase("object tails",[&] { lab.object_tails(); });
     phase("first records",[&] { first_records(rom,tables,stats); });
-    // Milestone 24: a seed changes the object records' contents and types
+    // Milestone 26: a seed changes the object records' contents and types
     // (money chests on). The rewritten check, against the original on the same
     // patched image, must hand out exactly what the seed placed.
     phase("randomizer seeds",[&] {

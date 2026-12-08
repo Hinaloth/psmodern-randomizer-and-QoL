@@ -54,8 +54,8 @@ Before a release, play-test the exact zip, not a development build:
   test starts with no remembered ROM and no save. Afterwards delete the
   test's `PSModern` folder and rename the backup back.
 - Start by double-clicking `psmodern.exe`; no launcher script is used. The
-  guide covers what only a person can judge: no console window, the Open
-  dialog filter, the wrong-file message, a ROM in a non-ASCII folder, the
-  start screen text, adding the second version, keyboard and controller,
-  Alt+Enter carrying into the game, Open saves folder, Options and saves, and
-  quitting closing the program.
+  guide covers what only a person can judge: no console window, the setup
+  instructions, the Open dialog filter, the wrong-file message, a ROM in a
+  non-ASCII folder, the start screen text, adding the second version,
+  keyboard and controller, Alt+Enter carrying into the game, Open saves
+  folder, Options and saves, and quitting closing the program.

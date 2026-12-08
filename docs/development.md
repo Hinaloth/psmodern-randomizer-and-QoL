@@ -102,16 +102,18 @@ The window title shows the active language, rates, speed and shortcut bindings
 (localized to the active language). The picture lives on one
 344x192 canvas and texture (milestone 10): the 256x192 original picture uses
 its first 256 columns with nearest-neighbour integer scaling, centred with
-black bars in a resizable window initially 768x576; with the widescreen
-mode ON or FILL, all 344 columns are shown and the 256-column centre sits at
-x 44 (`src/app/host.h`, `src/app/sdl_host.h`). OFF and ON use `viewport` with
-whole-number scaling. FILL uses `fill_viewport` with drawable pixels on each
-presentation. Only a canvas-width change snaps a normal window to its current
+black bars in a resizable window initially 768x576. The widescreen canvas
+holds the 256-column centre at x 44 (`src/app/host.h`, `src/app/sdl_host.h`).
+On desktop, ON and FILL show the middle 320 to 344 columns. The host picks
+the widest even crop that fits at the largest whole-number scale for 320x192.
+OFF and ON use `viewport` with whole-number scaling. FILL uses `fill_viewport`
+with the selected columns and drawable pixels on each presentation.
+Only a canvas-width change snaps a normal window to its current
 whole-number scale, lowered until it fits the usable display bounds. A
 maximized, minimized or fullscreen window keeps its size. Alt+Enter toggles
 borderless desktop fullscreen.
 
-`psmodern.exe --version` prints `PSModern 1.7.0` and exits with 0 before any
+`psmodern.exe --version` prints `PSModern 1.10.0` and exits with 0 before any
 window or SDL start-up; combined with any other argument it is refused. The
 version comes from `project(PSModern VERSION ...)` in `CMakeLists.txt`,
 through the generated header `PSModernVersion.h`.
@@ -131,20 +133,21 @@ paths with non-ASCII characters work.
 
 ### Start screen
 
-With no arguments the program reads the remembered ROMs and shows the start
-screen in the game window, in the original black and white window style with
-the ROM's font, so labels are uppercase. Entries (localized in Portuguese):
-`PLAY`, `ADD ROM`, `CONTROLS`, `LANGUAGE <preference>`, `OPEN SAVES FOLDER`
-(desktop only) and `QUIT`, with `PSMODERN 1.7.0` in a small window under
-them (tile row 20, as Options' explanation window). The window title shows
-the active language (`PSModern - Phantasy Star - Language: <language>`).
+With no arguments the program reads the remembered ROMs and opens the game
+window. Setup, the start screen and the SMS Power! installer share the
+256x192 RPG-style frame and proportional bitmap font with Options. Setup
+names the compatible cartridges and offers **Choose ROM file** or **Quit**.
+When a playable ROM is available, the start screen shows **Play**, **Add ROM**,
+**Controls**, **Language** with its current preference, **SMS Power!
+translation**, **Open saves folder** (desktop only) and **Quit**. The window
+title shows the active language (`PSModern - Phantasy Star - Language: <language>`).
 
 Arrows, the d-pad or the left stick move the selection (it wraps, with the
 same key repeat as Options). Z, Enter (without Alt), controller A or Start
-accept; Escape or closing the window quits. The start screen never follows
-the player's bindings (`start_input` is a fixed table), so `CONTROLS` is always
-reachable; it opens the [Controls screen](#controls-screen), and closing that
-returns here with the cursor on `CONTROLS`. Alt+Enter, and a controller input
+accept; Escape or closing the window quits. Setup also accepts a click or tap
+on either action. The start screen uses fixed bindings so **Controls** opens
+even after a misconfigured binding. Closing the [Controls screen](#controls-screen)
+returns here with the cursor on **Controls**. Alt+Enter and a controller input
 bound to Fullscreen, toggle fullscreen,
 and the game that follows uses the same window and keeps the choice. A
 button still held from the start screen does not reach the game. Leaving the
@@ -154,12 +157,13 @@ save lock.
 **Remembered ROMs.** `%APPDATA%\PSModern\roms.txt` holds a header line
 `psmodern-roms 1`, then `us <path>` and/or `br <path>`. Delete the file to
 reset. On start, each remembered ROM is identified again; missing or changed
-files are dropped with one message and the list is rewritten. With nothing
-remembered, a Windows Open dialog (`*.sms`) asks for a ROM: cancel exits with
-0 and writes nothing; a wrong file shows a message naming the accepted
-dumps, with Choose again or Quit (Back from the start screen). Choosing a
-ROM of the other version adds it; of the same version replaces it. The file
-is written atomically, like the settings companion.
+files are dropped with one message and the list is rewritten. Setup opens
+when there is no playable ROM. **Choose ROM file** opens the native file
+picker (`*.sms`); cancelling returns to setup without saving a ROM, and a
+refused file offers **Choose again** or **Back**. The first valid choice
+opens the start screen with focus on **Play**. Choosing a ROM of the other
+version adds it; of the same version replaces it. The file is written
+atomically, like the settings companion.
 
 **Hardware documentation.** The [SMS Power palette documentation](https://www.smspower.org/Development/Palette)
 describes CRAM as `00BBGGRR`: two bits each for red, green and blue. The
@@ -167,9 +171,9 @@ program expands each component to eight bits by multiplying by 85.
 
 ## Language
 
-The global language preference is set by the Language screen on the start
-screen and by the LANGUAGE row of Options (milestone 12; Options no longer
-opens the Language screen). English and Portuguese require their respective identified ROMs. The start
+The global language preference is set by the shared picker at the start
+screen or under **Language and translations** in Options. English and
+Portuguese cartridge text requires the respective identified ROM. The start
 screen has one PLAY entry and ADD ROM. AUTO prefers English when both ROMs
 are present, or the language of the sole available ROM. An explicit CLI ROM
 sets the session origin for AUTO and restricted modes, independently of saves.
@@ -206,16 +210,14 @@ unavailable plays in the cartridge's language with the warning "The selected
 SMS Power! script is unavailable. Using cartridge language. Import the ZIP
 again." and `language.txt` keeps its bytes.
 
-The Language screen has its own SAVE/CANCEL, like Controls; a failed write
-leaves it open. In Options each Left/Right step on LANGUAGE is saved at once
-(`prepare_language`, `save_language`, `commit_language`, as that Save) and does
-not apply or discard the encounter/experience/automap/widescreen draft. A
-saved language updates host labels immediately and changes game text after
-native Options cleanup. Leaving Options saves its rates and switches and keeps
-the language already saved. A failed language write restores the previous
-choice and shows SAVE FAILED - RETRY. Quitting before
-cleanup keeps the saved preference for the next launch. Power cycle remains
-unavailable while a host menu is open.
+The start screen and Options share a language picker. Left/Right changes the
+text source; Up/Down previews a choice. **Apply language** requests a write.
+In a running session, `save_language_choice` prepares the target, saves the
+preference, then commits it for the native Options cleanup. Labels in the
+host follow the saved preference immediately. A failed write keeps the
+preview available for retry. Quitting before cleanup retains the durable
+choice for the next launch. Power cycle is unavailable while a host menu is
+open.
 
 Cartridge RAM, save lock, companion files and automap use one shared store,
 regardless of language or available ROMs. Native save and companion formats
@@ -483,12 +485,14 @@ it reads and why. In the code:
   [Program](#program)) manage the canvas and window. ON and FILL use the
   same canvas, including the 256-column overlays and any black side bands.
 - `present` uses the nearest source texture directly at an exact integer
-  fit. At fractional sizes FILL expands the full canvas by the ceiling of
-  the larger of the two destination scale ratios, then draws the result
+  fit. At fractional sizes FILL expands the selected columns by the ceiling
+  of the larger of the two destination scale ratios, then draws the result
   with linear sampling. The display caches the intermediate for that
-  multiple and releases it on renderer reset or destruction. If the
-  renderer lacks target support or allocation fails, the host uses ON and
-  writes one diagnostic for the display. The upload stays at canvas size.
+  multiple and column count and releases it on renderer reset or destruction.
+  If the renderer lacks target support or allocation fails, the host uses ON
+  and writes one diagnostic for the display. The upload stays at canvas size.
+  CRT TV uses the same source crop and destination. An explicit target
+  keeps the full width of the uploaded canvas.
 - `touch_layout` uses the same `fill_viewport` for Android. In landscape,
   hidden controls leave the entire safe area available. Visible controls
   keep the original layout and reserve the space around the central 256
@@ -594,46 +598,24 @@ presented picture. The host clock rebases on speed changes; no choice is saved.
 The Options binding (Escape or controller Y by default) opens Options during free exploration in towns, on the
 world map and in dungeons, when the original field menu is available. It is
 unavailable during battles, dialogue, other menus and the title screen; those
-presses are discarded. Pause remains the original Pause. Up/Down
-selects one of eight rows (the two rates, Automap, Widescreen, INTERFACE,
-CONTROLS, LANGUAGE and SOUND). Seven rows are visible, and the list scrolls
-when the selection reaches an edge. Left/Right changes a value.
-Button 1, Button 2 or the Options binding persists the five profile settings
-and closes; there is no separate confirmation step. On the CONTROLS row Button
-1 opens the [Controls screen](#controls-screen) instead. On the LANGUAGE row Left/Right
-steps, wrapping around, through the choices `OfferedChoices` builds from the
-installed scripts: AUTO, ENGLISH and PORTUGUES, then each installed SMS
-Power! script (two with the milestone 21 pack, eight with the new one, so up
-to eleven choices). It skips ENGLISH or PORTUGUES without its ROM; an
-installed script is always offered. Each step is saved and committed at once
-as the Language screen's Save is (`MenuAction::language`); a failed write
-restores the previous choice.
-Recording sessions cannot change language. On the SOUND row (milestone 17)
-Left/Right switches PSG and FM when FM can play (`MenuAction::sound`): the
-host writes `sound.txt`, then calls `FrameDriver::choose_fm`, so the switch is
-heard at once; a failed write restores the previous choice. The host passes
-`SoundAvailability`: without the Japanese ROM, or with its engine stopped
-until power cycle, the row shows PSG, keeps the saved preference and names
-what FM lacks on the third explanation line.
-A failed save of the rates, Automap or Widescreen keeps the draft open;
-either exit binding retries it. A failed Language or Sound save is retried
-by pressing Left or Right again on that row; leaving Options does not retry
-it. The menu refreshes FM's availability before each input and each drawn
-frame, since the game, and so the FM engine, keeps running under Options.
+presses are discarded. Pause remains the original Pause. Options opens a hub
+for Language and translations, Picture and sound, Gameplay, and Controls.
+Button 1 opens a category. Left/Right changes values on a settings page.
+**Save and go back** persists the page and returns to its category. Button 2
+discards the page draft, or closes Options from the hub. The remapping screen
+and language picker return to their entries after a focused release.
 
-Since milestone 12 the screen is three windows on the 32x24 tile grid
-(`options_layout` and `menu_style` in `src/app/options_menu.h`): the list at
-tile column 1, row 0 (20 by 15 tiles since milestone 17's seventh row, a line every two tile rows because the
-cartridge's letters fill their tile, the current values right-aligned in
-grey); the values of the selected row in a window clamped inside the 32 columns, normally at column 20, overlapping
-the list's right border (11 wide, the current choice yellow, the others grey,
-a language without its ROM dark grey; moved up whole lines when it would
-reach below the list); and the explanation window at column 1, row 15 (30 by
-9) with three lines about the selected row and a state line: SAVES ON EXIT,
-SAVED - WAITING (routine options only), SAVES WHEN CHANGED (Language and
-Sound) or SAVE FAILED - RETRY. The 100% original and the recommended 25% and 400% are
-named in the explanations instead of being marked on the values. The scene
-shows at the right and between the windows.
+The Picture and sound page can save settings across the save companion,
+`crt.txt` and `sound.txt`. Each successful write updates the draft baseline.
+A failed write leaves the page open with a retry message. Any settings
+already published stay in effect. FM availability is refreshed before
+input and drawing because the FM engine can stop while Options is open.
+Without FM the audio stays on PSG and the saved preference is retained.
+
+Options and the language picker use the proportional bitmap type on the
+256 by 192 host overlay. The window uses a stepped border, a gold cursor
+and an in-page explanation. Drawing is independent of the cartridge VRAM.
+The Controls screen continues to use its own cartridge-style window.
 
 The screen consumes opening and closing inputs until all gameplay buttons
 are released. Focus loss does not count as a physical release: the menu
@@ -1782,8 +1764,8 @@ routine or accepted interrupt. Registry replacement happens only at depth 0, at 
 (old entries stay alive until nested deliveries end). Reset reaches that dispatcher; F5 creates
 a new machine with the latest chosen values. Quit/restart loads the durable
 choice. No runtime SRAM restore is added. Opening alone changes nothing;
-leaving Options saves the displayed rates and automap setting (maintainer
-decision, 2026-11-13), including when Button 2 or the Options binding closes it.
+confirming changes on the Gameplay page saves rates and automap. Closing
+Options with an unsaved draft discards that draft.
 
 To run a recording with the options on and read what ran, use the runner; it
 writes manifests and the census but compares nothing:

@@ -6,6 +6,7 @@
 // and the row's labels following a language change.
 #include "oracle/native_machine.h"
 #include "app/sdl_host.h"
+#include "app/retro_font.h"
 #include "app/frame_driver.h"
 #include "app/options_menu.h"
 #include "app/shared_save.h"
@@ -149,47 +150,38 @@ MenuInput scripted_menu(SDL_Window* window,const Controller&) {
     ++step;baseline.reset();
     return command.input;
 }
-// Every lit pixel of the text drawn alone is in the uploaded frame, in that colour.
-bool drawn(const std::uint32_t* pixels,const RomFont& font,int column,int row,std::string_view text,std::uint32_t color) {
+bool drawn(const std::uint32_t* pixels,int x,int y,std::string_view text,std::uint32_t color,retro::Align align=retro::Align::left) {
     std::vector<std::uint32_t> expected(256*192,0);
-    menu_style::text(expected,font,column,row,text,color);
+    retro::text(expected,x,y,text,color,align);
     for(unsigned i=0;i<expected.size();++i)if(expected[i] && pixels[i]!=expected[i])return false;
     return true;
 }
 int inspected_upload(const FrameDriver& driver,const OptionsMenu& parent,Language ui,const Audio& audio,
                      SDL_Texture* texture,const SDL_Rect* rect,const void* raw,int pitch) {
-    namespace l=options_layout;
     queued=audio.counters();
     if(parent.visible()) {
         ++parent_frames;check(driver.menu_active(),"Options escaped the native Options hold");
         const auto pixels=static_cast<const std::uint32_t*>(raw);
-        RomFont font(*ui_image);
-        // Start this audio/label test once the initial Options explanation
-        // has reached the state row. The opening frames are covered separately.
-        if (!panel_ready)
-            panel_ready=drawn(pixels,font,l::explanation.column+1,l::state_row,parent.state(ui),
-                              parent.state_quiet() ? menu_style::grey : menu_style::white);
-        if(parent.selected()==l::sound_row) {
+        panel_ready=true;
+        const bool portuguese=ui==Language::portuguese;
+        if(parent.page()==OptionsPage::picture_sound && parent.selected()==3 &&
+           drawn(pixels,20,158,portuguese ? "Falha ao salvar. Tente novamente." : "Save failed. Please retry.",settings_style::gold))
+            failed_shown=true;
+        if(parent.page()==OptionsPage::picture_sound && parent.selected()==2) {
             ++sound_frames;
-            // Inspect the actual frame rather than a test callback.
-            if(drawn(pixels,font,l::list.column+1,l::line_row(parent.position()),ui_text(UiText::sound,ui),menu_style::white))
-                label_seen[ui==Language::english ? 0 : 1]=true;
-            // The value shown is the sound heard, on every frame.
-            const std::string_view value=driver.fm_selected() ? "FM" : "PSG";
-            check(drawn(pixels,font,l::list.column+l::list.width-1-int(value.size()),l::line_row(parent.position()),value,menu_style::grey),
-                "the Sound row does not show the sound heard");
-            const auto third=mode==2 ? ui_text(UiText::fm_needs_rom,ui) : mode==3 ? ui_text(UiText::fm_unavailable,ui) :
-                OptionsMenu::explanation(l::sound_row,ui)[2];
-            if(drawn(pixels,font,l::explanation.column+1,l::explanation.row+1+2*l::line_step,third,menu_style::white))explained=true;
-            if(drawn(pixels,font,l::explanation.column+1,l::state_row,ui_text(UiText::save_failed,ui),menu_style::white))failed_shown=true;
+            if(drawn(pixels,25,72,portuguese ? "Trilha e efeitos" : "Music and effects",settings_style::gold))
+                label_seen[portuguese ? 1 : 0]=true;
+            if(!parent.sound_changed())
+                check(drawn(pixels,231,72,driver.fm_selected() ? "FM" : "PSG",settings_style::muted,retro::Align::right),
+                      "the Sound row does not show the active source");
+            const auto help=mode==2 ? "FM needs the Japanese ROM." :
+                mode==3 ? "FM stopped. It is available again" :
+                portuguese ? "PSG é o som dos EUA e do Brasil." : "PSG is the US and Brazilian audio.";
+            if(drawn(pixels,20,135,help,settings_style::muted))explained=true;
             if(mode==4 && !driver.fm_available() && !fallback_checked) {
-                // The first frame drawn after FM stopped: PSG chosen, FM dark, why on line 3.
-                const auto window=parent.values_window(ui);
-                check(window && drawn(pixels,font,window->column+window->width-4,window->row+1,"PSG",menu_style::yellow) &&
-                    drawn(pixels,font,window->column+window->width-3,window->row+1+l::line_step,"FM",menu_style::dim),
-                    "the values window still offers FM after it stopped");
-                check(drawn(pixels,font,l::explanation.column+1,l::explanation.row+1+2*l::line_step,ui_text(UiText::fm_unavailable,ui),menu_style::white),
-                    "the explanation does not say FM stopped");
+                check(drawn(pixels,231,72,"PSG",settings_style::muted,retro::Align::right) &&
+                      drawn(pixels,20,135,"FM stopped. It is available again",settings_style::muted),
+                      "fallback frame must name why FM stopped and show PSG");
                 fallback_checked=true;
             }
         }
@@ -198,26 +190,29 @@ int inspected_upload(const FrameDriver& driver,const OptionsMenu& parent,Languag
 }
 void tap(MenuInput input) {commands.push_back({input});commands.push_back({{}});}
 void expect(Hook hook) {commands.push_back({{},hook});}
+void open_sound() {tap({.accept=true});tap({.down=true});tap({.down=true});}
+void change_and_save_sound() {tap({.right=true});tap({.down=true});tap({.accept=true});}
 void script() {
-    commands.clear();commands.push_back({{}}); // arm Options
-    tap({.up=true});                           // Sound, the first page's last row
+    commands.clear();commands.push_back({{}});
+    tap({.down=true});open_sound();
     if(mode==0) {
-        tap({.right=true});expect(Hook::expect_fm);    // PSG to FM, heard and saved at once
-        tap({.left=true});expect(Hook::expect_psg);    // and back
-        tap({.right=true});expect(Hook::expect_fm);
-        tap({.up=true});tap({.left=true});             // Language: AUTO to PORTUGUES, labels at once
-        tap({.down=true});                             // Sound again, in Portuguese
+        change_and_save_sound();expect(Hook::expect_fm);
+        open_sound();change_and_save_sound();expect(Hook::expect_psg);
+        open_sound();change_and_save_sound();expect(Hook::expect_fm);
+        tap({.up=true});tap({.accept=true}); // Language
+        tap({.down=true});tap({.down=true});tap({.accept=true});tap({.accept=true});
+        tap({.down=true});open_sound(); // Sound again, in Portuguese
     } else if(mode==1) {
-        tap({.right=true});expect(Hook::retry_write);  // the save fails; PSG is still heard
-        tap({.right=true});expect(Hook::expect_fm);    // the retry saves and switches
+        change_and_save_sound();expect(Hook::retry_write);
+        tap({.accept=true});expect(Hook::expect_fm);
     } else if(mode==4) {
-        tap({.right=true});expect(Hook::expect_fm);
-        expect(Hook::inject_failure);expect(Hook::expect_failure);
-        tap({.left=true});tap({.right=true});expect(Hook::expect_unchanged); // neither direction overwrites the kept FM
+        change_and_save_sound();expect(Hook::expect_fm);
+        open_sound();expect(Hook::inject_failure);expect(Hook::expect_failure);
+        tap({.left=true});tap({.right=true});expect(Hook::expect_unchanged);
     } else {
         tap({.right=true});tap({.left=true});expect(Hook::expect_unchanged);
     }
-    tap({.cancel=true});
+    tap({.toggle=true});
 }
 std::shared_ptr<Memory::Rom> read_image(const char* path) {
     std::ifstream file(path,std::ios::binary);check(bool(file),"read the Japanese ROM");
@@ -232,10 +227,10 @@ std::shared_ptr<Memory::Rom> read_image(const char* path) {
 #define SDL_Delay(ms) psmodern::test::virtual_clock.delay(ms)
 #define utf8_arguments(argc,argv) std::vector<std::string>(argv,argv+argc)
 #define attach_parent_console()
-#define run_launcher(...) std::optional<psmodern::app::LauncherChoice>()
 // The launcher (start_loop.cpp) is not linked here: its randomizer folder is
 // never reached, since the stubbed launcher never chooses a seed.
 namespace psmodern::app { std::filesystem::path randomizer_folder(const rando::Settings&) { return {}; } }
+#define run_launcher(...) std::optional<psmodern::app::LauncherChoice>()
 #define main sound_scripted_app_main
 #define FrameDriver SeededDriver
 #define SDL_PollEvent scripted_poll

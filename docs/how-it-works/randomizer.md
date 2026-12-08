@@ -1,6 +1,6 @@
 # How it works: the randomizer
 
-The randomizer (milestone 24) is an optional way to play. A seed moves the
+The randomizer (milestone 26) is an optional way to play. A seed moves the
 game's items between the places that give them, and a set of rules makes sure
 the game can still be finished. Nothing here changes the original game: with
 no seed, PSModern plays the cartridge exactly.

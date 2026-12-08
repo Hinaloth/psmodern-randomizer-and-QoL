@@ -2,6 +2,8 @@
 // Exercises the actual main.cpp Options flow of the Language row with a dummy SDL host.
 #include "oracle/native_machine.h"
 #include "app/sdl_host.h"
+#include "app/retro_font.h"
+#include "app/language_screen.h"
 #include "app/frame_driver.h"
 #include "app/options_menu.h"
 #include "app/shared_save.h"
@@ -131,44 +133,44 @@ MenuInput scripted_menu(SDL_Window* window,const Controller&) {
     ++step;
     return command.input;
 }
-int inspected_upload(const FrameDriver& driver,const OptionsMenu& parent,Language ui,
+int inspected_upload(const FrameDriver& driver,const OptionsMenu& parent,const LanguageScreen& picker,Language ui,
                      SDL_Texture* texture,const SDL_Rect* rect,const void* raw,int pitch) {
     if(parent.visible()) {
         ++parent_frames;check(driver.menu_active(),"Options escaped the native Options hold");
-        if(parent.selected()==options_layout::language_row)++language_frames;
-        if(mode==2 && std::filesystem::is_directory(host_folder/language_file_name)) {
-            // Inspect the actual state line, rather than a test callback.
+        if(picker.visible())++language_frames;
+        if(picker.visible() && mode==2 && std::filesystem::is_directory(host_folder/language_file_name)) {
             const auto pixels=static_cast<const std::uint32_t*>(raw);
-            RomFont font(*ui_image);
             std::vector<std::uint32_t> expected(256*192,0);
-            menu_style::text(expected,font,options_layout::explanation.column+1,options_layout::state_row,ui_text(UiText::save_failed,ui),0xffffffff);
+            retro::text(expected,20,160,ui==Language::english ? "Save failed. Please retry." : "Falha ao salvar. Tente novamente.",settings_style::gold);
             bool matches=true;
             for(unsigned i=0;i<expected.size();++i)if(expected[i] && pixels[i]!=expected[i])matches=false;
             if(matches)failed_shown=true;
         }
         if(std::filesystem::is_regular_file(host_folder/language_file_name) && load_language(host_folder).preference!=LanguagePreference::native) {
-            check(driver.language_pending() && driver.active_language()==source_language,"the Language row did not wait for the native Options close");
-            check(ui==target_language,"Options did not switch its labels at once");child_saved=true;
+            check(driver.language_pending() && driver.active_language()==source_language,"the picker did not wait for the native Options close");
+            check(ui==target_language,"Options did not switch its labels after Apply");child_saved=true;
         }
     }
     return SDL_UpdateTexture(texture,rect,raw,pitch);
 }
 void tap(MenuInput input,Hook hook=Hook::none) {commands.push_back({input,hook});commands.push_back({{}});}
 void script() {
-    commands.clear();commands.push_back({{}}); // arm Options
-    tap({.accept=true});tap({.right=true});tap({.cancel=true}); // QUALITY OF LIFE: rates draft 100 -> 200, back
-    tap({.up=true});tap({.up=true});         // past Sound to Language
-    // From AUTO, right is ENGLISH and left PORTUGUES: one step, one save.
-    const MenuInput step=target_language==Language::english ? MenuInput{.right=true} : MenuInput{.left=true};
+    commands.clear();commands.push_back({{}});
+    tap({.down=true});tap({.down=true});tap({.accept=true}); // Gameplay
+    tap({.right=true});
+    if(mode==1)tap({.right=true}); // 200 -> 0
+    if(mode==3)tap({.cancel=true});
+    else {tap({.up=true});tap({.accept=true});} // Save and return
+    tap({.up=true});tap({.up=true});tap({.accept=true}); // language
+    tap({.down=true});
+    if(target_language==Language::portuguese)tap({.down=true});
+    tap({.accept=true}); // focus Apply
     if(mode==2) {
-        tap(step,Hook::block_write);         // the save fails and AUTO comes back
+        tap({.accept=true},Hook::block_write);
         commands.push_back({{},Hook::retry_write});
     }
-    tap(step);                               // saved at once
-    if(mode==1) {
-        tap({.down=true});tap({.down=true});tap({.accept=true});tap({.right=true});  // wrap to QUALITY OF LIFE, encounters 200 -> 0
-        tap({.cancel=true});tap({.cancel=true}); // back to the first page, then the parent's Apply
-    } else if(mode!=3)tap({.cancel=true});   // saves parent rates; mode 3 quits with the parent held
+    tap({.accept=true});
+    if(mode!=3)tap({.cancel=true});
 }
 }
 
@@ -179,10 +181,10 @@ void script() {
 #define SDL_Delay(ms) psmodern::test::virtual_clock.delay(ms)
 #define utf8_arguments(argc,argv) std::vector<std::string>(argv,argv+argc)
 #define attach_parent_console()
-#define run_launcher(...) std::optional<psmodern::app::LauncherChoice>()
 // The launcher (start_loop.cpp) is not linked here: its randomizer folder is
 // never reached, since the stubbed launcher never chooses a seed.
 namespace psmodern::app { std::filesystem::path randomizer_folder(const rando::Settings&) { return {}; } }
+#define run_launcher(...) std::optional<psmodern::app::LauncherChoice>()
 #define main language_scripted_app_main
 #define FrameDriver SeededDriver
 #define SDL_PollEvent scripted_poll
@@ -190,7 +192,7 @@ namespace psmodern::app { std::filesystem::path randomizer_folder(const rando::S
 #define SDL_ShowMessageBox scripted_message_box
 #define sample_input scripted_input
 #define sample_menu_input scripted_menu
-#define SDL_UpdateTexture(t,r,p,pitch) inspected_upload(driver,menu,language,t,r,p,pitch)
+#define SDL_UpdateTexture(t,r,p,pitch) inspected_upload(driver,menu,languages,language,t,r,p,pitch)
 #include "../src/app/main.cpp"
 #undef main
 #undef utf8_arguments
@@ -320,5 +322,5 @@ int main(int argc,char** argv) {
         SDL_Quit();
     }
     test::remove_temporary_folder(root);
-    std::cout<<"Actual main UI: the Language row saved when changed with the parent rates saved on exit, failed save retry, pending exit with clean restart and fixed profile ownership passed.\n";return 0;
+    std::cout<<"Actual main UI: explicit language and gameplay saves, failed save retry, pending exit with clean restart and fixed profile ownership passed.\n";return 0;
 } catch(const std::exception& error) {std::cerr<<error.what()<<'\n';SDL_Quit();return 1;}}

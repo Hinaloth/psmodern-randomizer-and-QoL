@@ -93,47 +93,43 @@ speed. `1x` is unchanged: it always runs at the console's own rate.
 ## In-game options
 
 Press Options (`Escape` or controller `Y` by default) while walking freely in a
-town, on the world map, or in a dungeon. The first page lists QUALITY OF LIFE
-(`QUALIDADE DE VIDA`) and GRAPHICS (`GRAFICOS`), then Controls, Language and
-Sound. Button 1 (`Z`/`A`) on QUALITY OF LIFE opens its page: Encounters, EXP /
-Meseta, Automap, Door keys, Menu cursor, Hover button and Interface. On
-GRAPHICS it opens Widescreen and CRT TV. On those two pages, button 1 or 2 goes
-back to the first page.
+town, on the world map, or in a dungeon. Open a category with Button 1
+(`Z` / `A` by default). Use Up/Down to move and Left/Right to change a value.
+Choose **Save and go back** to apply the page. Button 2 (`X` / `B`) goes back and
+discards unsaved edits. Back at the category list returns to the game.
+Recording mode disables Options. The scene and music continue behind the window.
 
-The list on the left shows each active value in grey, the choices for the
-selected row beside it (current choice in yellow), and a description at the
-bottom whose last line shows the save state (`SAVES ON EXIT`, waiting to take
-effect, or save failed; `SAVES WHEN CHANGED` on Language, Sound and CRT TV).
-Up/Down selects a row and Left/Right changes its value. Leaving with `Z`/`A`
-or `X`/`B` from the first page, or with `Escape`/`Y` from any page, saves
-automatically. Recording mode disables Options. The scene stays behind the
-windows and the music keeps playing.
+| Category | Options |
+| --- | --- |
+| **Language and translations** | [Cartridge languages and SMS Power! scripts](#language) |
+| **Picture and sound** | [Widescreen](#options-widescreen), [Picture filter](#crt-tv) and [Music and effects](#sound) |
+| **Gameplay** | Random encounters (0, 25, 50, 100, 200%), experience and meseta (100, 200, 400%), [Automap](#automap) (Off, On, Revealed) and [Game windows](#enhanced-interface) |
+| **Controls** | Key and button [remapping](#opening-the-controls-screen) |
+| **Quality of life** | Door keys, Menu cursor and Hover button (below) |
+
+**Quality of life** (on the randomizer branch) holds three switches, all off
+by default, which leave the game as the original when off:
 
 | Option | Values | What it does |
 | --- | --- | --- |
-| Encounters | 0, 25, 50, 100, 200% | Frequency of random fights. `0%` turns them off. Story and fixed fights never change. |
-| EXP / Meseta | 100, 200, 400% | Experience and meseta awarded per fight. Characters still gain at most one level per fight. |
-| Automap | Off, On, Revealed (`NAO`, `SIM`, `REVELADO`) | Enables the dungeon floor map (`M` / `X`). Revealed shows each floor whole. Off is the original game. |
-| Door keys | Off, On (`NAO`, `SIM`) | In a dungeon, button 1 or 2 opens a locked door when the Dungeon Key or the Miracle Key is in the bag, and a magic door when the Miracle Key is, as a plain door opens. Off is the original game (the key is used from the field menu). |
-| Menu cursor (`CURSOR`) | Off, On (`NAO`, `SIM`) | The field menu, the item, magic and member lists and the battle commands open where you left their cursor, for the rest of the session (each battle command and spell list per character). Shops, inns and yes/no questions still open at the top. Off is the original game. |
-| Hover button (`HOVERCRAFT`) | Off, On (`NAO`, `SIM`) | On a world map, button 1 or 2 while facing the sea with the Hovercraft in the bag boards it; aboard, facing land, it gets off. It works where the item would, on the side you face; anywhere else the button opens the field menu as usual. Off is the original game. |
-| Widescreen | Off, On, Fill (`NAO`, `SIM`, `TOTAL`) | Off gives the original picture. On uses whole steps. Fill fits the wide picture into the available space with light smoothing. |
-| Interface | Original, Enhanced (`ORIGINAL`, `NOVA` in Portuguese) | Changes the game windows when you return to exploration. Original is the default. |
-| Controls | - | Button 1 opens the Controls screen to remap keys and buttons. |
-| Language | Auto, English, Portugues, SMS EN, SMS LIT, SMS FR, SMS FR EX, SMS PT, SMS ES, SMS CA, SMS DE | Language of the game text and PSModern's own screens. Saves and switches UI immediately; game text updates when Options closes. The SMS choices need the imported v2.6.1 scripts ([Language](#language)); the values window shows seven choices at a time and follows the current one. Auto follows the ROM you play. |
-| Sound (`SOM`) | PSG, FM | PSG is the sound of the US and Brazilian cartridges and the original; FM is the Japanese cartridge's FM sound. Saves and switches immediately, the music at the same point. FM needs the Japanese ROM ([Sound](#sound)). |
-| CRT TV (`TV DE TUBO`) | Off, On (`NAO`, `SIM`) | Shows the game with a phosphor grille and a light glow. Changes and saves immediately. |
+| Door keys | Off, On | In a dungeon, button 1 or 2 opens a locked door when the Dungeon Key or the Miracle Key is in the bag, and a magic door when the Miracle Key is, as a plain door opens. Off is the original game (the key is used from the field menu). |
+| Menu cursor | Original, Remembered | The field menu, the item, magic and member lists and the battle commands open where you left their cursor, for the rest of the session (each battle command and spell list per character). Shops, inns and yes/no questions still open at the top. Original is the original game. |
+| Hover button | Off, On | On a world map, button 1 or 2 while facing the sea with the Hovercraft in the bag boards it; aboard, facing land, it gets off. It works where the item would, on the side you face; anywhere else the button opens the field menu as usual. Off is the original game. |
 
-`100%` is the original game. Setting **Encounters 25%** and **EXP / Meseta
-400%** gives a pace similar to the Nintendo Switch SEGA AGES easy mode. Rate
-changes apply once the current action ends, so a battle in progress finishes
-under the old rates; the window title shows active rates and any pending
-change. Settings are stored for the shared save file across all five save slots.
+The automap's **Revealed** value, on the Gameplay page, shows each dungeon
+floor whole instead of only the explored parts.
+
+`100%` is the cartridge rate. `0%` turns off random encounters. Story and fixed
+fights follow the cartridge. Encounter rates of 25% and rewards at 400% give a
+pace similar to the Nintendo Switch SEGA AGES easy mode. The window title shows
+the active rates and any pending changes. Rate changes take effect at the
+next safe point. These options are shared across all five save slots.
 
 ## CRT TV
 
-Choose **Options → CRT TV → On** to see the effect immediately. New installations
-start with it off. The launcher, game and in-game menus share the setting. The
+Choose **Options → Picture and sound → Picture filter → CRT TV**, then confirm
+**Save and go back**. New installations start with the filter off. The launcher,
+game and in-game menus share the setting. The
 picture keeps the size chosen under Widescreen. Android draws the touch controls
 over it. Small viewports soften the grille as its individual phosphors become
 too fine to resolve.
@@ -143,7 +139,8 @@ cartridges and all save slots. Recordings use the unfiltered cartridge picture.
 
 ## Enhanced interface
 
-Choose **Interface → Enhanced** in Options. Item, spell, enemy and party names
+Choose **Gameplay → Game windows → Enhanced** in Options and save the page.
+Item, spell, enemy and party names
 come from the current cartridge, or from the chosen SMS Power! script
 ([Language](#language)). Game windows use proportional letters, and
 battle messages fit two lines above the party. Press either game button once
@@ -185,57 +182,64 @@ to On shows only what you have explored, which is still recorded.
 
 ## Language
 
-From the start screen, open **SMS POWER! TRANSLATION** and choose **Download and
-install**. To install from a local file, choose **Import Source code (zip)** and
-select the official v2.6.1 source archive, `psrp-2.6.1.zip`. Then select one
-of its eight scripts in Language and save:
+To play with the original Japanese text, register both your **US Rev-A** and
+**Japanese** dumps through **Add ROM**. In **Language → Cartridge**, select
+**Japanese (ROM)** and confirm **Apply language**. Japanese uses US Rev-A game
+rules, Enhanced windows and the same save slots, including the US save-name
+keyboard. The game reads its text and font from your Japanese dump.
+PSModern's launcher and settings use English,
+and the Enhanced help shown during play is in Japanese. PSG and FM are
+available independently of the language choice.
 
-| Language screen | Options | Script |
-| --- | --- | --- |
-| SMS POWER! | SMS EN | English, localized |
-| SMS LITERAL | SMS LIT | English, literal |
-| SMS FRANCAIS | SMS FR | French |
-| SMS FR. ETENDU | SMS FR EX | French with added lore |
-| SMS PORTUGUES | SMS PT | Brazilian Portuguese |
-| SMS ESPANOL | SMS ES | Spanish |
-| SMS CATALA | SMS CA | Catalan |
-| SMS DEUTSCH | SMS DE | German |
+If a required dump becomes unavailable, the game shows a warning and uses the
+playable cartridge's own language. It keeps the Japanese preference and
+resumes it once both dumps are available again.
+
+On the start screen, open **Language**, press Right for **SMS Power!**, and
+choose **Install pack** or **Manage pack**. Choose **Download and install** or
+**Import Source code (zip)** with the official v2.6.1 source archive,
+`psrp-2.6.1.zip`. The start screen also offers a shortcut to this installer.
+
+| Variant in the picker | Script |
+| --- | --- |
+| English (adapted) | English, localized |
+| English (literal) | English, close to the Japanese wording |
+| Français | French |
+| Français (extra story) | French with added lore |
+| Português (Brasil) | Brazilian Portuguese |
+| Español | Spanish |
+| Català | Catalan |
+| Deutsch | German |
 
 Every script plays on either cartridge and enables Enhanced while selected.
 The Enhanced interface's own help lines, prompts and short labels during play
 follow the script's language. The project wrote the French, Spanish, Catalan
 and German ones itself; no native speaker has reviewed them yet, and
 corrections are welcome. PSModern's menus, the launcher and the touch labels
-are in Portuguese with SMS PORTUGUES and in English with the other scripts.
+are in Portuguese with the Brazilian Portuguese script and in English with the other scripts.
 The card after the ending and the SMS POWER! TRANSLATION screen name the
 chosen script's translators.
 
 The import stores the scripts in `translations/sms-power-v2.6.1-scripts.pack`
 beside `language.txt`. An installation that has only the English pack of an
-earlier release, `sms-power-v2.6.1.pack`, keeps playing SMS POWER! and
-SMS LITERAL; import the ZIP again, by download or from the file, to add the
+earlier release, `sms-power-v2.6.1.pack`, keeps playing the two English scripts.
+Import the ZIP again, by download or from the file, to add the
 other six. The import never deletes the older file. If the chosen script
 becomes unavailable, play starts in the cartridge's own language with a
 warning and the saved choice is kept. Import the ZIP again to recover it.
 
-The start screen and Options also offer Language. It switches the game
-between the cartridges' English and Portuguese, when the corresponding ROM
-is available, and the installed scripts above; PSModern's own screens follow
-as described above. On the start screen, LANGUAGE opens a Language screen with
-its own Save/Cancel, like Controls. Its list scrolls with seven rows visible
-and MORE ABOVE and MORE BELOW hints: AUTO, ENGLISH, PORTUGUES, each installed
-script, SAVE and CANCEL. In Options, on the Language row of the first page,
-left and right step through AUTO and the available cartridge and SMS choices,
-and each step is saved at once and switches PSModern's screens at once.
-During play, finish the current dialogue or battle first; the game's own text
-changes language after Options closes, without restarting. If the choice
-cannot be saved, the previous one comes back and the bottom line says SAVE
-FAILED - RETRY; press Left or Right again to retry. Leaving Options saves its
-displayed rates, automap and widescreen settings, but does not retry a
-language or sound choice.
-This preference is global; all languages use the same saved games, options
-and automap. The start screen
-has one PLAY entry; ADD ROM makes another language available.
+**Language and translations** in Options opens the same picker. Press
+Left/Right for **Cartridge** or **SMS Power!** and Up/Down to read each choice.
+**Automatic** follows the cartridge selected to play. The English and
+Brazilian Portuguese cartridge texts require their respective ROMs. The
+picker shows the language of both the game text and the Options and launcher
+for the highlighted choice. Confirm **Apply language** to save it, or go back
+with Button 2 to discard the preview.
+
+In-game, Apply updates the Options labels immediately. Game text changes on
+returning to the game, without restarting. A failed write leaves the picker
+open with the choice ready to retry. The preference is global across saves
+and automaps.
 
 ## Sound
 
@@ -244,12 +248,11 @@ with **ADD ROM** on the start screen. Keep a US Rev-A or Brazilian cartridge
 registered to play. On Android the file picker keeps a copy in app storage.
 On Windows the application remembers the selected path in `sound-rom.txt`.
 
-Choose PSG or FM on the SOUND row of Options. The change is heard at once,
-with the music at the same point, and saved at once. If it cannot be saved,
-the previous sound stays and the bottom line says SAVE FAILED - RETRY; press
-Left or Right again to retry. Without the Japanese
-ROM the row stays on PSG and says that FM needs it; if the FM sound stopped
-with an error, the row says FM is off until the next power cycle.
+Under **Options → Picture and sound → Music and effects**, choose PSG or FM
+and confirm **Save and go back**. The source changes at the current point in
+the music. If the write fails, the current source continues and the page
+offers a retry. Without the Japanese ROM, or if FM stops during play, the page
+shows the reason and continues with PSG.
 
 The default sound is PSG. The installation's choice lives in `sound.txt`
 beside `language.txt`. Its first line is `psmodern-sound 1` and its second
@@ -260,16 +263,18 @@ time during fast-forward.
 
 ## Options: widescreen
 
-The Options screen has a WIDESCREEN row (the same word in Portuguese), the
-first of the GRAPHICS page (`GRAFICOS`). Left or right cycles OFF,
-ON and FILL (NAO, SIM and TOTAL in Portuguese). OFF is the default. The
-choice takes effect when you leave Options and is saved with your other options.
+Open **Options → Picture and sound → Widescreen** and choose **Original**,
+**Sharp pixels** or **Fill screen**, then confirm **Save and go back**.
+The settings file stores these as OFF, ON and FILL. Original is the default.
 
 - **Where it applies.** With ON or FILL the world map, the towns and the
-  spaceship flight between planets are
-  shown at 344 by 192 pixels, slightly wider than 16:9, with the original 256 pixels in the middle and 44
-  more on each side, drawn from the map (in space, from the stars) with the game's own tiles
-  and colours, including the 8 pixels on the left that the cartridge leaves blank. Walking
+  spaceship flight between planets show 320 to 344 columns on Windows and
+  macOS, with the original 256 in the middle and 32 to 44 more on each side.
+  The picture shows as many columns as fit at the largest whole-number scale,
+  and ON and FILL show the same columns. On Android it always shows all 344.
+  The extra view uses the game's map tiles and
+  colours (or stars in space) and includes the 8 pixels on the left that the
+  cartridge leaves blank. Walking
   past the edge of a town shows what the game has there; the world maps wrap
   around. In space the sides repeat the stars: those at the right of the
   middle are the same as those at the left. Battles, dialogue, shops,
@@ -285,10 +290,10 @@ choice takes effect when you leave Options and is saved with your other options.
   window. The two can look identical at a whole-number fit. Resize the window,
   maximize it or go fullscreen to see the difference. On a 1920 by 1080
   output, ON draws 1720 by 960 and FILL draws 1920 by 1072, with four black
-  pixels above and below. On a 1366 by 768 output, ON draws 1032 by 576 and
-  FILL draws 1366 by 762. FILL keeps the picture's proportions, so some
-  outputs still have bars. If the renderer cannot create the texture FILL
-  needs, the picture uses ON's scaling.
+  pixels above and below. On a 1366 by 768 output, both draw 1360 by 768.
+  On a 1920 by 1200 output, both draw 1920 by 1152. FILL keeps the picture's
+  proportions, so some outputs still have bars. If your graphics setup
+  cannot use FILL, the picture uses ON's scaling.
 - **Recording.** While recording, the Options shortcut is ignored, so the
   row cannot be changed: the game stays exactly as the cartridge ran it.
 - **The game never notices.** WIDESCREEN only changes what is shown. See
@@ -392,8 +397,8 @@ fullscreen key says ALT ENTER IS FIXED, for clearing and for setting.
 
 The Options window and the dungeon map use your controls: the four direction
 inputs move, Button 1 chooses and Button 2 goes back, and the Options and Map
-keys close their own screens (Button 2 closes the map too). Leaving Options
-automatically saves its displayed rates, Automap, Widescreen and Interface settings. The window title
+keys close their own screens (Button 2 closes the map too). Confirm a settings
+page to save its changes. The window title
 lists the current keys for Speed and Options, and for Map while the Automap
 option is on, for example `Speed 1X (TAB / RB)`; an action with no key or
 button set is left out.
@@ -589,7 +594,7 @@ same arguments. Started from Finder, its diagnostics go to
 The other options (Automap, Door keys, Menu cursor, Hover button, Widescreen,
 Interface, CRT TV, Language and Sound) have no flags; set them in Options.
 Omitted flags use your saved preferences, and an explicit `100` overrides a
-saved rate for that session. Opening and closing the Options window saves the
-currently displayed values, including any launch flags. The developer flag
+saved rate for that session. To edit a saved rate, confirm a changed rate on
+the Gameplay page. The developer flag
 `--record` enforces original rules and refuses any non-100 rate (see
 [development](development.md#record-mode)).

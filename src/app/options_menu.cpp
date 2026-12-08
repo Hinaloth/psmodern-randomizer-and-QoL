@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/options_menu.h"
-#include "app/localization.h"
+#include "app/retro_font.h"
 #include <algorithm>
+#include <cstdlib>
 #include <stdexcept>
 namespace psmodern::app {
 RomFont::RomFont(std::span<const std::uint8_t> rom) {
@@ -128,283 +129,274 @@ void text(std::span<std::uint32_t> pixels,const RomFont& font,int column,int row
 }
 }
 namespace {
-using namespace options_layout;
-constexpr UiText row_labels[]{UiText::encounters,UiText::experience_meseta_short,UiText::automap,UiText::widescreen,UiText::door_keys,UiText::remember_cursor,UiText::hover_button,UiText::interface_label,UiText::controls,UiText::language,UiText::sound,UiText::crt,
-    UiText::quality_of_life,UiText::graphics};
-constexpr UiText row_explanations[]{UiText::explain_encounters,UiText::explain_experience,UiText::explain_automap,
-    UiText::explain_widescreen,UiText::explain_door_keys,UiText::explain_remember_cursor,UiText::explain_hover_button,UiText::explain_interface,UiText::explain_controls,UiText::explain_language,UiText::explain_sound,UiText::explain_crt,
-    UiText::explain_quality_of_life,UiText::explain_graphics};
-static_assert(std::size(row_labels)==rows && std::size(row_explanations)==rows);
-constexpr UiText widescreen_choices[]{UiText::off,UiText::on,UiText::fill};
-// Each language is named in its own words, so that a player who reads only
-// one of them finds it.
-constexpr std::string_view language_names[]{"","ENGLISH","PORTUGUES"};
+using retro::text;
+using namespace settings_style;
+
+enum class Setting { encounters,rewards,map,widescreen,windows,sound,crt,save,door_keys,cursor,hover };
+constexpr std::array gameplay{Setting::encounters,Setting::rewards,Setting::map,Setting::windows,Setting::save};
+constexpr std::array picture_sound{Setting::widescreen,Setting::crt,Setting::sound,Setting::save};
+// Quality of life (the randomizer branch), a fifth category before Controls,
+// which stays last (up from the first category still reaches it).
+constexpr std::array quality{Setting::door_keys,Setting::cursor,Setting::hover,Setting::save};
+constexpr unsigned categories=5;
+std::span<const Setting> rows(OptionsPage page) {
+    if(page==OptionsPage::gameplay)return gameplay;
+    if(page==OptionsPage::quality)return quality;
+    return picture_sound;
 }
-void OptionsMenu::open(game::Options options,bool pending,bool automap,WidescreenMode widescreen,InterfaceMode interface_preference,
-                       bool revealed_map,bool door_keys,bool remember_cursor,bool hover_button) {
-    game::validate(options);draft_=options;pending_=pending;automap_=automap;revealed_=automap && revealed_map;door_keys_=door_keys;remember_cursor_=remember_cursor;hover_button_=hover_button;widescreen_=widescreen;interface_=interface_preference;
-    crt_=false;crt_failed_=false;
-    visible_=true;armed_=false;failed_=language_failed_=sound_failed_=false;page_=Page::main;position_=0;previous_={};next_repeat_=0;
+std::string_view localized(Language language,std::string_view en,std::string_view pt) {
+    return language==Language::portuguese ? pt : en;
 }
-void OptionsMenu::set_language(LanguagePreference preference,std::array<bool,3> available,ScriptSet scripts) {
-    const OfferedChoices offered(scripts);
-    if(!offered.index(preference))throw std::invalid_argument("Unavailable Options language entry.");
-    language_offered_=offered;language_=preference;language_failed_=false;
-    language_available_={};
-    for(unsigned i=0;i<offered.count;++i)
-        language_available_[i]=choice_script(offered.values[i]) || available[std::size_t(offered.values[i])];
+std::string_view category(unsigned index,Language language) {
+    constexpr std::array<std::string_view,categories> en{"Language and translations","Picture and sound","Gameplay","Quality of life","Controls"};
+    constexpr std::array<std::string_view,categories> pt{"Idioma e traduções","Imagem e som","Jogabilidade","Qualidade de vida","Controles"};
+    return language==Language::portuguese ? pt.at(index) : en.at(index);
 }
-void OptionsMenu::set_sound(SoundPreference preference,SoundAvailability availability) {
-    if(preference!=SoundPreference::psg && preference!=SoundPreference::fm)throw std::invalid_argument("Unknown sound preference.");
-    sound_available(availability);
-    sound_=preference;sound_failed_=false;
+std::string_view category_help(unsigned index,Language language) {
+    constexpr std::array<std::string_view,categories> en{"Cartridge text and community scripts","Widescreen, filter and audio","Fights, rewards, automap and game windows","Door keys, menu cursor and Hovercraft","Keyboard and controller"};
+    constexpr std::array<std::string_view,categories> pt{"Cartucho e traduções da comunidade","Tela larga, filtro de imagem e áudio","Combates, recompensas, mapa e janelas","Chaves, cursor dos menus e Hovercraft","Teclado e controle"};
+    return language==Language::portuguese ? pt.at(index) : en.at(index);
+}
+std::string_view label(Setting row,Language language) {
+    switch(row) {
+    case Setting::encounters:return localized(language,"Random encounters","Encontros aleatórios");
+    case Setting::rewards:return localized(language,"Experience and meseta","Experiência e meseta");
+    case Setting::map:return localized(language,"Automap","Automapa");
+    case Setting::widescreen:return localized(language,"Widescreen","Tela larga");
+    case Setting::windows:return localized(language,"Game windows","Janelas do jogo");
+    case Setting::sound:return localized(language,"Music and effects","Trilha e efeitos");
+    case Setting::crt:return localized(language,"Picture filter","Filtro de imagem");
+    case Setting::save:return localized(language,"Save and go back","Salvar e voltar");
+    case Setting::door_keys:return localized(language,"Door keys","Chaves das portas");
+    case Setting::cursor:return localized(language,"Menu cursor","Cursor dos menus");
+    case Setting::hover:return localized(language,"Hover button","Botão do Hovercraft");
+    }
+    return {};
+}
+std::string_view help(Setting row,Language language,bool script,SoundAvailability sound) {
+    switch(row) {
+    case Setting::encounters:return localized(language,"100% is the cartridge rate.\n0% turns off random encounters.","100% é a frequência do cartucho.\n0% desliga os encontros aleatórios.");
+    case Setting::rewards:return localized(language,"Experience and meseta per fight.\n100% is the cartridge rate.","Experiência e meseta por combate.\n100% é o valor do cartucho.");
+    case Setting::map:return localized(language,"Shows explored parts of a dungeon; Revealed\nshows each floor whole. Map button opens it.","Mostra as partes já exploradas; Revelado\nmostra o andar inteiro. Botão do mapa abre.");
+    case Setting::widescreen:return localized(language,"Shows more of towns and maps.\nFill reaches the edges with smoothing.","Amplia a vista em cidades e no mapa.\nPreencher suaviza a imagem até a borda.");
+    case Setting::windows:
+        return script ? localized(language,"The selected language uses Enhanced\nwhile it is active.","O idioma selecionado requer\nas janelas Aprimoradas.")
+                      : localized(language,"Enhanced shows extra item and spell\ndetails in game windows.","Aprimoradas mostram mais detalhes\nde itens e magias nas janelas.");
+    case Setting::sound:
+        if(sound==SoundAvailability::failed)return localized(language,"FM stopped. It is available again\nafter restarting the game.","FM interrompido. Volta a ficar\ndisponível após reiniciar o jogo.");
+        if(sound==SoundAvailability::no_rom)return localized(language,"FM needs the Japanese ROM.\nAdd it from the start screen.","FM precisa da ROM japonesa.\nAdicione a ROM na tela inicial.");
+        return localized(language,"PSG is the US and Brazilian audio.\nFM uses the Japanese sound source.","PSG é o som dos EUA e do Brasil.\nFM usa o áudio da versão japonesa.");
+    case Setting::crt:return localized(language,"CRT TV adds a phosphor pattern and\na soft glow.","TV de tubo aplica uma grade de\nfósforo e um brilho suave.");
+    case Setting::save:return localized(language,"Confirm to save these settings.","Confirme para salvar estes ajustes.");
+    case Setting::door_keys:return localized(language,"Facing a locked or magic door, a button\nopens it when the bag holds its key.","Diante de porta trancada ou mágica, um\nbotão a abre se a chave está na bolsa.");
+    case Setting::cursor:return localized(language,"Menus open where you left their cursor,\nnot on the top line. Off is the original.","Os menus abrem onde o cursor ficou,\nnão no topo. Desligado é o original.");
+    case Setting::hover:return localized(language,"On the world map, facing water a button\nboards the Hovercraft; facing land, leaves it.","No mapa, de frente para a água um botão\nembarca no Hovercraft; para a terra, desce.");
+    }
+    return {};
+}
+std::string value(Setting row,const OptionsValues& draft,Language language,bool script,SoundAvailability sound) {
+    const auto on_off=[&](bool on) { return on ? localized(language,"On","Ligado") : localized(language,"Off","Desligado"); };
+    switch(row) {
+    case Setting::encounters:return std::to_string(draft.rates.encounter_percent)+"%";
+    case Setting::rewards:return std::to_string(draft.rates.experience_percent)+"%";
+    case Setting::map:
+        if(draft.automap && draft.revealed_map)return std::string(localized(language,"Revealed","Revelado"));
+        return std::string(on_off(draft.automap));
+    case Setting::door_keys:return std::string(on_off(draft.door_keys));
+    case Setting::cursor:return draft.remember_cursor ? std::string(localized(language,"Remembered","Lembrado")) : "Original";
+    case Setting::hover:return std::string(on_off(draft.hover_button));
+    case Setting::widescreen:
+        switch(draft.widescreen) {
+        case WidescreenMode::off:return "Original";
+        case WidescreenMode::on:return std::string(localized(language,"Sharp pixels","Pixel nítido"));
+        case WidescreenMode::fill:return std::string(localized(language,"Fill screen","Preencher tela"));
+        }
+        break;
+    case Setting::windows:
+        if(script || draft.interface_mode==InterfaceMode::enhanced)return std::string(localized(language,"Enhanced","Aprimoradas"));
+        return std::string(localized(language,"Classic","Clássicas"));
+    case Setting::sound:
+        return effective_sound_preference(draft.sound,sound==SoundAvailability::available)==SoundPreference::fm ? "FM" : "PSG";
+    case Setting::crt:return draft.crt ? std::string(localized(language,"CRT TV","TV de tubo")) : std::string(on_off(false));
+    case Setting::save:break;
+    }
+    return {};
+}
+unsigned cycle(unsigned index,unsigned count,bool next) { return (index+(next ? 1 : count-1))%count; }
+void change_rate(unsigned& rate,const game::PercentChoices& choices,bool next) {
+    unsigned index=0;
+    while(index<choices.count && choices.values[index]!=rate)++index;
+    rate=choices.values[cycle(index,choices.count,next)];
+}
+}
+
+void SettingsNavigation::reset() {
+    armed_=false;previous_={};repeat_=0;
+}
+MenuInput SettingsNavigation::poll(const MenuInput& input,double now) {
+    MenuInput result;
+    if(!input.focused) { reset();return result; }
+    if(!armed_) { armed_=!input.any();previous_=input;return result; }
+    result.accept=input.accept && !previous_.accept;
+    result.cancel=input.cancel && !previous_.cancel;
+    result.toggle=input.toggle && !previous_.toggle;
+    const bool fresh=(input.up&&!previous_.up)||(input.down&&!previous_.down)||
+        (input.left&&!previous_.left)||(input.right&&!previous_.right);
+    if((input.up!=input.down || input.left!=input.right) && (fresh || now>=repeat_)) {
+        repeat_=now+(fresh ? .35 : .12);
+        result.up=input.up&&!input.down;result.down=input.down&&!input.up;
+        result.left=input.left&&!input.right;result.right=input.right&&!input.left;
+    }
+    previous_=input;
+    return result;
+}
+namespace settings_style {
+void fill(std::span<std::uint32_t> pixels,int x,int y,int w,int h,std::uint32_t ink) {
+    if(pixels.size()<retro::width*retro::height)return;
+    for(int row=y;row<y+h;++row)
+        std::fill_n(pixels.begin()+row*retro::width+x,w,ink);
+}
+void frame(std::span<std::uint32_t> pixels) {
+    retro::box(pixels,8,5,240,182,edge);
+    fill(pixels,10,7,236,178,panel);
+}
+void highlight(std::span<std::uint32_t> pixels,int y,int x,int w) {
+    fill(pixels,x,y-3,w,12,selected);
+    for(int i=0;i<7;++i)fill(pixels,x+2,y-1+i,4-std::abs(3-i),1,gold);
+}
+void heading(std::span<std::uint32_t> pixels,std::string_view title) {
+    text(pixels,19,13,title,gold);
+    retro::divider(pixels,18,25,220,edge);
+}
+void paragraph(std::span<std::uint32_t> pixels,int y,std::string_view message,unsigned max_lines,std::uint32_t ink) {
+    const auto lines=retro::wrap(message,216);
+    for(unsigned i=0;i<std::min<std::size_t>(lines.size(),max_lines);++i)
+        text(pixels,20,y+11*int(i),lines[i],ink);
+}
+}
+
+void OptionsMenu::open(OptionsValues values,bool pending,LanguagePreference language) {
+    game::validate(values.rates);
+    saved_=draft_=values;language_=language;pending_=pending;
+    sound_availability_=SoundAvailability::no_rom;
+    visible_=true;category_=0;
+    go_home();
+}
+void OptionsMenu::go_home() {
+    page_=OptionsPage::home;selected_=category_;draft_=saved_;
+    failed_=partial_=applied_=false;
+    navigation_.reset();
 }
 void OptionsMenu::sound_available(SoundAvailability availability) {
-    if(availability!=SoundAvailability::available && availability!=SoundAvailability::no_rom && availability!=SoundAvailability::failed)
-        throw std::invalid_argument("Unknown sound availability.");
     sound_availability_=availability;
+    if(availability!=SoundAvailability::available && draft_.sound==SoundPreference::fm)
+        draft_.sound=saved_.sound;
+}
+bool OptionsMenu::shared_changed() const {
+    return draft_.rates!=saved_.rates || draft_.automap!=saved_.automap || draft_.revealed_map!=saved_.revealed_map ||
+        draft_.widescreen!=saved_.widescreen || draft_.interface_mode!=saved_.interface_mode ||
+        draft_.door_keys!=saved_.door_keys || draft_.remember_cursor!=saved_.remember_cursor || draft_.hover_button!=saved_.hover_button;
+}
+void OptionsMenu::shared_saved() {
+    saved_.rates=draft_.rates;saved_.automap=draft_.automap;saved_.revealed_map=draft_.revealed_map;
+    saved_.widescreen=draft_.widescreen;saved_.interface_mode=draft_.interface_mode;
+    saved_.door_keys=draft_.door_keys;saved_.remember_cursor=draft_.remember_cursor;saved_.hover_button=draft_.hover_button;
+    applied_=true;
+}
+void OptionsMenu::saved(bool pending) {
+    pending_=pending;
+    go_home();
+}
+void OptionsMenu::failed() {
+    partial_|=applied_;
+    failed_=true;
 }
 MenuAction OptionsMenu::update(const MenuInput& input,double now) {
     if(!visible_)return MenuAction::none;
-    // Losing focus cannot count as observing a physical release. Require a
-    // neutral focused snapshot before accepting held keys on focus regain.
-    if(!input.focused){armed_=false;previous_=input;return MenuAction::none;}
-    if(!armed_) { if(!input.any())armed_=true;previous_=input;return MenuAction::none; }
-    const bool shortcut=input.toggle&&!previous_.toggle;
-    const bool cancel=input.cancel&&!previous_.cancel;
-    const bool accept=input.accept&&!previous_.accept;
-    const bool fresh=(input.up&&!previous_.up)||(input.down&&!previous_.down)||
-        (input.left&&!previous_.left)||(input.right&&!previous_.right);
-    const bool direction=input.up||input.down||input.left||input.right;
-    const bool move=direction && (fresh||now>=next_repeat_);
-    previous_=input;
-    if(shortcut)return MenuAction::apply;
-    // A page of its own: either button comes back to the first page, on its row.
-    if(page_!=Page::main && (cancel || accept)) {
-        const auto entry=page_==Page::quality ? quality_row : graphics_row;
-        page_=Page::main;
-        position_=unsigned(std::find(main_rows.begin(),main_rows.end(),entry)-main_rows.begin());
+    const auto key=navigation_.poll(input,now);
+    if(key.toggle || (key.cancel && page_==OptionsPage::home))return MenuAction::close;
+    if(key.cancel) { go_home();return MenuAction::none; }
+    if(page_==OptionsPage::home) {
+        if(key.up || key.down) { selected_=category_=cycle(selected_,categories,key.down);return MenuAction::none; }
+        if(!key.accept)return MenuAction::none;
+        if(category_==0)return MenuAction::language;
+        if(category_==categories-1)return MenuAction::controls;
+        page_=category_==1 ? OptionsPage::picture_sound : category_==3 ? OptionsPage::quality : OptionsPage::gameplay;
+        selected_=0;
+        navigation_.reset();
         return MenuAction::none;
     }
-    if(cancel)return MenuAction::apply;
-    if(accept && (selected()==quality_row || selected()==graphics_row)) {
-        page_=selected()==quality_row ? Page::quality : Page::graphics;
-        position_=0;
-        return MenuAction::none;
+    const auto visible_rows=rows(page_);
+    if(key.up || key.down) { selected_=cycle(selected_,static_cast<unsigned>(visible_rows.size()),key.down);return MenuAction::none; }
+    const auto setting=visible_rows[selected_];
+    if(setting==Setting::save && key.accept) { applied_=false;return MenuAction::apply; }
+    if(!key.left && !key.right && !key.accept)return MenuAction::none;
+    const bool next=key.right || key.accept;
+    switch(setting) {
+    case Setting::encounters:change_rate(draft_.rates.encounter_percent,game::encounter_percent_choices,next);break;
+    case Setting::rewards:change_rate(draft_.rates.experience_percent,game::experience_percent_choices,next);break;
+    case Setting::map: {
+        // Off, On, Revealed (each floor whole).
+        const unsigned now=!draft_.automap ? 0 : draft_.revealed_map ? 2 : 1;
+        const unsigned to=cycle(now,3,next);
+        draft_.automap=to!=0;draft_.revealed_map=to==2;
+        break;
     }
-    auto selected_=selected();
-    if(move) {
-        next_repeat_=now+(fresh ? .35 : .12);
-        if(input.up!=input.down) {
-            const auto count=unsigned(page_rows(page_).size());
-            position_=(position_+(input.down ? 1 : count-1))%count;
-            selected_=selected();
-        }
-        if(selected_==interface_row && input.left!=input.right)
-            interface_=interface_==InterfaceMode::original ? InterfaceMode::enhanced : InterfaceMode::original;
-        if(selected_==crt_row && input.left!=input.right) { crt_=!crt_;return MenuAction::crt; }
-        if(selected_==2 && input.left!=input.right) {
-            // OFF, ON, REVEALED, round again.
-            const auto at=(current(2)+(input.right ? 1 : 2))%3;
-            automap_=at!=0;revealed_=at==2;
-        }
-        if(selected_==door_keys_row && input.left!=input.right) door_keys_=!door_keys_;
-        if(selected_==cursor_row && input.left!=input.right) remember_cursor_=!remember_cursor_;
-        if(selected_==hover_row && input.left!=input.right) hover_button_=!hover_button_;
-        if(selected_==3 && input.left!=input.right) {
-            constexpr auto count=std::size(widescreen_choices);
-            widescreen_=static_cast<WidescreenMode>((current(3)+(input.right ? 1 : count-1))%count);
-        }
-        if(selected_<2 && input.left!=input.right) {
-            const auto& choices=selected_==0 ? game::encounter_percent_choices : game::experience_percent_choices;
-            auto& current=selected_==0 ? draft_.encounter_percent : draft_.experience_percent;
-            std::size_t i=0;while(i<choices.count && choices.values[i]!=current)++i;
-            current=choices.values[(i+choices.count+(input.right?1:choices.count-1))%choices.count];
-        }
-        if(selected_==language_row && input.left!=input.right) {
-            // The next preference with a ROM, skipping those without; the
-            // owner saves the change at once, as the Language screen's Save did.
-            const auto from=language_index();const std::size_t count=language_offered_.count;
-            for(std::size_t step=1;step<count;++step) {
-                const auto i=(from+(input.right ? step : count-step))%count;
-                if(language_available_[i]) { language_=language_offered_.values[i];return MenuAction::language; }
-            }
-        }
-        // Two choices: either direction switches, saved at once by the owner.
-        // Without FM the row stays on PSG and the saved preference is kept.
-        if(selected_==sound_row && input.left!=input.right && sound_availability_==SoundAvailability::available) {
-            sound_=sound_==SoundPreference::fm ? SoundPreference::psg : SoundPreference::fm;
-            return MenuAction::sound;
-        }
+    case Setting::door_keys:draft_.door_keys=!draft_.door_keys;break;
+    case Setting::cursor:draft_.remember_cursor=!draft_.remember_cursor;break;
+    case Setting::hover:draft_.hover_button=!draft_.hover_button;break;
+    case Setting::widescreen:draft_.widescreen=static_cast<WidescreenMode>(cycle(unsigned(draft_.widescreen),3,next));break;
+    case Setting::windows:
+        if(!uses_enhanced_text(language_))draft_.interface_mode=draft_.interface_mode==InterfaceMode::original ? InterfaceMode::enhanced : InterfaceMode::original;
+        break;
+    case Setting::sound:
+        if(sound_availability_==SoundAvailability::available)
+            draft_.sound=draft_.sound==SoundPreference::fm ? SoundPreference::psg : SoundPreference::fm;
+        break;
+    case Setting::crt:draft_.crt=!draft_.crt;break;
+    case Setting::save:break;
     }
-    if(accept)return selected_==controls_row ? MenuAction::controls : MenuAction::apply;
+    failed_=false;
     return MenuAction::none;
 }
-std::string_view OptionsMenu::label(unsigned row,Language language) {
-    if(row>=rows)throw std::out_of_range("No such Options row.");
-    return ui_text(row_labels[row],language);
-}
-std::vector<std::string> OptionsMenu::choices(unsigned row,Language language) const {
-    auto percents=[](const game::PercentChoices& choices) {
-        std::vector<std::string> values;
-        for(std::size_t i=0;i<choices.count;++i)values.push_back(std::to_string(choices.values[i])+"%");
-        return values;
-    };
-    switch(row) {
-    case 0:return percents(game::encounter_percent_choices);
-    case 1:return percents(game::experience_percent_choices);
-    case crt_row: case door_keys_row: case cursor_row: case hover_row:return {std::string(ui_text(UiText::off,language)),std::string(ui_text(UiText::on,language))};
-    case 2:return {std::string(ui_text(UiText::off,language)),std::string(ui_text(UiText::on,language)),
-                   std::string(ui_text(UiText::revealed,language))};
-    case 3: {
-        std::vector<std::string> values;
-        for(const auto choice:widescreen_choices)values.emplace_back(ui_text(choice,language));
-        return values;
-    }
-    case controls_row: case quality_row: case graphics_row:return {};
-    case interface_row:return {std::string(ui_text(UiText::original,language)),std::string(ui_text(UiText::enhanced,language))};
-    case language_row: {
-        // The scripts by their short labels (milestone 23, scope table).
-        std::vector<std::string> result{std::string(ui_text(UiText::automatic_short,language)),
-            std::string(language_names[1]),std::string(language_names[2])};
-        for(unsigned i=cartridge_language_count;i<language_offered_.count;++i)
-            result.emplace_back(language_choice(language_offered_.values[i]).options_label);
-        return result;
-    }
-    case sound_row:return {"PSG","FM"}; // the chips' names, in both languages
-    }
-    throw std::out_of_range("No such Options row.");
-}
-std::size_t OptionsMenu::current(unsigned row) const {
-    auto index=[](const game::PercentChoices& choices,unsigned value) {
-        std::size_t i=0;while(i<choices.count && choices.values[i]!=value)++i;return i;
-    };
-    switch(row) {
-    case 0:return index(game::encounter_percent_choices,draft_.encounter_percent);
-    case 1:return index(game::experience_percent_choices,draft_.experience_percent);
-    case 2:return !automap_ ? 0 : revealed_ ? 2 : 1;
-    case crt_row:return crt_ ? 1 : 0;
-    case door_keys_row:return door_keys_ ? 1 : 0;
-    case cursor_row:return remember_cursor_ ? 1 : 0;
-    case hover_row:return hover_button_ ? 1 : 0;
-    case 3:return std::size_t(widescreen_);
-    case language_row:return language_index();
-    case interface_row:return std::size_t(interface_);
-    case sound_row:return effective_sound_preference(sound_,sound_availability_==SoundAvailability::available)==SoundPreference::fm ? 1 : 0;
-    }
-    return 0;
-}
-std::string OptionsMenu::inline_value(unsigned row,Language language) const {
-    const auto values=choices(row,language);
-    return values.empty() ? std::string{} : values.at(current(row));
-}
-bool OptionsMenu::available(unsigned row,std::size_t choice) const {
-    if(row==sound_row)return choice==0 || sound_availability_==SoundAvailability::available;
-    return row!=language_row || (choice<language_offered_.count && language_available_[choice]);
-}
-std::size_t OptionsMenu::first_choice(unsigned row,Language language) const {
-    const auto count=choices(row,language).size();
-    if(count<=values_visible)return 0;
-    // The current choice in the middle while the list allows it.
-    const auto middle=current(row)>values_visible/2 ? current(row)-values_visible/2 : 0;
-    return std::min(middle,count-values_visible);
-}
-std::optional<menu_style::TileWindow> OptionsMenu::values_window(Language language) const {
-    const auto values=choices(selected(),language);
-    if(values.empty())return {};
-    // Beside the selected row, over the list's right border, its first
-    // choice on the row's line; moved up a line at a time when it would
-    // reach below the list (Language), so the explanation stays apart.
-    std::size_t longest=0;for(const auto& value:values)longest=std::max(longest,value.size());
-    const int width=std::max(values_width,int(longest)+2);
-    menu_style::TileWindow window{std::min(values_column,menu_style::columns-width),line_row(position_)-1,
-                                  width,line_step*int(std::min<std::size_t>(values.size(),values_visible))+1};
-    while(window.row+window.height>list.row+list.height)window.row-=line_step;
-    return window;
-}
-std::array<std::string_view,explanation_lines> OptionsMenu::explanation(unsigned row,Language language) {
-    if(row>=rows)throw std::out_of_range("No such Options row.");
-    std::array<std::string_view,explanation_lines> lines{};
-    auto text=ui_text(row_explanations[row],language);
-    for(auto& line:lines) {
-        const auto end=text.find('\n');
-        line=text.substr(0,end);
-        text=end==std::string_view::npos ? std::string_view{} : text.substr(end+1);
-    }
-    return lines;
-}
-std::array<std::string,explanation_lines> OptionsMenu::explanation_text(Language language) const {
-    const auto selected_=selected();
-    const auto fixed=explanation(selected_,language);
-    std::array<std::string,explanation_lines> lines{std::string(fixed[0]),std::string(fixed[1]),std::string(fixed[2])};
-    // A language without its ROM: say which ROM it needs instead of how AUTO works.
-    if(selected_==language_row) {
-        if(!language_available_[std::size_t(LanguagePreference::english)])lines[2]=ui_text(UiText::english_needs_rom,language);
-        else if(!language_available_[std::size_t(LanguagePreference::portuguese)])lines[2]=ui_text(UiText::portuguese_needs_rom,language);
-    }
-    // FM that cannot be chosen: what it needs instead of which is original.
-    if(selected_==sound_row) {
-        if(sound_availability_==SoundAvailability::no_rom)lines[2]=ui_text(UiText::fm_needs_rom,language);
-        else if(sound_availability_==SoundAvailability::failed)lines[2]=ui_text(UiText::fm_unavailable,language);
-    }
-    return lines;
-}
-std::string_view OptionsMenu::state(Language language) const {
-    // The pending state concerns the routine options only; Language and
-    // Sound say they save when changed, as they do.
-    if(failed_ || language_failed_ || sound_failed_ || crt_failed_)return ui_text(UiText::save_failed,language);
-    if(saves_at_once())return ui_text(UiText::saves_when_changed,language);
-    if(pending_)return ui_text(UiText::saved_waiting,language);
-    return ui_text(UiText::saves_on_exit,language);
-}
-bool OptionsMenu::state_quiet() const {
-    return !failed_ && !language_failed_ && !sound_failed_ && !crt_failed_ && (!pending_ || saves_at_once());
-}
-bool OptionsMenu::drawn(int x,int y,Language language) const {
-    const auto values=values_window(language);
-    return list.contains(x,y) || options_layout::explanation.contains(x,y) || (values && values->contains(x,y));
-}
-void OptionsMenu::render(std::span<std::uint32_t> pixels,const RomFont& font,Language language,int opening_rows) const {
-    using menu_style::white;using menu_style::grey;
-    // A line per row, the cursor in the list's left border, as the game's
-    // own menus; the current value repeated in grey at the right.
-    const auto window=values_window(language);
-    const int choice_rows=std::max(0,opening_rows-list.height);
-    const int help_rows=std::max(0,choice_rows-(window ? window->height : 0));
-    const int cursor_row=help_rows>=options_layout::explanation.height ? line_row(position_) : -1;
-    menu_style::window(pixels,font,list,cursor_row,opening_rows);
-    const auto page=page_rows(page_);
-    for(unsigned line=0;line<page.size();++line) {
-        const auto row=page[line];
-        const int y=line_row(line);
-        if (y-list.row>=opening_rows) break;
-        menu_style::text(pixels,font,list.column+1,y,label(row,language),white);
-        const auto value=inline_value(row,language);
-        if(value.empty())continue;
-        const bool covered=window && y>=window->row && y<window->row+window->height;
-        const int right=covered ? std::min(list.column+list.width-1,window->column) : list.column+list.width-1;
-        menu_style::text(pixels,font,right-int(value.size()),y,value,grey);
-    }
-    // The values window shows the choices; left and right change them, so
-    // it has no cursor of its own. The current one is yellow.
-    if(window && choice_rows>0) {
-        menu_style::window(pixels,font,*window,-1,choice_rows);
-        const auto row=selected();
-        const auto values=choices(row,language);
-        const auto first=first_choice(row,language);
-        for(std::size_t line=0;line<values_visible && first+line<values.size() && 1+line_step*int(line)<choice_rows;++line) {
-            const auto i=first+line;
-            menu_style::text(pixels,font,window->column+window->width-1-int(values[i].size()),window->row+1+line_step*int(line),values[i],
-                i==current(row) ? menu_style::yellow : available(row,i) ? grey : menu_style::dim);
+void OptionsMenu::render(std::span<std::uint32_t> pixels,Language language) const {
+    frame(pixels);
+    const bool home=page_==OptionsPage::home;
+    heading(pixels,home ? localized(language,"Options","Opções") : category(category_,language));
+    if(home) {
+        // Five categories, 27 lines apart (four were 29), above the footer.
+        for(unsigned i=0;i<categories;++i) {
+            const int y=32+27*int(i);
+            if(i==selected_)highlight(pixels,y);
+            text(pixels,25,y,category(i,language),i==selected_ ? gold : retro::white);
+            text(pixels,25,y+12,category_help(i,language),muted);
+            if(i+1<categories)retro::divider(pixels,19,y+23,218,rule);
         }
+    } else {
+        const auto visible_rows=rows(page_);
+        const bool script=uses_enhanced_text(language_);
+        for(unsigned i=0;i<visible_rows.size();++i) {
+            const int y=34+19*int(i);
+            if(i==selected_)highlight(pixels,y);
+            const auto setting=visible_rows[i];
+            text(pixels,25,y,label(setting,language),i==selected_ ? gold : retro::white);
+            text(pixels,231,y,value(setting,draft_,language,script,sound_availability_),muted,retro::Align::right);
+            if(i+1<visible_rows.size())retro::divider(pixels,19,y+13,218,rule);
+        }
+        retro::divider(pixels,18,127,220,edge);
+        paragraph(pixels,135,help(visible_rows[selected_],language,script,sound_availability_));
+        if(failed_)paragraph(pixels,158,partial_ ?
+            localized(language,"Some changes saved. Retry the rest.","Parte foi salva. Tente salvar o restante.") :
+            localized(language,"Save failed. Please retry.","Falha ao salvar. Tente novamente."),1,gold);
+        else if(shared_changed() || sound_changed() || crt_changed())
+            paragraph(pixels,158,localized(language,"Unsaved changes.","Alterações não salvas."),1,gold);
+        else if(pending_)paragraph(pixels,158,localized(language,"Rates saved. Waiting for the game.","Taxas salvas. Aguardando o jogo."),1,gold);
     }
-    if (help_rows==0) return;
-    menu_style::window(pixels,font,options_layout::explanation,-1,help_rows);
-    const auto lines=explanation_text(language);
-    for(unsigned i=0;i<explanation_lines && 1+line_step*int(i)<help_rows;++i)menu_style::text(pixels,font,options_layout::explanation.column+1,options_layout::explanation.row+1+line_step*int(i),lines[i],white);
-    if (state_row-options_layout::explanation.row<help_rows)
-        menu_style::text(pixels,font,options_layout::explanation.column+1,state_row,state(language),state_quiet() ? grey : white);
+    retro::divider(pixels,18,170,220,edge);
+    paragraph(pixels,176,home ? localized(language,"Confirm: open  /  Back: game","Confirmar: abrir  /  Voltar: jogo") :
+        localized(language,"Left/right: change  /  Back: cancel","Esq./dir.: mudar  /  Voltar: cancelar"),1);
 }
+
 FrameInput InputRelease::filter(FrameInput input,bool held,bool keyboard_focused) {
     if(!waiting_)return input;
     if(!keyboard_focused)return {};

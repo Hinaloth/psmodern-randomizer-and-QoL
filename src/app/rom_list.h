@@ -33,8 +33,8 @@ RomListLoad load_rom_list(const std::filesystem::path& folder);
 // Atomically writes folder/roms.txt, creating the folder; throws on failure.
 void save_rom_list(const std::filesystem::path& folder,const RomList& list);
 
-// JP sound sources have a separate file. Older releases continue reading and
-// writing the playable list without affecting the remembered sound ROM.
+// The Japanese text and sound source has a separate file. Older releases
+// keep reading and writing the playable list independently.
 inline constexpr const char* sound_rom_path_name="sound-rom.txt";
 struct SoundRomPathLoad {
     std::optional<std::filesystem::path> path;

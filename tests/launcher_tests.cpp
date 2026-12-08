@@ -152,13 +152,14 @@ using A=StartAction;
 MenuInput neutral() { return {}; }
 MenuInput press(bool MenuInput::*button) { MenuInput input;input.*button=true;return input; }
 void start_screen_entries() {
-    const StartScreen mobile({},A::quit,false);
-    check(mobile.entries()==std::vector<A>{A::choose,A::controls,A::language,A::quit} &&
+    const auto us=rom_list(ROOT_C "us.sms",{});
+    const StartScreen mobile(us,A::quit,false);
+    check(mobile.entries()==std::vector<A>{A::play,A::choose,A::controls,A::language,A::quit} &&
           mobile.entries()[mobile.selected()]==A::quit,"mobile launcher hides the desktop folder action");
     auto expect=[&](const RomList& list,std::vector<A> entries,const char* text) {
         entries.insert(entries.end(),{A::choose,A::controls,A::language,A::open_saves,A::quit});check(StartScreen(list).entries()==entries,text);
     };
-    expect({},{},"no remembered ROM: choose, controls, saves and quit");
+    check(StartScreen({}).entries()==std::vector<A>{A::choose,A::quit},"setup shows only the two usable actions");
     expect(rom_list(ROOT_C "us.sms",{}),{A::play},"US only");
     expect(rom_list({},ROOT_C "br.sms"),{A::play},"BR only");
     expect(rom_list(ROOT_C "us.sms",ROOT_C "br.sms"),{A::play},"both ROMs have one play entry");
@@ -168,20 +169,20 @@ void start_screen_entries() {
     check(StartScreen(rom_list(ROOT_C "us.sms",ROOT_C "br.sms"),A::play).selected()==0,"cursor can start on PLAY");
     check(StartScreen(rom_list(ROOT_C "us.sms",ROOT_C "br.sms"),A::controls).selected()==2,"the cursor can come back to CONTROLS");
     check(StartScreen({},A::play).selected()==0,"an absent entry leaves the cursor on the first");
-    check(std::string(StartScreen::label(A::play))=="PLAY" && std::string(StartScreen::label(A::play,Language::portuguese))=="JOGAR" &&
-          std::string(StartScreen::label(A::choose))=="ADD ROM" && std::string(StartScreen::label(A::choose,Language::portuguese))=="ADICIONAR ROM" &&
-          std::string(StartScreen::label(A::controls))=="CONTROLS" && std::string(StartScreen::label(A::open_saves))=="OPEN SAVES FOLDER" &&
-          std::string(StartScreen::label(A::quit))=="QUIT" && StartScreen::footer()=="PSMODERN 1.7.0","labels and footer");
+    check(StartScreen::label(A::play)=="Play" && StartScreen::label(A::play,Language::portuguese)=="Jogar" &&
+          StartScreen::label(A::choose)=="Add ROM" && StartScreen::label(A::choose,Language::portuguese)=="Adicionar ROM" &&
+          StartScreen::label(A::controls)=="Controls" && StartScreen::label(A::open_saves)=="Open saves folder" &&
+          StartScreen::label(A::quit)=="Quit" && StartScreen::footer()=="PSModern 1.10.0","labels and footer");
 }
-// Milestone 24: RANDOMIZER under PLAY, and its screen.
+// Milestone 26: RANDOMIZER under PLAY, and its screen.
 void randomizer_entry_and_screen() {
     const auto both=rom_list(ROOT_C "us.sms",ROOT_C "br.sms");
     check(StartScreen(both,A::none,true,true,true).entries()==
           std::vector<A>{A::play,A::randomizer,A::choose,A::controls,A::language,A::translation,A::open_saves,A::quit},
           "RANDOMIZER follows PLAY");
     check(StartScreen({},A::none,true,true,true).entries().front()==A::choose,"no ROM: no RANDOMIZER");
-    check(std::string(StartScreen::label(A::randomizer))=="RANDOMIZER" &&
-          std::string(StartScreen::label(A::randomizer,Language::portuguese))=="ALEATORIZADOR","RANDOMIZER labels");
+    check(std::string(StartScreen::label(A::randomizer))=="Randomizer" &&
+          std::string(StartScreen::label(A::randomizer,Language::portuguese))=="Aleatorizador","RANDOMIZER labels");
     using R=RandomizerScreen;
     R screen;
     rando::Settings initial; initial.seed=42;
@@ -260,6 +261,18 @@ void randomizer_entry_and_screen() {
 void start_screen_input() {
     const auto both=rom_list(ROOT_C "us.sms",ROOT_C "br.sms");
     {
+        StartScreen setup({});
+        check(setup.tap_setup(25,121)==A::none,"first-run tap waits for neutral startup");
+        setup.update(neutral(),0);
+        check(setup.tap_setup(25,90)==A::none && setup.tap_setup(4,121)==A::none,
+              "the instructions and outside margins are not actions");
+        check(setup.tap_setup(25,121)==A::choose && setup.tap_setup(25,139)==A::quit,
+              "tapping either setup row chooses that action");
+        StartScreen launch(both);
+        launch.update(neutral(),0);
+        check(launch.tap_setup(25,121)==A::none,"setup taps cannot activate ordinary launcher rows");
+    }
+    {
         StartScreen screen(both);
         check(screen.update(press(&MenuInput::accept),0)==A::none,"accept held when the screen appears is ignored");
         check(screen.update(press(&MenuInput::accept),1)==A::none,"still held: still ignored");
@@ -322,7 +335,7 @@ struct FakePlatform : LauncherPlatform {
     std::map<std::filesystem::path,CartridgeKind> roms;
     std::set<std::filesystem::path> offline;
     std::vector<bool> answers;
-    std::vector<std::string> messages,questions,give_ups;
+    std::vector<std::string> messages,questions;
     std::vector<UiText> notices;
     std::vector<RomList> saves;
     std::vector<std::filesystem::path> sound_saves;
@@ -333,9 +346,9 @@ struct FakePlatform : LauncherPlatform {
     }
     void show_message(const std::string& text) override { messages.push_back(text); }
     void show_notice(UiText id,const std::string& detail) override { notices.push_back(id);LauncherPlatform::show_notice(id,detail); }
-    bool ask_retry(const std::string& text,const char* give_up) override {
+    bool ask_retry(const std::string& text) override {
         check(questions.size()<answers.size(),"unexpected question");
-        questions.push_back(text);give_ups.push_back(give_up);return answers[questions.size()-1];
+        questions.push_back(text);return answers[questions.size()-1];
     }
     RomListLoad load_list() override { return stored; }
     void save_list(const RomList& list) override { if (save_fails) throw std::runtime_error("disk full"); saves.push_back(list); }
@@ -361,17 +374,21 @@ FakePlatform platform() {
 void launcher_flow() {
     {
         auto fake=platform();fake.picks={std::nullopt};
-        check(!prepare_launcher(fake) && fake.saves.empty() && fake.messages.empty(),"cancelling the first dialog exits and writes nothing");
+        auto list=prepare_launcher(fake);
+        check(list.empty() && fake.picked==0,"the first launch opens setup without a picker");
+        check(!choose_rom(fake,list) && list.empty() && fake.saves.empty() && fake.messages.empty(),
+              "cancelling the first dialog returns to setup and writes nothing");
     }
     {
         auto fake=platform();fake.picks={bad};fake.answers={false};
-        check(!prepare_launcher(fake) && fake.saves.empty(),"Quit after an unsupported file writes nothing");
-        check(fake.give_ups==std::vector<std::string>{"Quit"},"the first run offers Quit");
+        auto list=prepare_launcher(fake);
+        check(!choose_rom(fake,list) && list.empty() && fake.saves.empty(),
+              "going back after an unsupported file returns to setup and writes nothing");
     }
     {
         auto fake=platform();fake.picks={bad,us_a};fake.answers={true};
-        const auto list=prepare_launcher(fake);
-        check(list && *list==rom_list(us_a,{}),"choose again after an unsupported file, then a supported one");
+        auto list=prepare_launcher(fake);
+        check(choose_rom(fake,list) && list==rom_list(us_a,{}),"choose again after an unsupported file, then a supported one");
         check(fake.saves==std::vector<RomList>{rom_list(us_a,{})},"the pick is remembered once");
         const auto& text=fake.questions.at(0);
         for (const char* part:{"other.sms","Unknown ROM dump.","uncompressed .sms","US Rev-A","Brazilian Tec Toy"})
@@ -399,61 +416,65 @@ void launcher_flow() {
               fake.messages[0].find("could not be read now; still remembered")!=std::string::npos &&
               fake.messages[0].find("forgot")==std::string::npos,"one message says it is still remembered");
         auto list=rom_list(us_a,{});fake.picks={us_b};
-        check(choose_rom(fake,list,false,unreadable)==CartridgeKind::us_rev_a && fake.saves==std::vector<RomList>{rom_list(us_b,br_a)},
+        check(choose_rom(fake,list,unreadable)==CartridgeKind::us_rev_a && fake.saves==std::vector<RomList>{rom_list(us_b,br_a)},
               "a later save keeps the unreadable ROM");
     }
     {
         // One message when one ROM is forgotten and the other cannot be read; the save keeps the unreadable one.
         auto fake=platform();fake.stored.list=rom_list(us_a,br_a);fake.roms.erase(us_a);fake.offline.insert(br_a);fake.picks={us_b};
         RomList unreadable;
-        const auto list=prepare_launcher(fake,&unreadable);
-        check(list==rom_list(us_b,{}) && unreadable==rom_list({},br_a),"with the other ROM forgotten the dialog opens and the unreadable one stays");
+        auto list=prepare_launcher(fake,&unreadable);
+        check(list.empty() && unreadable==rom_list({},br_a),"with the missing ROM forgotten setup opens and the unreadable one stays");
+        check(choose_rom(fake,list,unreadable) && list==rom_list(us_b,{}),"setup accepts a replacement");
         check(fake.messages.size()==1 && fake.messages[0].find("us-a.sms")!=std::string::npos && fake.messages[0].find("br-a.sms")!=std::string::npos,
               "one message covers both");
         check(fake.saves==std::vector<RomList>{rom_list({},br_a),rom_list(us_b,br_a)},"every save keeps the unreadable ROM");
     }
     {
-        // us-b now holds the Brazilian dump and br-a is gone: both forgotten in one message, then the dialog.
+        // us-b now holds the Brazilian dump and br-a is gone: both forgotten before setup.
         auto fake=platform();fake.stored.list=rom_list(us_b,br_a);fake.roms[us_b]=CartridgeKind::brazilian;fake.roms.erase(br_a);
         fake.picks={std::nullopt};
-        check(!prepare_launcher(fake),"with nothing left the dialog opens, and cancel exits");
+        auto list=prepare_launcher(fake);
+        check(list.empty() && !choose_rom(fake,list),"with nothing left, cancelling the picker keeps setup open");
         check(fake.messages.size()==1 && fake.messages[0].find("us-b.sms")!=std::string::npos && fake.messages[0].find("br-a.sms")!=std::string::npos,
               "one message lists every forgotten ROM");
         check(fake.saves==std::vector<RomList>{RomList{}},"the emptied list is written once, nothing after the cancel");
     }
     {
         auto fake=platform();fake.stored.warning="Ignoring the remembered ROM list";fake.picks={us_a};
-        check(prepare_launcher(fake)==rom_list(us_a,{}) && fake.messages==std::vector<std::string>{"Ignoring the remembered ROM list"},
+        auto list=prepare_launcher(fake);
+        check(list.empty() && choose_rom(fake,list) && list==rom_list(us_a,{}) &&
+              fake.messages==std::vector<std::string>{"Ignoring the remembered ROM list"},
               "a corrupt list is reported and replaced by the next pick");
         check(fake.notices==std::vector<UiText>{UiText::rom_missing_or_changed},"corrupt list has localized notice and canonical detail");
     }
     {
         auto fake=platform();fake.picks={us_a};fake.save_fails=true;
-        check(prepare_launcher(fake)==rom_list(us_a,{}) && fake.messages.size()==1 && fake.messages[0].find("disk full")!=std::string::npos,
+        auto list=prepare_launcher(fake);
+        check(choose_rom(fake,list) && list==rom_list(us_a,{}) && fake.messages.size()==1 && fake.messages[0].find("disk full")!=std::string::npos,
               "a pick that cannot be remembered is reported and still played");
         check(fake.notices==std::vector<UiText>{UiText::cannot_remember_roms},"remember failure has translation ID without parsing exception text");
     }
     {
         auto fake=platform();fake.picks={br_a};auto list=rom_list(us_a,{});
-        check(choose_rom(fake,list,false)==CartridgeKind::brazilian && list==rom_list(us_a,br_a),"the other version is added beside");
+        check(choose_rom(fake,list)==CartridgeKind::brazilian && list==rom_list(us_a,br_a),"the other version is added beside");
         check(fake.saves==std::vector<RomList>{rom_list(us_a,br_a)},"and remembered");
     }
     {
         auto fake=platform();fake.picks={us_b};auto list=rom_list(us_a,br_a);
-        check(choose_rom(fake,list,false)==CartridgeKind::us_rev_a && list==rom_list(us_b,br_a),"the same version is replaced");
+        check(choose_rom(fake,list)==CartridgeKind::us_rev_a && list==rom_list(us_b,br_a),"the same version is replaced");
     }
     {
         auto fake=platform();fake.picks={bad};fake.answers={false};auto list=rom_list(us_a,{});
-        check(!choose_rom(fake,list,false) && list==rom_list(us_a,{}) && fake.saves.empty(),"Back after an unsupported file changes nothing");
-        check(fake.give_ups==std::vector<std::string>{"Back"},"the start screen offers Back");
+        check(!choose_rom(fake,list) && list==rom_list(us_a,{}) && fake.saves.empty(),"Back after an unsupported file changes nothing");
         fake.picks.push_back(std::nullopt);
-        check(!choose_rom(fake,list,false) && fake.saves.empty(),"cancel from the start screen changes nothing");
+        check(!choose_rom(fake,list) && fake.saves.empty(),"cancel from the start screen changes nothing");
     }
     {
         const std::filesystem::path relative="relative.sms";
         auto fake=platform();fake.picks={relative};fake.roms[relative]=CartridgeKind::us_rev_a;
         RomList list;
-        check(choose_rom(fake,list,true) && list.us && list.us->is_absolute(),"the remembered path is absolute");
+        check(choose_rom(fake,list) && list.us && list.us->is_absolute(),"the remembered path is absolute");
     }
     check(primary_rom(rom_list(us_a,br_a))==us_a && primary_rom(rom_list({},br_a))==br_a,"the font comes from the US ROM when there is one");
     refuses([] { primary_rom({}); },"no font without a ROM");
@@ -461,22 +482,24 @@ void launcher_flow() {
 void sound_launcher_flow() {
     {
         auto fake=platform();fake.picks={jp_a,std::nullopt};
-        check(!prepare_launcher(fake) && fake.picked==2 && fake.saves.empty(),
-              "JP alone continues to the native picker and cannot open the start screen");
+        auto list=prepare_launcher(fake);
+        check(!choose_rom(fake,list) && list.empty() && fake.picked==2 && fake.saves.empty(),
+              "JP alone continues to the native picker and cannot leave setup");
         check(fake.sound_saves==std::vector{jp_a} && fake.notices==std::vector{UiText::sound_rom_needs_game},
               "JP alone is remembered when the follow-up picker is cancelled");
     }
     {
         auto fake=platform();fake.picks={jp_a,br_a};
-        check(prepare_launcher(fake)==rom_list({},br_a) && fake.saves==std::vector{rom_list({},br_a)},
+        auto list=prepare_launcher(fake);
+        check(choose_rom(fake,list) && list==rom_list({},br_a) && fake.saves==std::vector{rom_list({},br_a)},
               "picking Japanese first and Brazilian next enables only the Brazilian game");
         check(fake.sound_saves==std::vector{jp_a},"the Brazilian pick does not redo or overwrite the sound record");
     }
     {
         auto fake=platform();fake.picks={jp_a,jp_b};
         auto list=rom_list(us_a,br_a);
-        check(choose_rom(fake,list,false)==CartridgeKind::japanese_sound &&
-              choose_rom(fake,list,false)==CartridgeKind::japanese_sound,
+        check(choose_rom(fake,list)==CartridgeKind::japanese_sound &&
+              choose_rom(fake,list)==CartridgeKind::japanese_sound,
               "the launcher accepts a Japanese add or replacement beside both playable ROMs");
         check(list==rom_list(us_a,br_a) && fake.saves.empty() && fake.sound_saves==std::vector{jp_a,jp_b},
               "adding or replacing the sound ROM never rewrites the playable list");
@@ -515,8 +538,7 @@ void import_failures() {
     check(!std::filesystem::exists(folder/".import.sms") && !std::filesystem::exists(folder/".import.zip") &&
           read_file(canonical)=="previous","failed imports leave the canonical file intact");
 }
-// Needs the player's ROM: every label is in that ROM's font, the screen draws,
-// and a copy in a non-ASCII folder is identified.
+// Needs the player's ROM for cartridge selection, the touch glyphs and import.
 int rom_checks(const std::filesystem::path& rom,std::string_view version) {
     if (rom.empty() || !std::filesystem::exists(rom)) return 77;
     const auto expected=version=="us" ? RomVersion::us_rev_a : RomVersion::brazilian;
@@ -530,33 +552,6 @@ int rom_checks(const std::filesystem::path& rom,std::string_view version) {
     check(fallback.active==native_language(expected) && fallback.language_unavailable && fallback.preference==unavailable,
           "unavailable language falls back and retains the saved preference");
     const RomFont font(*loaded.rom);
-    for (const auto action:{A::play,A::choose,A::controls,A::language,A::open_saves,A::quit})
-        for (const char c:std::string(StartScreen::label(action))) check(font.supports(c),"every start screen label is in the ROM font");
-    for (const char c:StartScreen::footer()) check(font.supports(c),"the footer is in the ROM font");
-    std::vector<std::uint32_t> pixels(256*192);
-    for (const auto& list:{rom_list(ROOT_C "us.sms",{}),rom_list({},ROOT_C "br.sms"),rom_list(ROOT_C "us.sms",ROOT_C "br.sms")}) {
-        StartScreen screen(list);screen.update(neutral(),0);
-        for (std::size_t i=0;i<screen.entries().size();++i) {
-            std::fill(pixels.begin(),pixels.end(),0xff123456);
-            screen.render(pixels,font);
-            check(std::all_of(pixels.begin(),pixels.end(),[](auto p) { return p==0xff000000 || p==0xffffffff || p==0xffaaaaaa; }),
-                  "the screen is black with a white window and text and a grey footer");
-            check(std::count(pixels.begin(),pixels.end(),0xffaaaaaa)>0,"the footer is drawn");
-            if (screen.entries().size()==6)
-                check(std::all_of(pixels.begin()+152*256,pixels.begin()+160*256,[](auto p) { return p==0xff000000; }),"six entries end above the version window");
-            // The version in its own window (milestone 12), centred on its middle row.
-            {
-                std::vector<std::uint32_t> expected(256*192,0xff000000);
-                menu_style::window(expected,font,version_window);
-                const auto version=StartScreen::footer();
-                menu_style::text(expected,font,(32-int(version.size()))/2,version_window.row+1,version,0xffaaaaaa);
-                for (int y=8*version_window.row;y<8*(version_window.row+version_window.height);++y)
-                    for (int x=0;x<256;++x) check(pixels[y*256+x]==expected[y*256+x],"the version window");
-                check(std::all_of(pixels.begin()+184*256,pixels.end(),[](auto p) { return p==0xff000000; }),"nothing under the version window");
-            }
-            screen.update(press(&MenuInput::down),double(2*i+1));screen.update(neutral(),double(2*i+2));
-        }
-    }
     Temporary folder;
     const auto copy=folder.path/std::filesystem::path(u8"\u00e7\u00e3o \u65e5\u672c")/std::filesystem::path(u8"Phantasy Star \u00e9.sms");
     std::filesystem::create_directory(copy.parent_path());
@@ -573,7 +568,7 @@ int rom_checks(const std::filesystem::path& rom,std::string_view version) {
         std::filesystem::copy_file(copy,staged);
         picker.picks.push_back(staged);
         RomList list;
-        const auto chosen=choose_rom(picker,list,true);
+        const auto chosen=choose_rom(picker,list);
         check(chosen && playable_version(*chosen)==expected && picker.saves.back().get(expected)==permanent &&
               !std::filesystem::exists(staged),"picker remembers the published copy on first import and replacement");
     }
@@ -637,7 +632,7 @@ int rom_checks(const std::filesystem::path& rom,std::string_view version) {
     check(identify_rom(copy)==expected && load_rom(copy).version==expected,"a ROM in a non-ASCII folder is identified and loaded");
     std::filesystem::remove(copy);
     check(identify_rom(permanent)==expected,"import survives removal of the source document");
-    std::cout<<"Start screen ("<<version<<"): labels and footer in the ROM font, 3 lists rendered at every cursor position, non-ASCII ROM path identified.\n";
+    std::cout<<"Launcher ("<<version<<"): cartridge selection, ROM touch glyphs and non-ASCII import passed.\n";
     return 0;
 }
 }

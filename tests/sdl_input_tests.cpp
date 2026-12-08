@@ -53,25 +53,29 @@ int main() {try {
     keys[SDL_SCANCODE_ESCAPE]=keys[SDL_SCANCODE_RIGHT]=1;
     auto input=sample_menu_input(window,controller);
     check(input.toggle&&input.right&&input.focused,"actual menu sampler keyboard mapping");
-    menu.open({},false);release.consume();menu.update(input,now++);
+    menu.open({},false,LanguagePreference::native);release.consume();menu.update(input,now++);
     focused=nullptr;input=sample_menu_input(window,controller);
     check(!input.any()&&!input.focused,"focus loss suppresses held keyboard menu inputs");
     menu.update(input,now++);release.filter(sample_input(window,controller,enter),input.any(),input.focused);
     focused=window;input=sample_menu_input(window,controller);
-    check(menu.update(input,now++)==MenuAction::none && menu.draft()==psmodern::game::Options{},"regaining focus with opening keys held cannot close or change menu");
-    keys={};menu.update(sample_menu_input(window,controller),now++);
-    keys[SDL_SCANCODE_Z]=1;menu.update(sample_menu_input(window,controller),now++);   // QUALITY OF LIFE's page, on ENCOUNTERS
-    keys={};menu.update(sample_menu_input(window,controller),now++);
+    check(menu.update(input,now++)==MenuAction::none && menu.draft().rates==psmodern::game::Options{},"opening keys held across focus regain cannot close or change Options");
+    const auto key_tap=[&](SDL_Scancode key) {
+        keys={};menu.update(sample_menu_input(window,controller),now++);
+        keys[key]=1;
+        const auto action=menu.update(sample_menu_input(window,controller),now++);
+        keys={};menu.update(sample_menu_input(window,controller),now++);
+        return action;
+    };
+    key_tap(SDL_SCANCODE_DOWN);key_tap(SDL_SCANCODE_DOWN);key_tap(SDL_SCANCODE_Z);
     keys[SDL_SCANCODE_RIGHT]=1;menu.update(sample_menu_input(window,controller),now++);
-    check(menu.draft().encounter_percent==200,"fresh focused direction edits one rate");
+    check(menu.draft().rates.encounter_percent==200,"fresh focused direction edits one rate");
     focused=nullptr;menu.update(sample_menu_input(window,controller),now++);
     focused=window;menu.update(sample_menu_input(window,controller),now++);
-    check(menu.draft().encounter_percent==200,"held direction does not repeat across focus regain");
-    keys={};menu.update(sample_menu_input(window,controller),now++);
-    keys[SDL_SCANCODE_X]=1;menu.update(sample_menu_input(window,controller),now++);   // back to the first page
-    keys={};menu.update(sample_menu_input(window,controller),now++);
+    check(menu.draft().rates.encounter_percent==200,"held direction does not repeat across focus regain");
+    key_tap(SDL_SCANCODE_X);
+    check(menu.page()==OptionsPage::home && !menu.shared_changed(),"keyboard Back cancels the page draft");
     keys[SDL_SCANCODE_X]=keys[SDL_SCANCODE_Z]=keys[SDL_SCANCODE_RETURN]=keys[SDL_SCANCODE_BACKSPACE]=1;
-    check(menu.update(sample_menu_input(window,controller),now++)==MenuAction::apply,"fresh keyboard X saves on exit after focus regain");
+    check(menu.update(sample_menu_input(window,controller),now++)==MenuAction::close,"fresh keyboard X closes the category hub");
     menu.close();release.consume();input=sample_menu_input(window,controller);
     neutral(release.filter(sample_input(window,controller,enter),input.any(),input.focused),"held close/game/Pause/Reset keys do not leak");
     focused=nullptr;input=sample_menu_input(window,controller);
@@ -176,34 +180,26 @@ int main() {try {
         check(input.toggle&&input.right,"real controller Y and d-pad reach menu sampler");
         game=sample_input(window,real_controller,enter);
         check(game.pads[0].right&&!game.pause&&!game.reset,"controller Y opens options without sending Pause or Reset");
-        menu.open({},false);release.consume();menu.update(input,now++);
+        menu.open({},false,LanguagePreference::native);release.consume();menu.update(input,now++);
         button(SDL_CONTROLLER_BUTTON_Y,false);button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT,false);
         menu.update(sample_menu_input(window,real_controller),now++);
-        button(SDL_CONTROLLER_BUTTON_DPAD_DOWN,true);menu.update(sample_menu_input(window,real_controller),now++);
-        check(menu.selected()==options_layout::graphics_row,"real controller navigates armed modal");
-        for(const auto row:{options_layout::controls_row,options_layout::language_row,options_layout::sound_row,options_layout::quality_row,options_layout::graphics_row}) {
-            button(SDL_CONTROLLER_BUTTON_DPAD_DOWN,false);menu.update(sample_menu_input(window,real_controller),now++);
-            button(SDL_CONTROLLER_BUTTON_DPAD_DOWN,true);menu.update(sample_menu_input(window,real_controller),now++);
-            check(menu.selected()==row,"controller walks the first page round");
-        }
-        button(SDL_CONTROLLER_BUTTON_DPAD_DOWN,false);menu.update(sample_menu_input(window,real_controller),now++);
-        button(SDL_CONTROLLER_BUTTON_A,true);menu.update(sample_menu_input(window,real_controller),now++);
-        button(SDL_CONTROLLER_BUTTON_A,false);menu.update(sample_menu_input(window,real_controller),now++);
-        button(SDL_CONTROLLER_BUTTON_DPAD_DOWN,true);menu.update(sample_menu_input(window,real_controller),now++);
-        check(menu.page()==options_layout::Page::graphics && menu.selected()==options_layout::crt_row,"the controller opens GRAPHICS and reaches CRT TV");
-        button(SDL_CONTROLLER_BUTTON_DPAD_DOWN,false);menu.update(sample_menu_input(window,real_controller),now++);
-        button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT,true);
-        check(menu.update(sample_menu_input(window,real_controller),now++)==MenuAction::crt && menu.crt_draft(),
-              "the controller toggles CRT on the visible row");
-        button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT,false);
+        const auto tap=[&](auto& screen,SDL_GameControllerButton pressed) {
+            button(pressed,true);
+            const auto result=screen.update(sample_menu_input(window,real_controller),now++);
+            button(pressed,false);screen.update(sample_menu_input(window,real_controller),now++);
+            return result;
+        };
+        tap(menu,SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+        check(menu.selected()==1,"real controller navigates the category hub");
+        tap(menu,SDL_CONTROLLER_BUTTON_A);tap(menu,SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+        check(tap(menu,SDL_CONTROLLER_BUTTON_DPAD_RIGHT)==MenuAction::none && menu.draft().crt,"the controller stages the CRT change");
+        tap(menu,SDL_CONTROLLER_BUTTON_B);check(menu.page()==OptionsPage::home && !menu.draft().crt,"controller Back discards the page draft");
         LanguageScreen languages;
         languages.open(LanguagePreference::sms_literal,true,true,Language::english,ScriptSet::english_pair());
-        button(SDL_CONTROLLER_BUTTON_DPAD_DOWN,false);languages.update(sample_menu_input(window,real_controller),now++);
-        button(SDL_CONTROLLER_BUTTON_DPAD_DOWN,true);languages.update(sample_menu_input(window,real_controller),now++);
-        button(SDL_CONTROLLER_BUTTON_DPAD_DOWN,false);languages.update(sample_menu_input(window,real_controller),now++);
-        button(SDL_CONTROLLER_BUTTON_A,true);
-        check(languages.update(sample_menu_input(window,real_controller),now++)==LanguageAction::save,"controller confirms the fifth choice");
-        button(SDL_CONTROLLER_BUTTON_A,false);
+        languages.update(sample_menu_input(window,real_controller),now++);
+        tap(languages,SDL_CONTROLLER_BUTTON_DPAD_UP);
+        check(tap(languages,SDL_CONTROLLER_BUTTON_A)==LanguageAction::none &&
+              tap(languages,SDL_CONTROLLER_BUTTON_A)==LanguageAction::save,"controller confirms a distinct SMS variant");
         button(SDL_CONTROLLER_BUTTON_DPAD_DOWN,true);
         button(SDL_CONTROLLER_BUTTON_START,true);check(sample_input(window,real_controller,enter).pause,"real controller Start retains original Pause mapping");
         button(SDL_CONTROLLER_BUTTON_START,false);
@@ -213,10 +209,7 @@ int main() {try {
         check(!input.any(),"detached controller leaves no stuck Y or direction");
         neutral(sample_input(window,real_controller,enter),"detached controller leaves no gameplay input");
         menu.update(input,now++);keys[SDL_SCANCODE_X]=1;
-        check(menu.update(sample_menu_input(window,real_controller),now++)==MenuAction::none && menu.page()==options_layout::Page::main,
-              "keyboard X leaves the GRAPHICS page after controller removal");
-        keys={};menu.update(sample_menu_input(window,real_controller),now++);keys[SDL_SCANCODE_X]=1;
-        check(menu.update(sample_menu_input(window,real_controller),now++)==MenuAction::apply,"keyboard saves on exit after controller removal");
+        check(menu.update(sample_menu_input(window,real_controller),now++)==MenuAction::close,"keyboard closes the hub after controller removal");
         menu.close();release.consume();input=sample_menu_input(window,real_controller);
         neutral(release.filter(sample_input(window,real_controller,enter),input.any(),input.focused),"keyboard close does not leak after detach");
         keys={};input=sample_menu_input(window,real_controller);release.filter(sample_input(window,real_controller,enter),input.any(),input.focused);

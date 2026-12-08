@@ -31,6 +31,7 @@
 // tightest/ the closest fit of each category, and sweep-<ROM>.log the log.
 #include "app/frame_driver.h"
 #include "app/language_mapping.h"
+#include "app/japanese_text.h"
 #include "app/language_screen.h"
 #include "app/launcher_language.h"
 #include "app/localization.h"
@@ -178,6 +179,7 @@ struct Violation {
     int measured,allowed;
     Rect mark;
     int required=-1;   // index into the required texts
+    int touch_x=-1,touch_y=-1,other_x=-1,other_y=-1;
 };
 struct Checked {
     std::vector<Violation> faults;
@@ -304,15 +306,17 @@ Checked check_frame(const std::vector<Call>& calls,bool last_window_only=false,b
     }
     // Any other two texts: no shared or touching pixel.
     static std::vector<int> owner(W*H,-1);
-    std::map<std::pair<int,int>,int> touching;
+    struct Touch { int measure,x,y,other_x,other_y; };
+    std::map<std::pair<int,int>,Touch> touching;
     for (int i:out.live) {
         for (int p:inks[i]) {
             const int px=p%W,py=p/W;
             const auto meet=[&](int q,int measure) {
                 const int o=owner[q];
                 if (o<0 || o==i || out.container[o]!=out.container[i] || out.container[i]<0) return;
-                auto [it,fresh]=touching.emplace(std::pair{o,i},measure);
-                if (!fresh) it->second=std::min(it->second,measure);
+                const Touch candidate{measure,px,py,q%W,q/W};
+                auto [it,fresh]=touching.emplace(std::pair{o,i},candidate);
+                if (!fresh && measure<it->second.measure) it->second=candidate;
             };
             meet(p,-1);
             if (px>0) meet(p-1,0);
@@ -323,11 +327,12 @@ Checked check_frame(const std::vector<Call>& calls,bool last_window_only=false,b
         for (int p:inks[i]) owner[p]=i;
     }
     for (int i:out.live) for (int p:inks[i]) owner[p]=-1;
-    for (const auto& [pair,measure]:touching) {
+    for (const auto& [pair,touch]:touching) {
         if (same_row(pair.first,pair.second)) continue;
         Rect mark=bounds[pair.first];
         mark.add(bounds[pair.second].left,bounds[pair.second].top);mark.add(bounds[pair.second].right,bounds[pair.second].bottom);
-        out.faults.push_back({Fault::touch,pair.second,pair.first,measure,1,mark});
+        out.faults.push_back({Fault::touch,pair.second,pair.first,touch.measure,1,mark,-1,
+                              touch.x,touch.y,touch.other_x,touch.other_y});
     }
     // Required texts: drawn, and every pixel of their ink in their colour in
     // the final picture.
@@ -353,12 +358,16 @@ Checked check_frame(const std::vector<Call>& calls,bool last_window_only=false,b
             if (calls[j].kind==r::DrawKind::box && rect_of(calls[j]).contains(line.x,line.y)) { holder=j;break; }
         for (int i:out.live) {
             if (out.container[i]!=holder || holder<0) continue;
-            int nearest=1000;
+            int nearest=1000,nearest_x=-1,nearest_y=-1;
             for (int p:inks[i]) {
                 const int px=p%W,py=p/W;
-                if (px>=line.x && px<line.x+line.w) nearest=std::min(nearest,std::abs(py-line.y)-1);
+                if (px>=line.x && px<line.x+line.w) {
+                    const int gap=std::abs(py-line.y)-1;
+                    if (gap<nearest) {nearest=gap;nearest_x=px;nearest_y=py;}
+                }
             }
-            if (nearest<1) out.faults.push_back({Fault::divider,i,-1,nearest,1,bounds[i]});
+            if (nearest<1) out.faults.push_back({Fault::divider,i,d,nearest,1,bounds[i],-1,
+                                                 nearest_x,nearest_y,line.x,line.y});
         }
     }
     return out;
@@ -430,7 +439,18 @@ struct Sweep {
             std::ostringstream identity;
             identity<<category<<"|"<<fault_name(v.fault)<<"|"<<at<<"|"<<std::hash<std::string>{}(text);
             if (v.other>=0) identity<<"|"<<calls[v.other].anchor<<","<<calls[v.other].y<<"|"<<std::hash<std::string>{}(calls[v.other].text);
-            record(category,full,v.fault,v.measured,v.allowed,identity.str(),pixels,v.mark,detail);
+            std::string finding_detail=detail;
+            if (v.fault==Fault::touch && v.other>=0) {
+                finding_detail="touch: \""+text+"\" (row y="+std::to_string(calls[v.text].y)+") / \""+
+                    calls[v.other].text+"\" (row y="+std::to_string(calls[v.other].y)+"); ink ("+
+                    std::to_string(v.touch_x)+","+std::to_string(v.touch_y)+") next to ("+
+                    std::to_string(v.other_x)+","+std::to_string(v.other_y)+")";
+            } else if (v.fault==Fault::divider) {
+                finding_detail="text \""+text+"\" row y="+std::to_string(calls[v.text].y)+"; ink ("+
+                    std::to_string(v.touch_x)+","+std::to_string(v.touch_y)+") next to divider y="+
+                    std::to_string(v.other_y);
+            }
+            record(category,full,v.fault,v.measured,v.allowed,identity.str(),pixels,v.mark,finding_detail);
         }
     }
 };
@@ -539,7 +559,7 @@ std::vector<unsigned> dialogue_numbers() {
     return {out.begin(),out.end()};
 }
 struct DialogueTally { unsigned records=0,variants=0,pages=0,unique=0,numbers=0; };
-DialogueTally dialogue(Sweep& sweep,Scene& s,const TranslationVariant& v,std::ostream& log) {
+DialogueTally dialogue(Sweep& sweep,Scene& s,const TranslationVariant& v,std::ostream& log,bool japanese=false) {
     DialogueTally total;
     s.clear();
     s.party();
@@ -559,7 +579,10 @@ DialogueTally dialogue(Sweep& sweep,Scene& s,const TranslationVariant& v,std::os
     check(capacity["field"]==r::dialogue_layout(false).lines && capacity["battle"]==r::dialogue_layout(true).lines &&
           capacity["portrait"]==r::dialogue_layout(false).lines,"dialogue window draws the lines a page holds");
 
-    const auto numbers=dialogue_numbers();
+    // The Japanese cartridge's numeric substitutions are decimal values too;
+    // representative digit widths cover the runtime string expansion without
+    // multiplying each Japanese record by every English sweep number.
+    const auto numbers=japanese ? std::vector<unsigned>{0,1,2,9,10,99,999,9999,65535} : dialogue_numbers();
     total.numbers=static_cast<unsigned>(numbers.size());
     // First the pages, as RetroTextSession pages them; `first` marks the
     // first page of an event, the one an appended event lowers.
@@ -583,7 +606,7 @@ DialogueTally dialogue(Sweep& sweep,Scene& s,const TranslationVariant& v,std::os
         if (monster) { monsters.clear();for (unsigned i=0;i<v.monsters.size();++i) monsters.push_back(i); }
         if (count) values=numbers;
         std::vector<int> calls{-1};
-        if (ending_cut_words(v.script,record)) calls={1,0};
+        if (!japanese && ending_cut_words(v.script,record)) calls={1,0};
         ++total.records;
         for (const auto call:calls) for (const auto p:players) for (const auto i:items) for (const auto m:monsters) for (const auto k:values) {
             auto script=v.render(record,p,i,m,k);
@@ -1287,130 +1310,70 @@ void coverage(const Sweep& sweep,const std::string& script,PlayLanguage language
 }
 
 // ---------------------------------------------------------------------------
-// The Language screen and the Options values window (cartridge font).
-struct ScreenTally { unsigned states=0,rows=0; std::vector<std::string> faults; };
-// The cartridge-font label is drawn whole at its anchor in one of `colors`:
-// every pixel of a separate rendering of it is in the frame (language_tests'
-// assertion).
-bool shows(const Image& pixels,const RomFont& font,int x,int y,std::string_view text,
-           std::initializer_list<std::uint32_t> colors) {
-    for (const auto color:colors) {
-        Image expected(W*H,0);
-        font.text(expected,x,y,text,color);
-        bool drawn=false,same=true;
-        for (std::size_t i=0;i<expected.size() && same;++i)
-            if (expected[i]) { drawn=true;same=pixels[i]==expected[i]; }
-        if (drawn && same) return true;
-    }
-    return false;
-}
-ScreenTally screens(const std::vector<std::uint8_t>& rom,const std::filesystem::path& frames) {
+// The proportional Settings windows, at the actual 256x192 canvas size.
+struct ScreenTally { unsigned states=0,rows=0;std::vector<std::string> faults; };
+ScreenTally screens(const std::vector<std::uint8_t>&,const std::filesystem::path& frames) {
     ScreenTally tally;
-    const RomFont font(rom);
-    const auto save_frame=[&](const std::string& name,const Image& pixels) {
-        if (frames.empty()) return;
-        std::filesystem::create_directories(frames);
-        write_ppm(frames/(name+".ppm"),pixels);
-    };
-    for (const auto language:{Language::english,Language::portuguese}) {
-        for (const auto& choice:language_choices) {
-            if (!choice.script) continue;
-            LanguageScreen screen;
-            screen.open(choice.preference,true,true,language,ScriptSet::all());
-            Image pixels(W*H,0);
-            screen.render(pixels,font,language);
-            ++tally.states;
-            // A row's label must end a blank tile before the saved-choice
-            // mark at x=216 (LanguageScreen::render); the draft row carries
-            // the mark. Every label and the mark are drawn whole in place.
-            const auto top=screen.first_visible();
-            for (unsigned i=0;i<LanguageScreen::visible_rows && top+i<screen.rows();++i) {
-                const unsigned row=top+i;
-                const int y=LanguageScreen::first_row_y+LanguageScreen::row_step*int(i);
-                std::string_view label;
-                if (row==screen.save_row()) label=ui_text(UiText::save,language);
-                else if (row==screen.cancel_row()) label=ui_text(UiText::cancel,language);
-                else label=language_label(screen.choice(row),language);
-                if (!shows(pixels,font,32,y,label,{menu_style::white,menu_style::yellow,menu_style::grey})) {
-                    tally.faults.push_back("language screen row "+std::to_string(row)+" label not drawn whole");
-                    save_frame("screens-language-missing-row-"+std::to_string(row),pixels);
-                }
-                if (row<screen.save_row() && screen.choice(row)==screen.draft() &&
-                    !shows(pixels,font,216,y,"-",{menu_style::yellow,menu_style::grey})) {
-                    tally.faults.push_back("language screen row "+std::to_string(row)+" saved-choice mark not drawn");
-                    save_frame("screens-language-missing-mark-"+std::to_string(row),pixels);
-                }
-                int right=-1;
-                // Up to the mark's tile: a label reaching it leaves ink before it.
-                for (int yy=y;yy<y+8;++yy) for (int x=24;x<216;++x) {
-                    const auto p=pixels[yy*W+x];
-                    if (p==menu_style::white || p==menu_style::yellow || p==menu_style::grey) right=std::max(right,x);
-                }
-                ++tally.rows;
-                if (right>207) {
-                    tally.faults.push_back("language screen row "+std::to_string(row)+" right "+std::to_string(right)+" allowed 207");
-                    if (!frames.empty()) {
-                        std::filesystem::create_directories(frames);
-                        write_ppm(frames/("screens-language-row-"+std::to_string(row)+".ppm"),pixels);
-                    }
-                }
+    auto measure=[&](const auto& screen,Language language,const std::string& name) {
+        Image pixels(W*H,0);
+        Recorder recorder;
+        {
+            Observe observe(recorder);
+            screen.render(pixels,language);
+        }
+        ++tally.states;
+        const auto fault=[&](const Call& call,std::string_view reason) {
+            tally.faults.push_back(name+": "+std::string(reason)+" ("+call.text+")");
+            if(!frames.empty()) {
+                std::filesystem::create_directories(frames);
+                write_ppm(frames/(name+".ppm"),pixels);
+            }
+        };
+        for(std::size_t i=0;i<recorder.calls.size();++i) {
+            const auto& a=recorder.calls[i];
+            if(a.kind!=r::DrawKind::text || !a.w)continue;
+            ++tally.rows;
+            if(a.x<17 || a.x+a.w>239 || a.y-2<8 || a.y+8>185)
+                fault(a,"text crosses its frame");
+            for(std::size_t j=0;j<i;++j) {
+                const auto& b=recorder.calls[j];
+                if(b.kind!=r::DrawKind::text || !b.w)continue;
+                if(a.x<b.x+b.w && b.x<a.x+a.w && a.y<b.y+b.h && b.y<a.y+a.h)
+                    fault(a,"text overlaps another label");
             }
         }
-        for (const auto& choice:language_choices) {
+    };
+    for(const auto language:{Language::english,Language::portuguese}) {
+        const std::string lang=language==Language::english ? "en-" : "pt-";
+        for(const auto scripts:{ScriptSet{},ScriptSet::english_pair(),ScriptSet::all()}) {
+            LanguageScreen screen;
+            screen.open(LanguagePreference::native,true,true,language,scripts);
+            measure(screen,language,lang+"language-cartridge");
+            screen.show_sms();
+            for(unsigned i=0;i<=screen.choice_count();++i) {
+                screen.update({},2*i);
+                measure(screen,language,lang+"language-sms-"+std::to_string(i));
+                screen.update({.down=true},2*i+1);
+            }
+        }
+        for(const auto& choice:language_choices) {
+            LanguageScreen screen;
+            screen.open(choice.preference,true,true,language,ScriptSet::all());
+            measure(screen,language,lang+std::string(language_choice(choice.preference).file_token));
+        }
+        for(const auto page:{1u,2u}) {
             OptionsMenu menu;
-            menu.open({25,400},false,true,WidescreenMode::off);
-            menu.set_language(choice.preference,{true,true,true},ScriptSet::all());
-            menu.update({},0);
-            for (unsigned i=0;i<options_layout::language_row;++i) { menu.update({.down=true},1+2.0*i);menu.update({},2+2.0*i); }
-            check(menu.selected()==options_layout::language_row,"Options reaches the Language row");
-            Image pixels(W*H,0);
-            menu.render(pixels,font,language);
-            ++tally.states;
-            // The row's label (white) and its grey value keep a blank tile apart.
-            const int y=8*options_layout::line_row(options_layout::language_row-menu.first_visible());
-            int label_right=-1,value_left=W;
-            const int inside=8*(options_layout::list.column+1),outside=8*(options_layout::list.column+options_layout::list.width-1);
-            for (int yy=y;yy<y+8;++yy) for (int x=inside;x<outside;++x) {
-                const auto p=pixels[yy*W+x];
-                if (p==menu_style::white) label_right=std::max(label_right,x);
-                if (p==menu_style::grey) value_left=std::min(value_left,x);
+            menu.open({.rates={25,400},.automap=true,.widescreen=WidescreenMode::fill,
+                .interface_mode=InterfaceMode::enhanced,.crt=true},true,LanguagePreference::native);
+            double now=0;
+            const auto tap=[&](MenuInput key) {menu.update({},now++);menu.update(key,now++);};
+            measure(menu,language,lang+"options-home");
+            for(unsigned i=0;i<page;++i)tap({.down=true});
+            tap({.accept=true});
+            for(unsigned i=0;i<(page==1 ? 4u : 5u);++i) {
+                measure(menu,language,lang+"options-"+std::to_string(page)+"-"+std::to_string(i));
+                tap({.down=true});
             }
-            ++tally.rows;
-            if (value_left<W && value_left-label_right-1<8)
-                tally.faults.push_back("options language row gap "+std::to_string(value_left-label_right-1)+" allowed 8");
-            // Each value inside the values window, off its border tiles.
-            const auto window=menu.values_window(language);
-            check(window.has_value(),"Language values window");
-            // The row's label and its inline value, drawn whole at their anchors.
-            const auto inline_value=menu.inline_value(options_layout::language_row,language);
-            if (!shows(pixels,font,16,y,ui_text(UiText::language,language),{menu_style::white}) ||
-                !shows(pixels,font,8*(window->column-int(inline_value.size())),y,inline_value,{menu_style::grey})) {
-                tally.faults.push_back("options language row label or inline value not drawn whole");
-                save_frame("screens-options-inline-"+std::string(language_choice(choice.preference).file_token),pixels);
-            }
-            // Each visible popup row, drawn whole right-aligned in the window.
-            const auto values=menu.choices(options_layout::language_row,language);
-            const auto first=menu.first_choice(options_layout::language_row,language);
-            const auto current=menu.current(options_layout::language_row);
-            const auto shown=std::min<std::size_t>(values.size(),options_layout::values_visible);
-            for (std::size_t line=0;line<shown;++line) {
-                const auto& label=values[first+line];
-                const bool ok=shows(pixels,font,8*(window->column+window->width-1-int(label.size())),8*(window->row+1+2*int(line)),label,
-                                    first+line==current ? std::initializer_list<std::uint32_t>{menu_style::yellow} :
-                                                          std::initializer_list<std::uint32_t>{menu_style::grey,menu_style::dim});
-                if (!ok) {
-                    tally.faults.push_back("options popup row "+std::to_string(first+line)+" not drawn whole");
-                    save_frame("screens-options-popup-"+std::to_string(first+line),pixels);
-                }
-            }
-            const int left=8*(window->column+1),right=8*(window->column+window->width-1)-1;
-            const int top=8*window->row+8,bottom=8*(window->row+window->height-1)-1;
-            for (int yy=top;yy<=bottom;++yy) for (int x=8*window->column;x<8*(window->column+window->width);++x) {
-                const auto p=pixels[yy*W+x];
-                if (p!=menu_style::yellow && p!=menu_style::grey && p!=menu_style::dim) continue;
-                if (x<left || x>right) tally.faults.push_back("options values window ink at "+std::to_string(x)+","+std::to_string(yy));
-            }
-            tally.rows+=static_cast<unsigned>(shown);
         }
     }
     return tally;
@@ -1649,6 +1612,7 @@ int fixture() {
     for (unsigned language=0;language<play_language_count;++language) {
         sweep.script="fixture-"+std::to_string(language);
         s.language=static_cast<PlayLanguage>(language);
+        if (s.language==PlayLanguage::japanese) continue; // Japanese needs its source ROM.
         log<<"script "<<sweep.script<<"\n";
         dialogue(sweep,s,variant,log);
         windows(sweep,s,variant,facts);
@@ -1742,12 +1706,73 @@ int real(const std::filesystem::path& zip,const std::filesystem::path& rom_path,
     std::cout<<list.size()<<" findings, all listed as "<<awaiting<<"\n";
     return 0;
 }
+
+// Sweep the real Japanese cartridge text against the US Rev-A renderer. The
+// font must be active for both measurement and pixel drawing, just as it is
+// around FrameDriver::render_retro. This mode intentionally skips the generic
+// translation-script coverage checks: the Japanese ROM has a different
+// record inventory and its host UI remains English.
+int japanese(const std::filesystem::path& us_path,const std::filesystem::path& jp_path,
+             const std::filesystem::path& frames) {
+    const auto us=load_rom(us_path);
+    const auto jp=read_rom_image(jp_path);
+    if (!frames.empty()) std::filesystem::create_directories(frames);
+    const auto variant=load_japanese_text(jp);
+    const retro::JapaneseFont font(jp);
+    const retro::ScopedJapaneseFont use_font(&font);
+    Sweep sweep;
+    sweep.rom="US+JP";
+    sweep.script="japanese";
+    Scene s;
+    s.rom.assign(us.rom->begin(),us.rom->end());
+    s.language=PlayLanguage::japanese;
+    const auto facts=rom_facts(s.rom);
+    std::ostringstream log;
+    log<<"ROM US+JP: Japanese records rendered with the original Japanese font; level cap "
+       <<facts.level_cap<<", widest shop price "<<facts.widest_price<<"\n";
+    s.variant=&variant;
+    sweep.collect=false;
+    const auto d=dialogue(sweep,s,variant,log,true);
+    sweep.collect=true;
+    windows(sweep,s,variant,facts);
+    MotionTally moving;
+    motion(sweep,s,variant,moving);
+    log<<"  motion: "<<moving.sequences<<" sequences, "<<moving.steps<<" steps\n";
+    surfaces(sweep,variant);
+    report_tallies(sweep,log);
+    write_tightest(sweep,frames.empty() ? frames : frames/"tightest",log);
+    const auto list=list_findings(sweep,log);
+    write_frames(list,frames.empty() ? frames : frames/"overflow","US+JP");
+    std::cout<<log.str();
+    for (const auto* f:list)
+        std::cout<<"FINDING Japanese | "<<f->script<<" | "<<f->key
+                 <<" | "<<fault_name(f->fault)<<" | "<<f->measured<<" / "<<f->allowed
+                 <<" | "<<f->detail<<"\n";
+    if (!frames.empty()) {
+        std::ofstream file(frames/"sweep-US+JP.log",std::ios::binary);
+        file<<log.str();
+        for (const auto* f:list)
+            file<<"FINDING Japanese | "<<f->script<<" | "<<f->key
+                <<" | "<<fault_name(f->fault)<<" | "<<f->measured<<" / "<<f->allowed
+                <<" | "<<f->detail<<"\n";
+    }
+    std::cout<<"Japanese sweep: "<<d.records<<" records, "<<d.variants
+             <<" representative substitutions, "<<d.unique<<" distinct dialogue pages, "
+             <<list.size()<<" measured findings\n";
+    check(list.empty(),"Japanese fit sweep found "+std::to_string(list.size())+
+          " pixel-level findings; see the sweep log and overflow frames");
+    return 0;
+}
 } // namespace
 
 int main(int argc,char** argv) {
     try {
+        if ((argc==4 || argc==5) && std::string_view(argv[1])=="--japanese") {
+            for (int i=2;i<4;++i) if (!*argv[i] || !std::filesystem::exists(argv[i])) return 77;
+            return japanese(argv[2],argv[3],argc==5 ? std::filesystem::path(argv[4]) : std::filesystem::path{});
+        }
         if (argc==1) return fixture();
-        if (argc!=3 && argc!=4) { std::cerr<<"usage: psmodern_fit_sweep_tests [zip rom [frames-folder]]\n";return 2; }
+        if (argc!=3 && argc!=4) { std::cerr<<"usage: psmodern_fit_sweep_tests [zip rom [frames-folder]] | --japanese us-rom jp-rom [frames-folder]\n";return 2; }
         // Absent local inputs skip, as the translation tests do.
         for (int i=1;i<3;++i) if (!*argv[i] || !std::filesystem::exists(argv[i])) return 77;
         return real(argv[1],argv[2],argc==4 ? std::filesystem::path(argv[3]) : std::filesystem::path{});

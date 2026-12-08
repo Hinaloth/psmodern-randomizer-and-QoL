@@ -1104,7 +1104,7 @@ void register_all(RoutineRegistry& registry) {
     add(0x277C,menu::remove_selected_item_unit,{R(0x279E)},{.scratch_stack=2},[](auto& z) -> Exit { return remove_selected_item(z); });
     add(0x277F,menu::remove_item_unit,{R(0x279E)},{.scratch_stack=2},[](auto& z) -> Exit { return remove_item(z); });
     const auto add_unit=menu::add_item_unit;
-    {   // Observed: the randomizer names a story gift's item here (milestone 24).
+    {   // Observed: the randomizer names a story gift's item here (milestone 26).
         auto spec=mk::segment(add_unit,{R(0x27BB),F(0x27BF)},{}); spec.observe_entry=true;
         mk::add_segment(registry,at0(0x279F),std::move(spec),[](auto& z) -> Exit { return add_item(z); });
     }

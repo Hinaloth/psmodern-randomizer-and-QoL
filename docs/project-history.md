@@ -498,3 +498,76 @@ SHA-256. No play-test of the exact packages was held: the maintainer's
 reduced play-test used a test APK of the milestone build, and he authorized
 publication on 2026-12-06. Release tag `v1.7.0` points to `09bd44b`.
 [GitHub release](https://github.com/carbiecarbie/psmodern/releases/tag/v1.7.0)
+
+## Issue 15 - Widescreen on 16:10 screens (2026-12-07)
+
+A player asked for a 16:10 widescreen, an HD upscaling filter and texture
+packs. The maintainer chose the first and postponed the rest, because the
+Options page is already crowded. With no new option, ON and FILL on Windows
+and macOS now show the middle 320 to 344 of the 344 columns, as many as fit
+at the largest whole-number scale for 320: 1920x1200 shows 320 columns at 6x
+(1920x1152) where it showed 1720x960, and 1080p, 1440p and 4K outputs are
+unchanged pixel for pixel; 1366x768 now shows 340 columns at 4x. Android
+keeps all 344. GPT-6.2 Sol (high) wrote it from a brief and the orchestrator
+added the fix that returns a narrower wide window to OFF at the right scale.
+The complete suite passed 480/480 with no skip on the final build, frames
+rendered through the presentation code matched the old ones at 1080p and
+1440p, and the Android project compiled for both ABIs. The maintainer
+played it on Windows, found the difference subtle on his 16:9 monitor, ran
+the 1366x768 case and approved all three decisions; his notes file was left
+empty. Implementation: `7413dcb`; released as 1.8.0 (below).
+
+## Release 1.8.0 - Widescreen on 16:10 screens (2026-12-07)
+
+The release ships the issue 15 change on Windows x64, Android ARM64 and
+ARMv7 (signed APK, `versionCode 10800`) and universal macOS; Android behaves
+as in 1.7.0. The version commit `75d9b97` changed only the version and its
+tests, so the complete suite of `7413dcb` (480/480, no skip) was reused and
+the fast tests passed 208/208 on the release commit. Windows and macOS CI
+passed on it, the Windows zip ran with `PATH` limited to System32, and all
+three downloaded packages matched their local SHA-256. The macOS workflow
+needed three runs: two were cancelled after 15 minutes without a runner,
+the third succeeded. No play-test of the exact packages was held: the
+maintainer played a development build of the same code, and he authorized
+the release on 2026-12-07. Release tag `v1.8.0` points to `75d9b97`.
+[GitHub release](https://github.com/carbiecarbie/psmodern/releases/tag/v1.8.0)
+
+## Milestone 24 - RPG-style Options and setup (2026-12-08)
+
+Options has four categories and a shared cartridge and SMS Power! language
+picker. Setup, the launcher and the translation installer use the same
+RPG-style windows. The maintainer accepted the Windows play-test and asked
+for the first-run styling before closure. The final Windows build passed
+480 normal tests and 378 playthrough checks. The Android debug APK built
+for both ARM ABIs. Closing commit: **Close milestone 24 with RPG-style
+Options and setup**. [Milestone 24 results](milestone-24-plan.md)
+
+## Release 1.9.0 - RPG-style Options and setup (2026-12-08)
+
+The release ships milestone 24 on Windows x64, Android ARM64 and ARMv7
+(signed APK, `versionCode 10900`), and universal macOS. All 208 fast tests
+passed at `249fbff`, and Windows and macOS CI passed. The Windows ZIP was
+checked with an isolated profile and both cartridges. The APK uses the
+official 1.8.0 signer. The Mac package passed signature, version, and
+architecture checks. All three published files matched their local SHA-256.
+[GitHub release](https://github.com/carbiecarbie/psmodern/releases/tag/v1.9.0)
+
+## Milestone 25 - Original Japanese text on US Rev-A (2026-12-08)
+
+Japanese is a cartridge-language choice on US Rev-A. PSModern reads its
+game text and glyphs from the player's Japanese dump, enables Enhanced
+windows and shares saves with the other languages. FM has its own setting.
+The final build passed 485 normal checks and 378 playthrough checks. The
+maintainer accepted the Windows play-test and waived Android device testing.
+Closing commit: **Close milestone 25 with original Japanese text**.
+[Milestone 25 results](milestone-25-plan.md)
+
+## Release 1.10.0 - Original Japanese text on US Rev-A (2026-12-08)
+
+Release tag `v1.10.0` points to `52895f3`. It ships Windows x64, Android
+ARM64 and ARMv7 (signed APK, `versionCode 11000`), and universal macOS.
+The 208 fast tests and Windows and macOS CI passed on the tag commit. The
+exact Windows ZIP passed an isolated setup and launch check. The APK uses
+the official 1.9.0 signer, and device testing was waived by the maintainer.
+All three downloaded files matched their local SHA-256 values.
+[GitHub release](https://github.com/carbiecarbie/psmodern/releases/tag/v1.10.0)

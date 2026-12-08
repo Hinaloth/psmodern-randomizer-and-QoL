@@ -51,10 +51,10 @@ public:
         if (SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING,"PSModern",translated.c_str(),window)!=0)
             std::cerr<<"Cannot show message: "<<SDL_GetError()<<'\n';
     }
-    bool ask_retry(const std::string& text,const char* give_up) override {
+    bool ask_retry(const std::string& text) override {
         std::cerr<<text<<'\n';
         const auto again=std::string(ui_text(UiText::choose_again,language));
-        const auto back=std::string(ui_text(std::string_view(give_up)=="Quit" ? UiText::quit : UiText::back,language));
+        const auto back=std::string(ui_text(UiText::back,language));
         const auto translated=std::string(ui_text(UiText::rom_refused,language))+"\n\n"+std::string(ui_text(UiText::rom_choose_help,language));
         const SDL_MessageBoxButtonData buttons[]={
             {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT,1,again.c_str()},{SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT,0,back.c_str()}};
@@ -79,6 +79,28 @@ public:
         return identify_cartridge(path);
     }
 };
+StartAction setup_pointer(const SDL_Event& event,Display& display,StartScreen& screen) {
+    double x,y;
+    if (event.type==SDL_FINGERUP) {
+        x=event.tfinger.x;
+        y=event.tfinger.y;
+    } else if (event.type==SDL_MOUSEBUTTONUP && event.button.button==SDL_BUTTON_LEFT &&
+               event.button.which!=SDL_TOUCH_MOUSEID) {
+        int width,height;
+        SDL_GetWindowSize(display.window.get(),&width,&height);
+        if (width<=0 || height<=0) return StartAction::none;
+        x=double(event.button.x)/width;
+        y=double(event.button.y)/height;
+    } else return StartAction::none;
+
+    int width,height;
+    sdl_check(SDL_GetRendererOutputSize(display.renderer.get(),&width,&height)==0,"Reading output size");
+    const auto picture=viewport(width,height,picture_width);
+    const double px=x*width,py=y*height;
+    if (px<picture.x || px>=picture.x+picture.width || py<picture.y || py>=picture.y+picture.height)
+        return StartAction::none;
+    return screen.tap_setup(int((px-picture.x)/picture.scale),int((py-picture.y)/picture.scale));
+}
 // The information and actions live in the ordinary launcher event loop.
 struct TranslationScreen {
     enum Action : unsigned { download, import_zip, release, back, action_count };
@@ -218,7 +240,13 @@ std::optional<LauncherChoice> run_launcher(std::optional<Display>& display,Langu
     if(current_language)*current_language=platform.language;
     RomList unreadable;
     auto list=prepare_launcher(platform,&unreadable);
-    if (!list) return {};
+    auto check_japanese_roms=[&]() {
+        if(!platform.sound_rom || !list.us)return false;
+        try {
+            return platform.identify(*list.us)==CartridgeKind::us_rev_a &&
+                platform.identify(*platform.sound_rom)==CartridgeKind::japanese_sound;
+        } catch (const std::exception&) { return false; }
+    };
     // The platform, window title and caller follow the state's language.
     auto apply_language=[&]() {
         const bool changed=platform.language!=state.language();
@@ -227,17 +255,17 @@ std::optional<LauncherChoice> run_launcher(std::optional<Display>& display,Langu
         if(current_language)*current_language=platform.language;
     };
     auto refresh_language=[&]() {
-        state.roms(*list);
+        if (!list.empty()) state.roms(list);
+        state.japanese_available(check_japanese_roms());
         apply_language();
         if(platform.window)SDL_SetWindowTitle(platform.window,launcher_title(platform.language).c_str());
     };
-    refresh_language();
-    if(loaded_language.warning)platform.show_notice(UiText::language_file_warning,*loaded_language.warning);
-    const RomFont font(*load_rom(primary_rom(*list)).rom);
     display.emplace(open_display(launcher_title(platform.language)));
     set_crt(*display,load_crt_preference(production_save_folder()));
     auto* window=display->window.get();
     platform.window=window;
+    refresh_language();
+    if(loaded_language.warning)platform.show_notice(UiText::language_file_warning,*loaded_language.warning);
     Controller controller; controller.refresh(); auto& enter=controller.enter();
     // The player's controls, for the Controls screen and the fullscreen button. A damaged file is reported and never blocks.
     const auto loaded=load_bindings(production_save_folder());
@@ -247,27 +275,47 @@ std::optional<LauncherChoice> run_launcher(std::optional<Display>& display,Langu
     LanguageScreen languages;
     TranslationScreen translation;
     RandomizerScreen randomizer;
-    auto start_screen=[&](StartAction selected=StartAction::none) { return StartScreen(*list,selected,platform.show_folder,true,true); };
+    auto open_languages=[&]() {
+        const auto available=load_session_roms(primary_rom(list),list,state.preference());
+        languages.open(state.preference(),available.available(Language::english),available.available(Language::portuguese),
+                       native_language(available.source_version),state.scripts(),true,state.japanese_available());
+    };
+    auto start_screen=[&](StartAction selected=StartAction::none) { return StartScreen(list,selected,platform.show_folder,true,true); };
     auto screen=start_screen();
+    std::optional<RomFont> font;
 #ifdef __ANDROID__
-    AndroidControls mobile(*display,font,controller.connected());
+    std::optional<AndroidControls> mobile;
 #endif
+    auto load_launcher_font=[&]() {
+        font.emplace(*load_rom(primary_rom(list)).rom);
+#ifdef __ANDROID__
+        mobile.emplace(*display,*font,controller.connected());
+#endif
+    };
+    if (!list.empty()) load_launcher_font();
     std::array<std::uint32_t,256*192> pixels{};
     const double frequency=static_cast<double>(SDL_GetPerformanceFrequency());
     auto now=[&]() { return SDL_GetPerformanceCounter()/frequency; };
     for (;;) {
 #ifdef __ANDROID__
-        if (android_foreground()) mobile.layout(false,false);
+        if (mobile && android_foreground()) mobile->layout(false,false);
+        bool setup_back=false;
 #endif
+        auto setup_action=StartAction::none;
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
             if (event.type==SDL_QUIT) return {};
 #ifdef __ANDROID__
-            if (event.type==SDL_APP_WILLENTERBACKGROUND) mobile.clear();
-            if (android_foreground()) mobile.event(event);
+            if (mobile) {
+                if (event.type==SDL_APP_WILLENTERBACKGROUND) mobile->clear();
+                if (android_foreground()) mobile->event(event);
+            } else if (event.type==SDL_KEYDOWN && event.key.keysym.scancode==SDL_SCANCODE_AC_BACK && !event.key.repeat)
+                setup_back=true;
 #else
             reset_picture_textures(*display,event.type);
 #endif
+            if (list.empty() && setup_action==StartAction::none)
+                setup_action=setup_pointer(event,*display,screen);
             if (event.type==SDL_CONTROLLERDEVICEADDED || event.type==SDL_CONTROLLERDEVICEREMOVED) controller.refresh();
             // The randomizer's seed is typed on the keyboard.
             if (randomizer.visible() && event.type==SDL_KEYDOWN) {
@@ -287,8 +335,11 @@ std::optional<LauncherChoice> run_launcher(std::optional<Display>& display,Langu
 #endif
         auto start_input_now=[&]() {
             auto input=sample_start_input(window,controller,enter);
+            if(languages.visible() || translation.visible)
+                input.cancel|=menu_input(Bindings::defaults(),sample_controls_input(window,controller,enter)).cancel;
 #ifdef __ANDROID__
-            input=mobile.menu(input,!languages.visible() && !translation.visible && !randomizer.visible(),true);
+            if (mobile) input=mobile->menu(input,!languages.visible() && !translation.visible && !randomizer.visible(),true);
+            else input.cancel|=setup_back;
 #endif
             return input;
         };
@@ -305,7 +356,7 @@ std::optional<LauncherChoice> run_launcher(std::optional<Display>& display,Langu
             case RandomizerScreen::Result::start: {
                 const auto settings=randomizer.settings();
                 remember_randomizer_settings(settings);
-                return LauncherChoice{load_session_roms(primary_rom(*list),*list,state.preference(),false,platform.sound_rom,
+                return LauncherChoice{load_session_roms(primary_rom(list),list,state.preference(),false,platform.sound_rom,
                                                         load_translation(production_save_folder())),settings};
             }
             case RandomizerScreen::Result::back: screen=start_screen(StartAction::randomizer); break;
@@ -314,12 +365,19 @@ std::optional<LauncherChoice> run_launcher(std::optional<Display>& display,Langu
         } else if (translation.visible) {
             translation.update(start_input_now(),platform,state);
             apply_language();
-            if (!translation.visible) {refresh_language();screen=start_screen(StartAction::translation);}
+            if (!translation.visible) {
+                refresh_language();
+                if(languages.visible()) { open_languages();languages.show_sms(); }
+                else screen=start_screen(StartAction::translation);
+            }
         } else if(languages.visible()) {
-            if(languages.update(start_input_now(),now())==LanguageAction::save) {
+            const auto action=languages.update(start_input_now(),now());
+            if(action==LanguageAction::translations)translation.open();
+            if(action==LanguageAction::save) {
+                if(languages.draft()==LanguagePreference::japanese)state.japanese_available(check_japanese_roms());
                 const auto report=save_from_screen(state,languages,language_file);
                 if (report.missing) {
-                    std::cerr<<"The selected script is no longer installed: "<<language_choice(*report.missing).file_token<<'\n';
+                    std::cerr<<"The selected game text is no longer available: "<<language_choice(*report.missing).file_token<<'\n';
                     if (state.installed().warning) std::cerr<<*state.installed().warning<<'\n';
                 }
                 if (report.error) std::cerr<<*report.error<<'\n';
@@ -330,7 +388,7 @@ std::optional<LauncherChoice> run_launcher(std::optional<Display>& display,Langu
         } else if (controls.visible()) {
             auto input=sample_controls_input(window,controller,enter);
 #ifdef __ANDROID__
-            input=mobile.navigation(input,controls.capturing());
+            input=mobile->navigation(input,controls.capturing());
 #endif
             if (controls.update(input,now())==ControlsAction::save) {
                 try {
@@ -341,27 +399,23 @@ std::optional<LauncherChoice> run_launcher(std::optional<Display>& display,Langu
             }
             // Back on the start screen it waits for a neutral input again, with the cursor on CONTROLS.
             if (!controls.visible()) screen=start_screen(StartAction::controls);
-        } else switch (screen.update(start_input_now(),now())) {
-        case StartAction::play: return LauncherChoice{load_session_roms(primary_rom(*list),*list,state.preference(),false,platform.sound_rom,
+        } else switch (setup_action==StartAction::none ? screen.update(start_input_now(),now()) : setup_action) {
+        case StartAction::play: return LauncherChoice{load_session_roms(primary_rom(list),list,state.preference(),false,platform.sound_rom,
                                                         load_translation(production_save_folder())),std::nullopt};
         case StartAction::randomizer: randomizer.open(remembered_randomizer_settings(),platform.show_folder); break;
         case StartAction::quit: return {};
         case StartAction::choose: {
             // The new screen waits for a neutral input again, with the cursor
             // on PLAY after a ROM was added, or back on this entry.
-            const auto added=choose_rom(platform,*list,false,unreadable);
+            const auto added=choose_rom(platform,list,unreadable);
+            if (!font && !list.empty()) load_launcher_font();
             refresh_language();
             screen=start_screen(added ? StartAction::play : StartAction::choose);
             break;
         }
         case StartAction::translation: translation.open();break;
         case StartAction::controls: controls.open(controller.bindings()); break;
-        case StartAction::language: {
-            const auto available=load_session_roms(primary_rom(*list),*list,state.preference());
-            languages.open(state.draft(),available.available(Language::english),available.available(Language::portuguese),
-                           platform.language,state.scripts());
-            break;
-        }
+        case StartAction::language: open_languages();break;
         case StartAction::open_saves:
             try { open_folder(production_save_folder()); }
             catch (const std::exception& e) { platform.show_notice(UiText::cannot_open_saves,std::string("Cannot open the saves folder: ")+e.what()); }
@@ -371,21 +425,21 @@ std::optional<LauncherChoice> run_launcher(std::optional<Display>& display,Langu
         if (!(SDL_GetWindowFlags(window)&SDL_WINDOW_MINIMIZED)) {
             if (randomizer.visible()) randomizer.render(pixels,platform.language,randomizer.has_seed() && randomizer_save_exists(randomizer.settings()));
             else if (translation.visible) translation.render(pixels,state);
-            else if(languages.visible())languages.render(pixels,font,platform.language);
-            else if (controls.visible()) controls.render(pixels,font,platform.language);
-            else screen.render(pixels,font,platform.language,state.preference());
+            else if(languages.visible())languages.render(pixels,platform.language);
+            else if (controls.visible()) controls.render(pixels,*font,platform.language);
+            else screen.render(pixels,platform.language,state.preference());
             // The start screen is always the narrow canvas: the texture's first 256 columns.
             const auto centre=centre_rect(*display);
             sdl_check(SDL_UpdateTexture(display->texture.get(),&centre,pixels.data(),256*sizeof(std::uint32_t))==0,"Uploading picture");
             capture_crt_centre(*display,pixels);
 #ifdef __ANDROID__
-            mobile.present(platform.language,1);
-#else
-            present(*display);
+            if (mobile) mobile->present(platform.language,1);
+            else
 #endif
+            present(*display);
         }
 #ifdef __ANDROID__
-        mobile.end_poll();
+        if (mobile) mobile->end_poll();
 #endif
         SDL_Delay(10);
     }

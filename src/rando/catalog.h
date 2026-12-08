@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The places that give items, read from the player's identified image
-// (milestone 24): dungeon chests and fixed-fight rewards from the object table,
+// (milestone 26): dungeon chests and fixed-fight rewards from the object table,
 // story gifts and the two buried items from the instructions that hand them
 // out, and the shops' stock lists. Each location says what it gave in the
 // original, which image bytes carry its item, and what the party needs before

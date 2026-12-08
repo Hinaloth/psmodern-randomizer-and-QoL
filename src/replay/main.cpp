@@ -73,7 +73,7 @@ int run(int argc,char** argv) {
         else if(arg=="--census-only" && !census_only) census_only=true;
         else if(arg=="--compare-recording" && !compare_recording) compare_recording=true;
         else if(arg=="--cart-ram" && !cart_path && i+1<argc) cart_path=argv[++i];
-        // Milestone 24: play the recording on a seed's patched image. The seed
+        // Milestone 26: play the recording on a seed's patched image. The seed
         // changes only data, so the lockstep still holds the rewrite to the
         // original program running the same image.
         else if(arg=="--randomizer" && !randomizer && i+1<argc) {

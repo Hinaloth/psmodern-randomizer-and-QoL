@@ -10,7 +10,12 @@ namespace psmodern::app {
 enum class TranslationOp { text, end, player, item, number, monster, article, plural, pronoun,
     wrap_hint, delay, line, wait, more };
 // value: the article form (1-based, as upstream's ARTICLE) or the pronoun index.
-struct TranslationToken { TranslationOp op; std::string text; std::uint8_t value=0; };
+struct TranslationToken {
+    TranslationOp op;
+    std::string text;
+    std::uint8_t value=0;
+    bool operator==(const TranslationToken&) const=default;
+};
 using TranslationRecord=std::vector<TranslationToken>;
 // A list name split at its bracketed parts. bracket 0 marks a part that is
 // always printed; otherwise it is the part's bracket bit (translation_grammar.h).

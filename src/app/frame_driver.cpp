@@ -69,7 +69,7 @@ AppArguments parse_app_arguments(int argc,const char* const* argv) {
     result.overrides=flags.overrides();
     return result;
 }
-// Milestone 24: the randomizer session reads and writes the game's RAM.
+// Milestone 26: the randomizer session reads and writes the game's RAM.
 struct MachineRam : rando::Ram {
     Machine& m;
     explicit MachineRam(Machine& machine):m(machine) {}
@@ -109,7 +109,7 @@ FrameDriver::FrameDriver(std::shared_ptr<const Memory::Rom> rom,SaveStore store,
     :rom_(std::move(rom)),store_(std::move(store)),machine_(std::make_unique<Machine>(rom_,store_.load())),original_only_(original_only) {
     chosen_=overrides.apply(store_.load_preferences(machine_->memory().cartridge_ram()));
     game::validate(chosen_);
-    effective_interface_=resolve_interface(store_.interface_preference(),script_,original_only_);
+    effective_interface_=resolve_interface(store_.interface_preference(),script_,original_only_,japanese_);
     set_clean_background(effective_interface_==InterfaceMode::enhanced);
     if(options_restricted())chosen_={};
     activate(chosen_);
@@ -176,6 +176,7 @@ void FrameDriver::configure_languages(const SessionRoms& session) {
     replacements_=std::move(prepared);language_roms_=session.images;
     source_version_=session.source_version;
     translation_pack_=options_restricted() ? nullptr : session.pack;
+    if (!options_restricted() && session.japanese_available()) japanese_data_=session.japanese;
     // Every installed script is prepared here, before any choice is saved,
     // so a later switch cannot fail on its preparation.
     if (translation_pack_) for (unsigned i=0;i<2;++i) if (session.images[i])
@@ -183,19 +184,23 @@ void FrameDriver::configure_languages(const SessionRoms& session) {
             translation_sources_[i][std::size_t(id)]=std::make_unique<TranslationText>(*variant,*session.images[i]);
     std::optional<ScriptId> script;
     if (translation_pack_ && session.script_active()) script=choice_script(session.preference);
-    install_script({session.active,script});
+    install_language({session.active,script,japanese_data_ && session.japanese_active()});
     languages_configured_=true;
 }
-void FrameDriver::install_script(LanguageTarget target) {
+void FrameDriver::install_language(LanguageTarget target) {
     cartridge_language_=target.cartridge;
     script_=target.script;
-    const auto choice=script_ ? script_choice(*script_) : LanguagePreference::native;
-    language_=script_ ? screen_language(choice,target.cartridge) : target.cartridge;
-    play_=script_ ? app::play_language(choice,target.cartridge) : app::play_language(target.cartridge);
+    japanese_=target.japanese;
+    const auto choice=japanese_ ? LanguagePreference::japanese :
+        script_ ? script_choice(*script_) : LanguagePreference::native;
+    language_=screen_language(choice,target.cartridge);
+    play_=app::play_language(choice,target.cartridge);
     const auto i=target.cartridge==Language::english ? 0u : 1u;
-    retro_text_=retro::RetroTextSession(script_ ? translation_sources_[i][std::size_t(*script_)].get() : nullptr);
+    const auto* source=japanese_ ? &japanese_data_->source :
+        script_ ? translation_sources_[i][std::size_t(*script_)].get() : nullptr;
+    retro_text_=retro::RetroTextSession(source);
     reset_retro();
-    effective_interface_=resolve_interface(store_.interface_preference(),script_,original_only_);
+    effective_interface_=resolve_interface(store_.interface_preference(),script_,original_only_,japanese_);
     set_clean_background(effective_interface_==InterfaceMode::enhanced);
 }
 void FrameDriver::reset_fm() {
@@ -209,6 +214,12 @@ void FrameDriver::prepare_language(LanguagePreference preference) {
     if(!languages_configured_ || options_restricted() || !menu_active_ || menu_closing_ || menu_purpose_!=HostMenu::options)
         throw std::logic_error("Language can change only inside an ordinary Options hold");
     (void)format_language(preference); // refuse unknown enum values
+    if (preference==LanguagePreference::japanese) {
+        if (!japanese_data_ || !replacements_[0]) throw std::runtime_error("Japanese needs the US Rev-A and Japanese ROMs.");
+        prepare_clean(true);
+        prepared_language_=LanguageTarget{Language::english,{},true};
+        return;
+    }
     if (const auto script=choice_script(preference)) {
         const auto i=cartridge_language_==Language::english ? 0u : 1u;
         if (!translation_pack_ || !translation_pack_->available(*script) || !translation_sources_[i][std::size_t(*script)])
@@ -243,7 +254,8 @@ std::optional<std::string> save_language_choice(FrameDriver& driver,LanguageFile
 }
 void FrameDriver::commit_language() noexcept {
     if(prepared_language_) {
-        pending_language_=*prepared_language_==LanguageTarget{cartridge_language_,script_} ? std::nullopt : prepared_language_;
+        pending_language_=*prepared_language_==LanguageTarget{cartridge_language_,script_,japanese_} ?
+            std::nullopt : prepared_language_;
         prepared_language_.reset();
     }
 }
@@ -352,6 +364,7 @@ void FrameDriver::set_widescreen(bool on) {
     else wide_.reset();
 }
 const TranslationVariant* FrameDriver::current_translation() const {
+    if (japanese_) return &japanese_data_->text;
     if (!translation_pack_ || !script_) return nullptr;
     return translation_pack_->script(*script_);
 }
@@ -362,6 +375,7 @@ bool FrameDriver::native_retro_scene() const {
 bool FrameDriver::render_retro(std::span<std::uint32_t> pixels,const WidePicture* wide) {
     const auto* frame=clean_frame();
     if (!frame) return false;
+    const retro::ScopedJapaneseFont japanese_font(retro_shown_.language==PlayLanguage::japanese ? &japanese_data_->font : nullptr);
     if (retro_shown_.translator_card && retro_shown_.translation) {
         // The credits of the script shown, in its configuration language.
         const auto script=retro_shown_.translation->script;
@@ -375,17 +389,20 @@ bool FrameDriver::render_retro(std::span<std::uint32_t> pixels,const WidePicture
     centre_pixels(pixels,frame->background,nullptr);
     // The scrolling VDP masks its leftmost tile column. WideView reconstructs
     // it alongside the outside bands. Keep those eight pixels on a wide map.
-    if (retro_shown_.opening_caption && retro_shown_.translation)
+    const bool caption=retro_shown_.opening_caption && retro_shown_.translation;
+    const bool japanese_caption=caption && retro_shown_.language==PlayLanguage::japanese;
+    if (caption && !japanese_caption)
         retro::render_opening_caption(pixels,*retro_shown_.translation);
     if (wide) for (int y=0;y<192;++y) for (int x=0;x<8;++x)
         pixels[y*256+x]=rgb((*wide)[y*wide_width+wide_centre_x+x]);
     const retro::Cartridge data(*frame->state.rom,frame->state.ram,retro_shown_.translation);
     const retro::FieldMotion field(data,frame->window_table,retro_shown_.windows.battle(data));
-    if (!field.visible() && !retro_shown_.windows.paced_dialogue() && !retro_shown_.windows.open.any() &&
+    if (!japanese_caption && !field.visible() && !retro_shown_.windows.paced_dialogue() && !retro_shown_.windows.open.any() &&
         !retro_shown_.windows.field_rows && !retro_shown_.windows.question_rows.visible() &&
         !retro_shown_.windows.stock_rows.visible() && !retro_shown_.windows.money_rows.visible() &&
         !retro_shown_.windows.menu_motion_visible() && retro_shown_.text.lines.empty()) return true;
     retro_layer_.assign(pixels.size(),0);
+    if (japanese_caption) retro::render_opening_caption(retro_layer_,*retro_shown_.translation);
     if (retro_shown_.windows.question_rows.visible() || retro_shown_.windows.stock_rows.visible() ||
         retro_shown_.windows.show(retro::Window::saves))
         retro_shown_.windows.capture_window_arrows(data,frame->window_table);
@@ -423,12 +440,13 @@ std::optional<std::uint16_t> FrameDriver::observe_enhanced_entry(std::uint16_t p
     if (pc==0x0085) reset_retro();
     if (!native_retro_scene()) {
         if (game::retro_window_entry(pc)) retro_windows_.observe(*machine_,pc);
+        const retro::ScopedJapaneseFont japanese_font(japanese_ ? &japanese_data_->font : nullptr);
         if (auto resume=retro_text_.observe(*machine_,pc,retro_windows_)) return resume;
     }
     return std::nullopt;
 }
 
-// Milestone 24: the session's calls (a companion's join, 00:16F1) start a
+// Milestone 26: the session's calls (a companion's join, 00:16F1) start a
 // bank-0 routine by redirecting the PC, and the machine does not show a
 // redirected entry to the hook. The Enhanced interface is shown it here, as
 // if the game had called it.
@@ -650,7 +668,7 @@ FrameOutput FrameDriver::run(const FrameInput& input,bool last_in_batch) {
                 }
             }
         }
-        // Milestone 24: a message starting through 01:575A may be a hint
+        // Milestone 26: a message starting through 01:575A may be a hint
         // person's telling, which repeats their hint.
         if (rando_ && pc==0x575a && mapping==Memory::Mapping{Memory::Kind::rom,1} && !machine_->depth())
         {
@@ -661,11 +679,13 @@ FrameOutput FrameDriver::run(const FrameInput& input,bool last_in_batch) {
             mapping==Memory::Mapping{Memory::Kind::rom,1}) {
             if (pc==0x525f && !(machine_->cpu().af.uint8_values.at_0&0x40)) retro_text_.trader_refusal();
             if (pc==0x436c) opening_caption_=true;
-            if (pc==0x4380) opening_caption_=false;
+            // Keep the Japanese caption covering the native text until the
+            // fade has finished and the next layout is ready to be drawn.
+            if (pc==(japanese_ ? 0x46bf : 0x4380)) opening_caption_=false;
             if (pc==0x45dd) credits_=true;
             if (pc==0x4668) credits_ending_=credits_;
             if (pc==0x4676) {
-                if (credits_ending_ && current_translation()) credit_frames_=8*60;
+                if (credits_ending_ && script_) credit_frames_=8*60;
                 credits_=credits_ending_=false;
             }
         }
@@ -762,7 +782,7 @@ FrameOutput FrameDriver::run(const FrameInput& input,bool last_in_batch) {
             memory.write(0xc204,rando_pads_[0]);memory.write(0xc205,rando_pads_[1]);
             rando_call_=false;
         }
-        // Milestone 24: a story gift or a dungeon seller adds its item with
+        // Milestone 26: a story gift or a dungeon seller adds its item with
         // 00:279F after the person's own words, which name the original item.
         // In a seed a note names the item that arrives (C2C4, what 00:279F
         // stores); the game runs on untouched. A chest, a buried item and a
@@ -775,7 +795,7 @@ FrameOutput FrameDriver::run(const FrameInput& input,bool last_in_batch) {
                     rando_notices_.push_back({std::move(*note),false});
             }
         }
-        // Milestone 24: a shop will not sell an item the party already
+        // Milestone 26: a shop will not sell an item the party already
         // carries and can never give up. The answer becomes button 1, leaving
         // the list (the shop's own goodbye, no money taken), and the
         // session's notice says why.
@@ -799,7 +819,7 @@ FrameOutput FrameDriver::run(const FrameInput& input,bool last_in_batch) {
             machine_->set_pad(0,{});
             menu_active_=menu_closing_=menu_cancel_seen_=false;
             // Publish the interface and the cartridge language at the same verified return.
-            effective_interface_=resolve_interface(store_.interface_preference(),script_,original_only_);
+            effective_interface_=resolve_interface(store_.interface_preference(),script_,original_only_,japanese_);
             if (clean_enabled_!=(effective_interface_==InterfaceMode::enhanced)) {
                 reset_retro();
                 set_clean_background(effective_interface_==InterfaceMode::enhanced);
@@ -808,7 +828,7 @@ FrameOutput FrameDriver::run(const FrameInput& input,bool last_in_batch) {
                 const auto index=pending_language_->cartridge==Language::english ? 0u : 1u;
                 if (rom_!=language_roms_[index]) machine_->replace_rom(*replacements_[index]);
                 rom_=language_roms_[index];
-                install_script(*pending_language_);
+                install_language(*pending_language_);
                 pending_language_.reset();++language_changes_;
                 // The shared registration path is version independent and
                 // reads through Machine. Keep its effective rates, counters
@@ -852,7 +872,7 @@ FrameOutput FrameDriver::run(const FrameInput& input,bool last_in_batch) {
                 return 0x1be1;
             }
         }
-        // Milestone 24: the seed's deliveries, at the same proven wait as a
+        // Milestone 26: the seed's deliveries, at the same proven wait as a
         // host menu, never while one is requested or open.
         if (rando_ && walking_return && !rando_call_ && !menu_active_ && !menu_request_ &&
             sp==static_cast<std::uint16_t>(exploration_sp_+2) && machine_->peek(0xc202)==(pc==0x0b14 ? 9 : 11) &&
@@ -1034,7 +1054,7 @@ std::optional<std::string> FrameDriver::power_cycle() {
     if(tracker_) { tracker_->reset();log({MapEvent::Kind::reset,0}); }
     if(wide_)wide_->reset();
     if(options_pending())activate(chosen_);
-    effective_interface_=resolve_interface(store_.interface_preference(),script_,original_only_);
+    effective_interface_=resolve_interface(store_.interface_preference(),script_,original_only_,japanese_);
     set_clean_background(effective_interface_==InterfaceMode::enhanced);
     if (clean_enabled_) {
         clean_->reset(*machine_);

@@ -34,7 +34,7 @@ struct AppArguments {
     std::optional<std::filesystem::path> record_path;
     game::Options options;
     game::OptionOverrides overrides;
-    // Milestone 24: --randomizer <seed>[-<shops>-<money chests>] plays a seed.
+    // Milestone 26: --randomizer <seed>[-<shops>-<money chests>] plays a seed.
     std::optional<rando::Settings> randomizer;
 };
 // A ROM file read completely and identified.
@@ -196,7 +196,7 @@ public:
     void set_clean_background(bool on);
     const CleanFrame* clean_frame() const { return clean_ ? clean_->shown() : nullptr; }
     const WideView* wide_view() const { return wide_.get(); }
-    // Milestone 24: a seed's session. At the free-exploration wait it gives
+    // Milestone 26: a seed's session. At the free-exploration wait it gives
     // what events and placeholder items bring (items through the chest's own
     // steps, money, companions through the join routine 00:16F1) and queues
     // short notices, shown once the game's own windows are done.
@@ -260,17 +260,20 @@ private:
     Language language_=Language::english;
     PlayLanguage play_=PlayLanguage::english;
     std::optional<ScriptId> script_;
+    bool japanese_=false;
     InterfaceMode effective_interface_=InterfaceMode::original;
     struct LanguageTarget {
         Language cartridge;
         std::optional<ScriptId> script;
+        bool japanese=false;
         bool operator==(const LanguageTarget&) const=default;
     };
     Language cartridge_language_=Language::english;
     std::shared_ptr<const TranslationPack> translation_pack_;
+    std::shared_ptr<const JapaneseLanguage> japanese_data_;
     // [cartridge][script]: every installed script, prepared at configuration.
     std::array<std::array<std::unique_ptr<TranslationText>,script_count>,2> translation_sources_;
-    void install_script(LanguageTarget target);
+    void install_language(LanguageTarget target);
     std::optional<LanguageTarget> prepared_language_,pending_language_;
     std::uint64_t language_changes_=0;
     bool languages_configured_=false;

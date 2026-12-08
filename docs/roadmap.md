@@ -5,7 +5,7 @@ with the maintainer on 2026-11-13; milestones 10 to 14 renumbered on
 2026-11-14.** It orders the stages of
 [design](design.md) section 8 and names what each needs; it starts nothing.
 The maintainer starts each milestone explicitly, and each gets its own plan.
-It was last revised when milestone 23 closed on 2026-12-06.
+It was last revised when milestone 25 closed on 2026-12-08.
 
 ## Done so far
 
@@ -34,6 +34,8 @@ It was last revised when milestone 23 closed on 2026-12-06.
 | [21](milestone-21-plan.md) | Import of the SMS Power! v2.6.1 localized and literal English scripts for either playable cartridge |
 | [22](milestone-22-plan.md) | An optional CRT display for the game and launcher, calibrated against the Palma walk and Medusa battle in motion |
 | [23](milestone-23-plan.md) | Import of the SMS Power! v2.6.1 French, French with added lore, Brazilian Portuguese, Spanish, Catalan and German scripts, with seventeen new letters, a scrolling Language list and the Enhanced interface's own text in each language |
+| [24](milestone-24-plan.md) | RPG-style Options, setup, start screen and SMS Power! installer, with a shared language picker and explicit Apply and Save actions |
+| [25](milestone-25-plan.md) | Original Japanese game text and kana in Enhanced windows on US Rev-A, read from the player's Japanese cartridge dump |
 
 Releases: 0.1.0 (start screen, 2026-11-11), 0.2.0 (adds the automap,
 2026-11-12), 0.3.0 (adds the changeable controls, 2026-11-13), 0.4.0
@@ -57,11 +59,16 @@ Release 1.6.1 adds the RecompLauncher setup file to the Windows and macOS
 downloads (2026-12-05).
 Release 1.7.0 ships milestone 23's six more SMS Power! scripts and the
 first-save window fix on Windows, Android and macOS (2026-12-06).
+Release 1.8.0 makes the optional widescreen fit 16:10 screens on Windows and
+macOS (2026-12-07).
+Release 1.9.0 ships milestone 24's RPG-style Options and setup on Windows,
+Android and macOS (2026-12-08).
+Release 1.10.0 ships milestone 25's original Japanese text on US Rev-A on
+Windows, Android and macOS (2026-12-08).
 
 ## Next milestones
 
-Milestones 1 through 17 and 19 through 23 are complete. Milestone 18 was withdrawn.
-No next milestone has been chosen.
+Milestones 1 through 17 and 19 through 25 are complete. Milestone 18 was withdrawn.
 
 Candidates left by milestone 23, none decided:
 
@@ -72,6 +79,22 @@ Candidates left by milestone 23, none decided:
   list is open; the first two party cards lose their name row while the
   battle magic list is open; the edges of the field menu and of "Who?" show
   under the status windows.
+
+Candidates left by issue 15 (2026-12-07, after the 16:10 widescreen fit), none
+decided:
+
+- **An HD upscaling filter** (an xBRZ-style pixel-art scaler), the issue's
+  second suggestion. The maintainer postponed it because the Options page is
+  already crowded. If it returns, fold it into the CRT TV row (off, CRT,
+  smooth) instead of adding a row, as milestone 18's lesson says; a filter
+  that needs shaders does not fit the renderer in use.
+- **The 16:10 fit on Android** with the touch controls hidden: today Android
+  keeps all 344 columns, because the touch layout is sized from the 44 extra
+  ones.
+- **Windows display scaling.** The program declares no DPI awareness, so on a
+  display scaled above 100% Windows may stretch the picture. Not measured.
+- **Texture packs**, the issue's third suggestion, belong to the modding
+  direction below.
 
 Candidates left by milestone 19, none decided and none needing a release:
 

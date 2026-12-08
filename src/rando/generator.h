@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Seeds (milestone 24): from a number and the settings, where each item goes.
+// Seeds (milestone 26): from a number and the settings, where each item goes.
 // The same seed and settings give the same placement on every platform: the
 // generator uses its own 64-bit random numbers and no library distribution.
 #pragma once

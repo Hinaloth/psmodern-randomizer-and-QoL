@@ -22,7 +22,7 @@ desligados.
 
 | Tela inicial | Opções | Tela larga |
 | --- | --- | --- |
-| ![Tela inicial do PSModern](docs/images/start-screen.png) | ![Menu de Opções no estilo das janelas do próprio jogo](docs/images/options.png) | ![Uma cidade no modo tela larga 16:9 de 344x192](docs/images/widescreen.png) |
+| ![Tela inicial do PSModern](docs/images/start-screen.png) | ![Categorias de Opções na janela de RPG](docs/images/options.png) | ![Uma cidade no modo tela larga 16:9 de 344x192](docs/images/widescreen.png) |
 
 <p align="center">
   <img src="docs/images/enhanced-battle.png" width="512" alt="Alis escolhendo um comando contra Medusa, com os pontos de vida e magia dos quatro integrantes do grupo"><br>
@@ -57,24 +57,29 @@ jogo (`Escape` ou botão `Y` no controle durante a exploração):
   masmorra para ver os trechos já explorados do andar atual, salvo junto com
   cada partida.
 - **Tela larga (Widescreen):** amplia o mapa-múndi, as cidades e o voo da nave
-  para `344x192` usando os próprios mapas e tiles do cartucho. Batalhas, menus e
+  para até `344x192` usando os próprios mapas e tiles do cartucho (no Windows e
+  no macOS mostra de 320 a 344 colunas, conforme o formato da sua tela, então
+  telas 16:10 também ficam preenchidas). Batalhas, menus e
   masmorras continuam centralizados nos `256x192` originais. Escolha `SIM` para
   escala inteira (pixels nítidos) ou `TOTAL` para aproveitar mais da tela com
   uma leve suavização.
-- Ative **TV DE TUBO** em
-  Opções para ver a textura dos fósforos e o brilho de uma TV de tubo.
+- Escolha **TV de tubo** em **Imagem e som → Filtro de imagem** para ver a
+  textura dos fósforos e o brilho de uma TV de tubo.
   A mesma opção funciona com as interfaces Original e Nova e em todos os
   modos de tela larga.
 - **Aceleração (`1x` / `2x` / `4x`):** aperte `Tab` (ou `RB`) para acelerar o
   jogo mantendo a música e os efeitos sonoros no andamento e tom normais.
 - **Nova interface (experimental, ainda não testada):** modo opcional
-  (`INTERFACE: NOVA` em Opções) com fonte proporcional, custo e efeito das
+  (**Jogabilidade → Janelas do jogo → Aprimoradas**) com fonte proporcional, custo e efeito das
   magias, comparação de equipamentos nas lojas, contagem da bolsa e EXP para o
   próximo nível, usando os mesmos saves. Este recurso é experimental e ainda não
   foi testado — você pode voltar para `ORIGINAL` a qualquer momento.
 - **Troca de idioma ao vivo:** alterne entre inglês e português durante a
   exploração sem reiniciar o jogo (quando tiver as duas ROMs adicionadas),
   usando um único arquivo de save compartilhado entre todos os idiomas.
+- **Texto original em japonês:** escolha **Idioma → Cartucho → Japonês (ROM)**
+  com as ROMs americana (US Rev-A) e japonesa registradas. O jogo segue as
+  regras da versão americana e lê o texto e a fonte originais do seu dump japonês.
 - **Traduções do SMS Power!:** importe a
   [versão oficial 2.6.1][sms-power-release] para habilitar oito das suas
   variantes com qualquer um dos cartuchos jogáveis e os mesmos saves:
@@ -86,16 +91,17 @@ jogo (`Escape` ou botão `Y` no controle durante a exploração):
   de francês, espanhol, catalão e alemão foram escritos pelo próprio projeto e
   ainda não foram revisados por falantes nativos; correções são bem-vindas.
 - **Trilha sonora FM japonesa:** se você também tiver o cartucho japonês,
-  alterne entre `PSG` e `FM` na linha **SOM** a qualquer momento para ouvir a
+  alterne entre `PSG` e `FM` em **Imagem e som → Trilha e efeitos** para ouvir a
   música e os efeitos sonoros em FM.
 - **Controles configuráveis:** teclado e controle funcionam juntos, e todas as
   teclas e botões podem ser alterados na tela **CONTROLES** dentro do jogo.
-- **Mais opções de conforto:** a opção `REVELADO` do automapa mostra o andar
-  inteiro da masmorra em que você está; **Chaves** abre uma porta trancada ou
-  mágica com um botão quando a chave está na bolsa; **Cursor** faz os menus
-  lembrarem onde você deixou o cursor; **Hovercraft** embarca no Hovercraft,
-  depois que você o tiver, com só um botão quando você está de frente para o
-  mar, e desembarca de frente para a terra.
+- **Mais opções de conforto:** o valor **Revelado** do automapa (em
+  **Jogabilidade**) mostra o andar inteiro da masmorra em que você está; em
+  **Qualidade de vida**, **Chaves das portas** abre uma porta trancada ou
+  mágica com um botão quando a chave está na bolsa, **Cursor dos menus** faz
+  os menus lembrarem onde você deixou o cursor, e **Botão do Hovercraft**
+  embarca no Hovercraft, depois que você o tiver, com só um botão quando você
+  está de frente para o mar, e desembarca de frente para a terra.
 
 As opções são organizadas em páginas para você encontrá-las mais rápido:
 
@@ -132,14 +138,15 @@ PSModern valida o arquivo e avisa se a ROM não for uma das versões aceitas.
 
 Extras opcionais:
 
-- **Som FM japonês:** registre a cópia do seu cartucho japonês (SHA-1
+- **Texto japonês e som FM:** registre a cópia do seu cartucho japonês (SHA-1
   `c9a40ddd217c58dddcd6b5c0fe66c3a50d3e68e4`) em **ADICIONAR ROM** na tela
-  inicial. Veja [Fontes e preferências de som](docs/player-controls.md#sound)
-  (em inglês).
+  inicial. O texto requer a US Rev-A. O som FM é uma opção independente e
+  funciona nos dois cartuchos jogáveis. Veja os ajustes de
+  [idioma](docs/player-controls.md#language) e [som](docs/player-controls.md#sound) (em inglês).
 - **Traduções do SMS Power!:** abra **TRADUCAO SMS POWER!** na tela
   inicial e escolha **Baixar e instalar**. Para instalar manualmente, importe
   **Source code (zip)** da [versão oficial 2.6.1][sms-power-release]. Escolha
-  uma variante em **Idioma**. As variantes inglesas importadas com uma versão
+  uma variante em **Idioma → SMS Power!** e confirme **Aplicar idioma**. As variantes inglesas importadas com uma versão
   anterior continuam funcionando; importe o ZIP de novo para ter as outras
   seis.
 
@@ -178,10 +185,11 @@ Extras opcionais:
 
 ### Primeira execução
 
-Na primeira vez, selecione o seu arquivo `.sms` descompactado no seletor — o
-PSModern passa a lembrar dele automaticamente (no Android, o app guarda uma
-cópia interna). Escolha **JOGAR** (no Android, toque em **1**) na tela inicial,
-ou use **ADICIONAR ROM**, **IDIOMA** e **CONTROLES** para ajustar do seu jeito.
+Na primeira vez, use **Choose ROM file** para selecionar o seu arquivo
+`.sms` descompactado. O PSModern passa a lembrar dele automaticamente
+(no Android, o app guarda uma cópia interna). Escolha **Jogar** (no Android,
+toque em **1**) na tela inicial ou use **Adicionar ROM**, **Idioma** e
+**Controles** para ajustar do seu jeito.
 
 ### Saves
 

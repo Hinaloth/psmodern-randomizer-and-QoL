@@ -25,7 +25,7 @@ RomVersion identify_digest(std::string_view digest) {
     const auto kind=find_cartridge(digest);
     if (!kind) throw std::runtime_error("Unknown ROM dump: expected US Rev-A or Brazilian Phantasy Star.");
     if (const auto version=playable_version(*kind)) return *version;
-    throw std::runtime_error("The Japanese ROM supplies FM sound only. Start the game with a US Rev-A or Brazilian ROM.");
+    throw std::runtime_error("The Japanese ROM supplies text and FM sound. Start the game with a US Rev-A or Brazilian ROM.");
 }
 std::vector<std::uint8_t> read_rom_image(const std::filesystem::path& path) {
     auto extension = path.extension().string();

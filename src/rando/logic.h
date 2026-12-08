@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The randomizer's logic (milestone 24), in two parts.
+// The randomizer's logic (milestone 26), in two parts.
 //
 // Dungeon interiors are computed: a walk over the floor layouts from every
 // entrance, once for each combination of the Dungeon Key and a way through

@@ -17,7 +17,9 @@ An uncompressed .sms dump of your own cartridge (unzipped):
 
 Optional: your own Japanese cartridge dump
 (SHA-1 c9a40ddd217c58dddcd6b5c0fe66c3a50d3e68e4), added through ADD ROM,
-provides the Japanese FM music and sound effects.
+provides the original Japanese text on US Rev-A and FM music and sound
+effects on either playable version. Select Japanese text under
+Language > Cartridge > Japanese (ROM).
 
 HOW TO START
 

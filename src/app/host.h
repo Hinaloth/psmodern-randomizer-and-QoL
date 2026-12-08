@@ -18,6 +18,9 @@ constexpr std::uint32_t rgb(std::uint8_t cram) {
 inline constexpr int picture_width=256, picture_height=192;
 constexpr int canvas_width(bool wide) { return wide ? wide_width : picture_width; }
 constexpr int canvas_centre_x(bool wide) { return wide ? wide_centre_x : 0; }
+// Desktop widescreen columns at the largest whole-number scale that fits
+// at least wide_min_columns.
+int wide_columns(int width,int height);
 struct Viewport { int x,y,width,height,scale; bool operator==(const Viewport&) const = default; };
 // A canvas_width x 192 canvas in a width x height output (both in output
 // pixels): nearest-neighbour integer scale, at least 1, centred with black
@@ -34,8 +37,9 @@ void band_pixels(std::span<std::uint32_t> canvas,const WidePicture* wide);
 // Window geometry in window units (SDL's window coordinates; equal to output
 // pixels unless the display scales, HiDPI).
 struct WindowRect { int x=0,y=0,width=0,height=0; bool operator==(const WindowRect&) const = default; };
-// Largest 344x192 fit in output pixels, with the spare pixel at right or bottom.
-WindowRect fill_viewport(WindowRect area);
+// Largest columns x 192 fit in output pixels, with the spare pixel at right
+// or bottom. Android uses the entire wide canvas.
+WindowRect fill_viewport(WindowRect area,int columns=wide_width);
 struct WindowBorders { int top=0,left=0,bottom=0,right=0; };
 struct CanvasWindow { WindowRect rect; int scale=1; bool operator==(const CanvasWindow&) const = default; };
 // The normal window that shows a canvas_width x 192 canvas at `scale`,

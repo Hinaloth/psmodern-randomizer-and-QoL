@@ -69,7 +69,7 @@ template<class Logic> void add_text_port_segment(RoutineRegistry& registry, Rout
 }
 void register_text(RoutineRegistry& registry) {
     auto observed=[](SegmentSpec spec) { spec.observe_entry=true; return spec; };
-    // Observed: the randomizer hears a hint person's telling here (milestone 24).
+    // Observed: the randomizer hears a hint person's telling here (milestone 26).
     kit::add_segment(registry,text_indexed_entry,
         observed(kit::segment(text_indexed_entry,{kit::core_final_at(0x5767)},{.slot2_mapper=true})),
         100,[](auto& z) {

@@ -81,6 +81,20 @@ void RetroTextSession::begin(Machine& m,TextKey key,const WindowState& windows) 
     pages_.clear();
     clears_.clear();
     native_pages_.clear();
+    page_=0;
+    printer_=true;
+    caller_sp_=m.cpu().sp.uint16_value;
+    ending_=script.ending;
+    if (script.keep_display) {
+        // This call has no new text in the selected language. Run the
+        // printer's exit while keeping the completed page visible.
+        pages_.push_back(view_.lines);
+        native_pages_.emplace_back();
+        reveal_line_=static_cast<unsigned>(view_.lines.size());
+        view_.more=false;
+        automatic_=pending_=awaiting_picture_=false;
+        return;
+    }
     std::string retained;
     if (script.keep_previous && key.event==TextEvent::append && !view_.lines.empty()) retained=view_.lines.back();
     for (unsigned i=0;i<script.pages.size();++i) {
@@ -106,10 +120,6 @@ void RetroTextSession::begin(Machine& m,TextKey key,const WindowState& windows) 
         }
     }
     if (pages_.empty()) { pages_.emplace_back();native_pages_.emplace_back(); }
-    page_=0;
-    printer_=true;
-    caller_sp_=m.cpu().sp.uint16_value;
-    ending_=script.ending;
     if (!native_pacing_) {
         update_page();
         return;

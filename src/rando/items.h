@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The randomizer's view of items (milestone 24). An item is the cartridge's
+// The randomizer's view of items (milestone 26). An item is the cartridge's
 // one-byte number, 01h to 40h, the same numbers the inventory holds. The
 // constants name the items the logic reasons about; tests check each one
 // against the instruction that hands it out in the original, on both

@@ -11,7 +11,7 @@ namespace psmodern::app {
 // changed, asks for a ROM while none is remembered, then runs the start screen
 // in a new window left in display. Returns verified session ROMs, or nothing when
 // the player cancels or quits. A game started from RANDOMIZER carries its
-// settings (milestone 24).
+// settings (milestone 26).
 struct LauncherChoice {
     SessionRoms session;
     std::optional<rando::Settings> randomizer;

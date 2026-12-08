@@ -8,8 +8,9 @@ enum class InterfaceMode { original, enhanced };
 
 // Only the player's interface preference belongs in the save companion. An
 // imported script is shown only by the Enhanced interface.
-constexpr InterfaceMode resolve_interface(InterfaceMode preference,std::optional<ScriptId> script,bool recording) {
+constexpr InterfaceMode resolve_interface(InterfaceMode preference,std::optional<ScriptId> script,bool recording,
+                                         bool japanese=false) {
     if(recording)return InterfaceMode::original;
-    return script ? InterfaceMode::enhanced : preference;
+    return script || japanese ? InterfaceMode::enhanced : preference;
 }
 }

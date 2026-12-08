@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The start screen's RANDOMIZER entry (milestone 24): choose a seed and the
+// The start screen's RANDOMIZER entry (milestone 26): choose a seed and the
 // randomizer's settings before a seeded game starts. The seed can be typed
 // (digits and Backspace on the keyboard), stepped with left and right, or
 // drawn anew.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// A seed while it is played (milestone 24): hands out what the image patch
+// A seed while it is played (milestone 26): hands out what the image patch
 // cannot, at the moments the host already proves safe (the free-exploration
 // wait that Options uses).
 //

@@ -5,6 +5,7 @@
 #include "app/retro_play_text.h"
 #include "app/translation_credits.h"
 #include "rom/sha256.h"
+#include "rom/rom.h"
 #include <algorithm>
 #include <iostream>
 #include <set>
@@ -110,7 +111,7 @@ constexpr Expected expected[]{
     {"screen.choose_ally",232,"Choose an ally.","Escolha um aliado."},
 };
 
-void play_text_table() {
+void play_text_table(bool japanese) {
     check(std::size(expected)==play_text_count && play_text_entries().size()==play_text_count,"seventy in-play strings");
     std::set<std::string_view> keys;
     for (const auto& entry:play_text_entries()) {
@@ -122,6 +123,7 @@ void play_text_table() {
             const auto name=std::string(entry.key)+" in language "+std::to_string(language);
             check(!text.empty(),"missing "+name);
             check(play_text(entry.id,static_cast<PlayLanguage>(language))==text,"lookup of "+name);
+            if (language==std::size_t(PlayLanguage::japanese) && !japanese) continue;
             check(drawable(text),"a character without a glyph in "+name);
             check(text_width(text)<=found->limit,name+" is "+std::to_string(text_width(text))+
                   " pixels wide, over its limit of "+std::to_string(found->limit));
@@ -230,7 +232,7 @@ void credits() {
             const auto block=script_credits(script,S::launcher,language);
             check(block.size()<=launcher_lines,"launcher lines of "+name);
             const auto count=static_cast<unsigned>(block.size());
-            check(launcher_top(count)+launcher_step(count)*int(count-1)+glyph_height<=launcher_divider,
+            check(launcher_top+launcher_step(count)*int(count-1)+glyph_height<=launcher_divider,
                   "the launcher lines of "+name+" stay above the divider");
             std::vector<std::string_view> launcher;
             for (const auto& credit:block) {
@@ -256,9 +258,17 @@ void credits() {
 }
 }
 
-int main() {
+int main(int argc,char** argv) {
     try {
-        play_text_table();
+        if (argc==2) {
+            if (!std::filesystem::is_regular_file(argv[1])) return 77;
+            const auto rom=psmodern::read_rom_image(argv[1]);
+            const JapaneseFont japanese(rom);
+            const ScopedJapaneseFont binding(&japanese);
+            play_text_table(true);
+            return 0;
+        }
+        play_text_table(false);
         credits();
     } catch (const std::exception& e) {
         std::cerr<<e.what()<<'\n';

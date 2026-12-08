@@ -73,11 +73,13 @@ MenuInput sample_menu_input(SDL_Window* window,const Controller& controller);
 // 344x192 canvas (milestone 10). With the narrow canvas (the start screen,
 // and every game while the wide canvas is off) only its first 256 columns
 // are uploaded and shown, as 0.4.0 showed its 256x192 texture; with the wide
-// canvas all 344 are shown, the 256-column centre at x 44.
+// canvas the 256-column centre is uploaded at x 44. Desktop presentation
+// can crop the outside of the bands to fit the output.
 struct CrtOutput {
     CrtFilter filter;
     std::unique_ptr<SDL_Texture,decltype(&SDL_DestroyTexture)> texture{nullptr,SDL_DestroyTexture};
     std::vector<std::uint32_t> last_canvas;
+    std::vector<std::uint32_t> cropped_canvas;
     std::vector<SDL_Vertex> stripes;
     SDL_Rect destination{};
     int canvas_width=0,plane_width=0,plane_height=0;
@@ -91,6 +93,7 @@ struct Display {
     std::unique_ptr<CrtOutput> crt;
     bool crt_enabled=false,crt_warned=false;
     int fill_multiple=0; // Also remembers a failed allocation until the size changes.
+    int fill_columns=0;
     bool fill_warned=false;
     WidescreenMode widescreen_mode=WidescreenMode::off; // changed through apply_canvas
     bool wide_canvas() const { return uses_wide_canvas(widescreen_mode); }
@@ -118,7 +121,7 @@ void recreate_picture_texture(Display& display);
 bool reset_picture_textures(Display& display,Uint32 event_type);
 // Checks renderer support and prepares the intermediate for a FILL rectangle.
 // Android uses the result to choose the matching picture and control layout.
-bool prepare_fill(Display& display,WindowRect rect);
+bool prepare_fill(Display& display,WindowRect rect,int columns=wide_width);
 struct PictureTarget { WindowRect rect; bool fill; };
 // Presents the uploaded canvas and then any output-space overlay. An explicit
 // target supplies both the rectangle and the effective filter from its layout.

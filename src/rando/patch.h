@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Applying a seed (milestone 24): the session's own copy of the player's image
+// Applying a seed (milestone 26): the session's own copy of the player's image
 // receives the placed items in the bytes the catalog names. The C++ reads every
 // operand and table through the bus, so the game simply plays the patched
 // data; the oracle can run the same copy. The player's file is never written.

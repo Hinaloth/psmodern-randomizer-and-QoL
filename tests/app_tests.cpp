@@ -77,6 +77,49 @@ void scaling() {
     check(fill_viewport({3,7,0,480})==WindowRect{} && fill_viewport({3,7,640,0})==WindowRect{},"FILL empty drawable");
     check(fill_viewport({0,0,2'000'000'000,1'000'000'000})==WindowRect{104'166'666,0,1'791'666'667,1'000'000'000},
           "FILL cross-products fit in 64 bits");
+
+    const struct {
+        int width,height,columns;
+        Viewport on;
+        WindowRect fill;
+    } wide_outputs[]={
+        {1920,1080,344,{100,60,1720,960,5},{0,4,1920,1072}},
+        {2560,1440,344,{76,48,2408,1344,7},{0,5,2560,1429}},
+        {3840,2160,344,{28,24,3784,2112,11},{0,8,3840,2143}},
+        {1280,720,344,{124,72,1032,576,3},{0,3,1280,714}},
+        {1600,900,344,{112,66,1376,768,4},{0,3,1600,893}},
+        {3440,1440,344,{516,48,2408,1344,7},{430,0,2580,1440}},
+        {1032,576,344,{0,0,1032,576,3},{0,0,1032,576}},
+        {768,576,344,{40,96,688,384,2},{0,73,768,429}},
+        {1920,1200,320,{0,24,1920,1152,6},{0,24,1920,1152}},
+        {1280,800,320,{0,16,1280,768,4},{0,16,1280,768}},
+        {2560,1600,320,{0,32,2560,1536,8},{0,32,2560,1536}},
+        {3840,2400,320,{0,48,3840,2304,12},{0,48,3840,2304}},
+        {1366,768,340,{3,0,1360,768,4},{3,0,1360,768}},
+        {1024,768,340,{2,96,1020,576,3},{0,95,1024,578}},
+        {3024,1964,336,{0,118,3024,1728,9},{0,118,3024,1728}},
+        {2256,1504,322,{1,80,2254,1344,7},{0,79,2256,1345}},
+        {330,192,330,{0,0,330,192,1},{0,0,330,192}},
+        {100,100,320,{-110,-46,320,192,1},{0,20,100,60}},
+    };
+    for (const auto& output:wide_outputs) {
+        const auto [width,height,expected,on,fill]=output;
+        const int columns=wide_columns(width,height);
+        const auto size=std::to_string(width)+" x "+std::to_string(height);
+        check(columns==expected,("desktop widescreen columns at "+size).c_str());
+        check(viewport(width,height,columns)==on,("desktop widescreen ON at "+size).c_str());
+        check(fill_viewport({0,0,width,height},columns)==fill,("desktop widescreen FILL at "+size).c_str());
+    }
+    check(wide_columns(319,192)==320,"width 319 takes the sub-1x branch and floors at 320 columns");
+    check(wide_columns(320,192)==320,"width 320 fits 1x");
+    check(wide_columns(321,192)==320,"width 321 rounds down at 1x");
+    check(wide_columns(343,191)==342,"sub-1x width rounds down to even");
+    check(wide_columns(347,191)==344,"sub-1x width is capped at 344");
+    check(wide_columns(343,192)==342,"at 192 rows the same width fits 1x");
+    check(wide_columns(650,383)==344 && wide_columns(650,384)==324,"height crossing 2x spends width on a higher integer scale");
+    refuses([] { viewport(768,576,318); },"even column below desktop widescreen range");
+    refuses([] { viewport(768,576,321); },"odd desktop widescreen canvas");
+    refuses([] { viewport(768,576,346); },"column above desktop widescreen range");
 }
 // Applying a canvas width to a normal window (milestone 10): sizes in output
 // pixels, converted to window units, lowered to fit the usable bounds.
@@ -274,11 +317,13 @@ void driver() {
 // The host-observed instructions stay native: activating routines fails at
 // once when any of them is a registered entry or a declared exit address.
 void guard() {
-    check(host_observed_instructions.size()==13,"thirteen observed instructions");
+    check(host_observed_instructions.size()==14,"fourteen observed instructions");
     for (const auto address:{0x00af,0x0055,0x0085,0x0b14,0x0f48,0x2d93,0x02ed,0x02f5,0x1d2d,0x06b4,0x05f4})
         check(std::count(host_observed_instructions.begin(),host_observed_instructions.end(),RoutineEntry{0,static_cast<std::uint16_t>(address)})==1,"bank 0 instruction observed");
     for (const auto address:{0x8043,0x82ef})
         check(std::count(host_observed_instructions.begin(),host_observed_instructions.end(),RoutineEntry{12,static_cast<std::uint16_t>(address)})==1,"tempo audio instruction observed");
+    check(std::count(host_observed_instructions.begin(),host_observed_instructions.end(),RoutineEntry{1,0x46bf})==1,
+          "the opening caption observes the layout change after the fade");
     const auto bound=[](const Machine&){return 10u;};
     const auto body=[](RoutineContext& c){scaffold::native_return(c,0);};
     auto returning=[](RoutineEntry entry) { return SegmentSpec{entry,{SegmentExit{RoutineExit::returned,entry.address}}}; };

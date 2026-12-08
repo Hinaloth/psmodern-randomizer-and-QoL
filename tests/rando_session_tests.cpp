@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The randomizer's session in the real frame driver (milestone 24). The
+// The randomizer's session in the real frame driver (milestone 26). The
 // first-dungeon recording plays on a seed's image with Progressive Companions
 // and NPC checks on. Once the recording has been through two of Camineet's
 // houses and stands on the map, the party stands still and the test sets Myau's join

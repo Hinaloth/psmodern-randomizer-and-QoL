@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The randomizer (milestone 24). Without arguments: the requirement algebra
+// The randomizer (milestone 26). Without arguments: the requirement algebra
 // and the settings text. With a cartridge: the catalog read from it, the
 // logic on the original placement, thousands of seeds (beatable, repeatable,
 // the same items moved), and the image patch.

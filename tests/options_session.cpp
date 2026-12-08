@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "oracle/native_machine.h"
 #include "app/sdl_host.h"
+#include "app/retro_font.h"
 #include "app/frame_driver.h"
 #include "app/crt_preference.h"
 #include "replay/recording.h"
@@ -31,7 +32,6 @@ std::filesystem::path controls_folder;
 std::filesystem::path blocked_options;
 bool checked_options_failure=false;
 bool kept_wide_history=false,saw_expected_display=false;
-unsigned crt_stage=0;
 bool crt_error_shown=false;
 app::Bindings mode4_start;
 SDL_JoystickID virtual_pad=-1;
@@ -178,90 +178,71 @@ app::MenuInput scripted_menu(SDL_Window* w,const app::Controller& controller){
     if(exit_tap && sampled>exit_sample+32 && !tested->menu_closing())
         throw std::runtime_error("Open Options ignored one short Y exit tap");
     was_active=true;
-    if(mode_under_test>=3) {
-        // Three ups reach CONTROLS through SOUND and LANGUAGE on the first
-        // page. Back in Options (re-armed by a neutral snapshot), two ups reach
-        // QUALITY OF LIFE, button 1 opens it on ENCOUNTERS, right changes 200
-        // to 0, and either exit binding saves (button 2 first comes back to
-        // the first page).
-        if(mode_under_test==5) {
-            if (crt_stage<17) {
-                switch (crt_stage++) {
-                case 1:return {.down=true};             // GRAPHICS
-                case 3:return {.accept=true};           // its page, on WIDESCREEN
-                case 5:return {.down=true};             // CRT TV
-                case 7:
-                    std::filesystem::create_directory(controls_folder/"crt.txt");
-                    return {.right=true};
-                case 9:
-                    if (!crt_error_shown) throw std::runtime_error("CRT save failure was not shown on the current row");
-                    std::filesystem::remove(controls_folder/"crt.txt");
-                    return {.left=true};
-                case 11:
-                    if (!app::load_crt_preference(controls_folder)) throw std::runtime_error("CRT was not saved immediately");
-                    return {.cancel=true};              // back to the first page, on GRAPHICS
-                case 13:return {.up=true};              // QUALITY OF LIFE
-                case 15:return {.accept=true};          // its page, on ENCOUNTERS
-                default:return {};
-                }
-            }
-            switch(stage++) {
-                case 1:return {.right=true};
-                case 3:return {.down=true};
-                case 5:return {.right=true};
-                case 7:return {.down=true};
-                case 9:return {.right=true};
-                case 11:return {.cancel=true};          // back to the first page, on QUALITY OF LIFE
-                case 13:return {.down=true};            // GRAPHICS
-                case 15:return {.accept=true};          // its page, on WIDESCREEN
-                case 17:return {.right=true};
-                case 19:return {.cancel=true};          // back to the first page
-                case 21:
-                    blocked_options=tested->store().path();blocked_options+=".options";
-                    std::filesystem::rename(blocked_options,controls_folder/"held-options");
-                    std::filesystem::create_directory(blocked_options);
-                    return {.cancel=true};
-                case 23:
-                    if(tested->chosen_options()!=game::Options{200,100} || tested->automap_option() || tested->widescreen_option()!=WidescreenMode::on)
-                        throw std::runtime_error("Failed exit changed the active Options choice");
-                    checked_options_failure=true;
-                    std::filesystem::remove(blocked_options);
-                    std::filesystem::rename(controls_folder/"held-options",blocked_options);
-                    return {.toggle=true};
-                default:return {};
-            }
-        }
-        if(awaiting_controls && !controls_closed)return {};
-        switch(stage++){
-            case 1:return {.up=true};
-            case 3:return {.up=true};
-            case 5:return {.up=true};
-            case 7:awaiting_controls=true;return {.accept=true};
-            case 9:return {.up=true};
-            case 11:return {.up=true};
-            case 13:return {.accept=true};
-            case 15:return {.right=true};
-            case 17:return {.cancel=true};
-            case 19:return mode_under_test==3 ? MenuInput{.cancel=true} : MenuInput{.down=true};
-            case 21:return {.accept=true};
-            case 23:return {.right=true};
-            case 25: // Exit by a complete Y tap between input snapshots.
-                exit_tap=true;exit_sample=sampled;opening_edge=OpeningEdge::down;return {};
-            default:return {};
+    if(mode_under_test==5) {
+        switch(stage++) {
+        case 1:return {.down=true}; // Picture and sound
+        case 3:return {.accept=true};
+        case 5:return {.right=true}; // ON -> FILL
+        case 7:return {.down=true};
+        case 9:return {.right=true}; // stage CRT
+        case 11:case 13:return {.up=true}; // wrap to Save
+        case 15:
+            blocked_options=tested->store().path();blocked_options+=".options";
+            std::filesystem::rename(blocked_options,controls_folder/"held-options");
+            std::filesystem::create_directory(blocked_options);
+            return {.accept=true};
+        case 17:
+            if(tested->chosen_options()!=game::Options{200,100} || tested->automap_option() || tested->widescreen_option()!=WidescreenMode::on)
+                throw std::runtime_error("Failed save changed the active Options choice");
+            checked_options_failure=true;
+            std::filesystem::remove(blocked_options);
+            std::filesystem::rename(controls_folder/"held-options",blocked_options);
+            std::filesystem::create_directory(controls_folder/"crt.txt");
+            return {.accept=true}; // FILL succeeds, CRT fails
+        case 19:
+            if(!crt_error_shown || tested->widescreen_option()!=WidescreenMode::fill)
+                throw std::runtime_error("A partial save was not reported with the applied widescreen mode");
+            std::filesystem::remove(controls_folder/"crt.txt");
+            return {.accept=true}; // retry CRT only
+        case 21:
+            if(!app::load_crt_preference(controls_folder))throw std::runtime_error("CRT retry was not written");
+            return {.down=true}; // Gameplay
+        case 23:return {.accept=true};
+        case 25:case 29:case 33:return {.right=true};
+        case 27:case 31:case 35:case 37:return {.down=true};
+        case 39:return {.accept=true};
+        case 41:return {.cancel=true};
+        default:return {};
         }
     }
-    // QUALITY OF LIFE, right on ENCOUNTERS (200 to 0), then button 2 twice:
-    // back to the first page, then out, saving.
-    switch(stage++){
-        case 0:return {};
-        case 1:return MenuInput{.accept=true};
-        case 2:return {};
-        case 3:return mode_under_test==0 ? MenuInput{.right=true} : MenuInput{};
-        case 4:return {};
-        case 5:return MenuInput{.cancel=true};
-        case 6:return {};
-        case 7:return MenuInput{.cancel=true};
+    if(mode_under_test==3 || mode_under_test==4) {
+        if(awaiting_controls && !controls_closed)return {};
+        switch(stage++) {
+        case 1:return {.up=true}; // Controls
+        case 3:awaiting_controls=true;return {.accept=true};
+        case 5:return {.up=true}; // Gameplay
+        case 7:return {.accept=true};
+        case 9:return {.right=true};
+        case 11:return {.up=true};
+        case 13:return {.accept=true}; // save rates
+        case 15:return mode_under_test==3 ? MenuInput{.cancel=true} : MenuInput{.up=true};
+        case 17:return {.accept=true}; // Picture and sound
+        case 19:return {.right=true};
+        case 21:return {.up=true};
+        case 23:return {.accept=true}; // save ON
+        case 25: // Exit by a complete Y tap between input snapshots.
+            exit_tap=true;exit_sample=sampled;opening_edge=OpeningEdge::down;return {};
         default:return {};
+        }
+    }
+    switch(stage++) {
+    case 1:case 3:return {.down=true}; // Gameplay
+    case 5:return {.accept=true};
+    case 7:return {.right=true};
+    case 9:return {.up=true};
+    case 11:return {.accept=true};
+    case 13:return {.cancel=true};
+    default:return {};
     }
 }
 // The Controls screen's raw snapshot. Mode 3: a fresh Escape on the second
@@ -305,12 +286,12 @@ app::InputSnapshot scripted_controls(SDL_Window*,const app::Controller& controll
 }
 // Mode 5 starts in ON and attempts FILL. The failed exit leaves the
 // presenter in ON until retry. Modes 6 and 7 reopen that same profile.
-void checked_bands(app::Display& display,const app::WidePicture* wide,bool menu_visible) {
-    if ((mode_under_test==5 && display.crt_enabled!=(crt_stage>=10)) ||
+void checked_bands(app::Display& display,const app::WidePicture* wide) {
+    if ((mode_under_test==5 && display.crt_enabled!=(stage>=20)) ||
         (mode_under_test>=6 && display.crt_enabled!=(mode_under_test==6)))
         throw std::runtime_error("CRT change, restart, or recording override did not reach the presenter");
     if(mode_under_test==4 && tested) {
-        const bool applied=was_active && !menu_visible;
+        const bool applied=stage>=24;
         const auto mode=applied ? WidescreenMode::on : WidescreenMode::off;
         int output_width=0,output_height=0;
         if(SDL_GetRendererOutputSize(display.renderer.get(),&output_width,&output_height)!=0)
@@ -322,7 +303,7 @@ void checked_bands(app::Display& display,const app::WidePicture* wide,bool menu_
         saw_expected_display|=applied;
     }else if(mode_under_test>=5 && tested) {
         const auto expected=mode_under_test==7 ? WidescreenMode::off :
-            mode_under_test==5 && (!checked_options_failure || menu_visible) ? WidescreenMode::on : WidescreenMode::fill;
+            mode_under_test==5 && stage<18 ? WidescreenMode::on : WidescreenMode::fill;
         if(display.widescreen_mode!=expected || tested->widescreen_option()!=expected ||
            display.wide_canvas()!=tested->widescreen())
             throw std::runtime_error("The display or driver has the wrong applied widescreen mode");
@@ -334,12 +315,16 @@ void checked_bands(app::Display& display,const app::WidePicture* wide,bool menu_
     }
     app::upload_bands(display,wide);
 }
-int checked_upload(const Machine& machine,unsigned speed,const app::OptionsMenu& menu,bool controls,bool active,const Vdp::Picture& background,const app::WidePicture* wide,SDL_Texture* texture,const SDL_Rect* rect,const void* pixels,int pitch){
+int checked_upload(const Machine& machine,unsigned speed,const app::OptionsMenu& menu,app::Language language,bool controls,bool active,const Vdp::Picture& background,const app::WidePicture* wide,SDL_Texture* texture,const SDL_Rect* rect,const void* pixels,int pitch){
     const bool visible=menu.visible();
-    if (visible && mode_under_test==5 && crt_stage==8)
-        crt_error_shown=menu.selected()==app::options_layout::crt_row && !menu.crt_draft() &&
-                        menu.state(app::Language::english)=="SAVE FAILED - RETRY";
     const auto* rendered=static_cast<const std::uint32_t*>(pixels);
+    if(visible && mode_under_test==5 && stage==18) {
+        std::vector<std::uint32_t> expected(256*192,0);
+        app::retro::text(expected,20,158,language==app::Language::portuguese ?
+            "Parte foi salva. Tente salvar o restante." : "Some changes saved. Retry the rest.",app::settings_style::gold);
+        crt_error_shown=true;
+        for(unsigned i=0;i<expected.size();++i)if(expected[i] && rendered[i]!=expected[i])crt_error_shown=false;
+    }
     if(controls){
         // The Controls screen covers the whole picture over the held game.
         if(!visible || !active || speed!=1)throw std::runtime_error("Controls screen without the held Options bridge");
@@ -354,7 +339,7 @@ int checked_upload(const Machine& machine,unsigned speed,const app::OptionsMenu&
         if(machine.cycles()>last_modal_cycle){last_modal_cycle=machine.cycles();++modal_frames;}
         for(unsigned y=0;y<192;++y)for(unsigned x=0;x<256;++x) {
             const auto backdrop=wide ? (*wide)[y*app::wide_width+x+app::wide_centre_x] : background[y*256+x];
-            if(!menu.drawn(int(x),int(y)) && rendered[y*256+x]!=app::rgb(backdrop))
+            if((x<8 || x>=248 || y<5 || y>=187) && rendered[y*256+x]!=app::rgb(backdrop))
                 throw std::runtime_error("Options changed pixels outside its window");
         }
     }else if(!active){
@@ -437,8 +422,8 @@ app::InputSnapshot launcher_controls(SDL_Window*,const app::Controller&,const ap
 #define sample_menu_input scripted_menu
 #define sample_controls_input scripted_controls
 #define toggle_fullscreen counted_fullscreen
-#define upload_bands(d,w) checked_bands(d,w,menu.visible())
-#define SDL_UpdateTexture(t,r,p,pitch) checked_upload(driver.machine(),clock.speed(),menu,controls_screen.visible(),driver.menu_active(),menu_background,wide,t,r,p,pitch)
+#define upload_bands(d,w) checked_bands(d,w)
+#define SDL_UpdateTexture(t,r,p,pitch) checked_upload(driver.machine(),clock.speed(),menu,language,controls_screen.visible(),driver.menu_active(),menu_background,wide,t,r,p,pitch)
 #include "../src/app/main.cpp"
 #undef main
 #undef utf8_arguments
@@ -497,7 +482,7 @@ int main(int argc,char**argv){
         sampled=stage=modal_frames=speed_stage=0;release_speed=false;sent_quit=toggle_sent=was_active=restored_speed=saved_menu=saved_game=false;last_modal_cycle=0;tested=nullptr;
         controls_calls=controls_frames=0;awaiting_controls=controls_closed=false;
         power_cycles=fullscreen_toggles=shortcut_events=0;send_shortcuts=hold_tab=checked_failed_save=checked_new_binding=false;
-        checked_options_failure=kept_wide_history=saw_expected_display=false;
+        checked_options_failure=kept_wide_history=saw_expected_display=crt_error_shown=false;
         if(mode_under_test==4){
             // A controls file with the power cycle and fullscreen on the stick
             // buttons, and a virtual controller (hardware back-ends off, as in
@@ -530,9 +515,9 @@ int main(int argc,char**argv){
         const auto result=options_app_main(4,mode_under_test==1 || mode_under_test==7 ? recording_args : normal);
         if(result || (mode_under_test==1 || mode_under_test>=6 ? was_active : !was_active || modal_frames==0 || !restored_speed))
             throw std::runtime_error("Scripted options app session failed");
-        if((mode_under_test==3 || mode_under_test==4) && (!controls_closed || controls_frames==0 || stage<(mode_under_test==3 ? 20u : 26u)))
+        if((mode_under_test==3 || mode_under_test==4) && (!controls_closed || controls_frames==0 || stage<(mode_under_test==3 ? 16u : 26u)))
             throw std::runtime_error("Options -> Controls -> Options round trip incomplete");
-        if(mode_under_test==5 && (!checked_options_failure || stage<24 || !kept_wide_history))
+        if(mode_under_test==5 && (!checked_options_failure || !crt_error_shown || stage<42 || !kept_wide_history))
             throw std::runtime_error("Failed Options exit did not keep all values for a successful retry");
         if(mode_under_test>=4 && !saw_expected_display)
             throw std::runtime_error("Missing presentation with the expected widescreen mode");
