@@ -60,6 +60,8 @@ Release 1.7.0 ships milestone 23's six more SMS Power! scripts and the
 first-save window fix on Windows, Android and macOS (2026-12-06).
 Release 1.8.0 makes the optional widescreen fit 16:10 screens on Windows and
 macOS (2026-12-07).
+Release 1.9.0 ships milestone 24's RPG-style Options and setup on Windows,
+Android and macOS (2026-12-08).
 
 ## Next milestones
 

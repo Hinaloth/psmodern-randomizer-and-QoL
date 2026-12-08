@@ -7,8 +7,7 @@ Last updated: 2026-12-08
 The maintainer accepted the Windows play-test and requested matching setup
 styling before closing [milestone 24](milestone-24-plan.md). The RPG-style
 Options, shared language picker, setup, launcher and translation installer
-are recorded in the local `main` commit **Close milestone 24 with RPG-style
-Options and setup**. The next Git step is a push after maintainer authorization.
+were committed as `35642e6` and pushed to `main`. They ship in PSModern 1.9.0.
 
 After the final Windows build, one durable UCRT64 host session ran
 `ctest --test-dir build-rel -LE '^playthrough$' -j 16 --output-on-failure --no-tests=error`
@@ -29,10 +28,18 @@ and a successful Brazilian ROM import in a separate profile. Renders are in
 
 ## Release baseline
 
-[PSModern 1.8.0](https://github.com/carbiecarbie/psmodern/releases/tag/v1.8.0)
-is published (2026-12-07), tagged at `75d9b97`. It improves 16:10 widescreen
-fit on Windows and macOS. RecompLauncher catalog approval is tracked
-separately.
+[PSModern 1.9.0](https://github.com/carbiecarbie/psmodern/releases/tag/v1.9.0)
+is published (2026-12-08). The tag points to
+`249fbff56255a39c3eac6368824c79f458e8183f`. It ships Windows x64, Android
+ARM64 and ARMv7, and universal macOS. The fast suite passed 208/208 on the
+tagged code. Logs, packages, and upload verification are in
+`../release-1.9.0/`. Published hashes are also in
+`../releases/release-notes-1.9.0.md`.
+
+The exact Windows ZIP was exercised from a path with accents and a clean
+profile. The Android APK matches the official 1.8.0 signer. No Android
+device was connected. Windows and macOS CI passed on the tag commit.
+RecompLauncher catalog approval is tracked separately.
 
 ## Issue 15 (open)
 
@@ -41,7 +48,7 @@ filter and texture packs are not done. Candidates for later (roadmap): the
 filter folded into the CRT TV row, the 16:10 fit on Android, Windows display
 scaling (the program declares no DPI awareness; not measured).
 
-About the release: no play-test of the exact packages was held (the
+For release 1.8.0, no play-test of the exact packages was held (the
 maintainer approved a development build of the same code and authorized the
 release). The macOS workflow needed three runs because the first two never
 got a runner.

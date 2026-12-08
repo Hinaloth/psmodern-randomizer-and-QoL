@@ -541,3 +541,13 @@ for the first-run styling before closure. The final Windows build passed
 480 normal tests and 378 playthrough checks. The Android debug APK built
 for both ARM ABIs. Closing commit: **Close milestone 24 with RPG-style
 Options and setup**. [Milestone 24 results](milestone-24-plan.md)
+
+## Release 1.9.0 - RPG-style Options and setup (2026-12-08)
+
+The release ships milestone 24 on Windows x64, Android ARM64 and ARMv7
+(signed APK, `versionCode 10900`), and universal macOS. All 208 fast tests
+passed at `249fbff`, and Windows and macOS CI passed. The Windows ZIP was
+checked with an isolated profile and both cartridges. The APK uses the
+official 1.8.0 signer. The Mac package passed signature, version, and
+architecture checks. All three published files matched their local SHA-256.
+[GitHub release](https://github.com/carbiecarbie/psmodern/releases/tag/v1.9.0)

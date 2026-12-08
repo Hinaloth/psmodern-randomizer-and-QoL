@@ -5,14 +5,11 @@ grouped into four RPG-style categories. The launcher and Options share the
 language picker, and the first-launch setup, start screen and SMS Power!
 installer share the new layout. [Milestone 24 results](milestone-24-plan.md)
 
-The latest published release, **1.8.0** (2026-12-07), makes the optional
-widescreen fit 16:10 screens on Windows and macOS (issue 15) and changes
-nothing else. It ships on Windows x64, Android ARM64 and ARMv7 (signed APK,
-`versionCode 10800`), and macOS on Apple silicon and Intel. Release 1.7.0
-(2026-12-06) shipped milestone 23: the six more SMS Power! v2.6.1 scripts,
-which the launcher downloads and installs with the two English ones, and the
-fix of the Enhanced windows left on the screen after the first save.
-[GitHub release](https://github.com/carbiecarbie/psmodern/releases/tag/v1.8.0)
+The latest published release, **1.9.0** (2026-12-08), ships milestone 24 on
+Windows x64, Android ARM64 and ARMv7 (signed APK, `versionCode 10900`), and
+macOS on Apple silicon and Intel. It keeps the 16:10 widescreen fit of
+release 1.8.0 and all eight SMS Power! variants included since release 1.7.0.
+[GitHub release](https://github.com/carbiecarbie/psmodern/releases/tag/v1.9.0)
 
 Phantasy Star runs from the player's US Rev-A or Brazilian cartridge image.
 The whole game runs in C++ (milestone 14, see its [plan](milestone-14-plan.md)).
