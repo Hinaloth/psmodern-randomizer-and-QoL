@@ -6,6 +6,7 @@
 #include "app/retro_cartridge.h"
 #include "app/retro_field_motion.h"
 #include "app/retro_font.h"
+#include "app/retro_play_text.h"
 #include "game/retro_events.h"
 #include "replay/recording.h"
 #include <algorithm>
@@ -127,6 +128,7 @@ public:
         check(reached(addr),"the intended continuation was skipped");
     }
     bool reached(unsigned pc) const { return visits.test(pc); }
+    unsigned current_wait() const { return wait; }
     using Picture=std::vector<std::uint32_t>;
     Picture picture(const char* name) {
         Picture p(256*192);
@@ -835,6 +837,463 @@ void title_continue(const LoadedRom& rom,const Machine& base,const std::filesyst
     check(!border(4) || !ink(93,22,"2  NOAH",retro::white),
           "the title picker stayed on screen after loading the selected slot");
 }
+
+struct DrawnBoxes : retro::DrawObserver {
+    bool slots=false, dialogue=false, enemy=false, commands=false, items_page=false, meseta=false;
+    void reset() { slots=dialogue=enemy=commands=items_page=meseta=false; }
+    void drawn(const retro::DrawCall& call) override {
+        if (call.kind==retro::DrawKind::box) {
+            slots|=call.x==80 && call.y==4 && call.w==96 && call.h==66;
+            dialogue|=call.x==4 && call.w==248 && (call.y==136 || call.y==114);
+            enemy|=call.x==100 && call.y==4 && call.w==94;
+            commands|=call.x==4 && call.y==4 && call.w==74;
+            meseta|=call.x==164 && call.y==4 && call.w==88 && call.h==22;
+        } else if (call.kind==retro::DrawKind::text && call.text.find("/24")!=std::string::npos) {
+            items_page=true;
+        }
+    }
+};
+
+Memory::CartridgeRam seeded_sram(const LoadedRom& rom,const Machine& base,std::initializer_list<std::string_view> names,unsigned base_purse=1234) {
+    Memory::CartridgeRam sram{};
+    std::copy_n(rom.rom->begin()+0x0807,64,sram.begin());
+    std::copy_n(rom.rom->begin()+0x3ac4,12*18,sram.begin()+0x100);
+    const retro::Cartridge cart(*rom.rom,base.memory().ram());
+    unsigned i=0;
+    for (const auto name:names) {
+        sram[0x201+i]=1;
+        const auto slot=0x400*(i+1);
+        std::copy_n(base.memory().ram().begin()+0x300,0x400,sram.begin()+slot);
+        sram[slot+0x1e0]=static_cast<std::uint8_t>(base_purse+i);
+        sram[slot+0x1e1]=static_cast<std::uint8_t>((base_purse+i)>>8);
+        for (unsigned j=0;j<5;++j) {
+            const unsigned code=j<name.size() ? name[j] : ' ';
+            const auto glyph=0x7d17+2*(code-32);
+            const auto cell=0x118+36*i+2*j;
+            sram[cell]=cart.byte(glyph);
+            sram[cell+18]=cart.byte(glyph+1);
+        }
+        ++i;
+    }
+    return sram;
+}
+
+void defeat_continue(const LoadedRom& rom,const Machine& battle_start,const Machine& field_base,const std::filesystem::path& root) {
+    const auto sram=seeded_sram(rom,field_base,{"ALIS"},1234);
+    atomic_save(root/save_name(rom.version),sram);
+    SaveStore store(root,rom.version);
+    check(!store.choose({},false,WidescreenMode::off,InterfaceMode::enhanced,sram),"could not seed Enhanced profile");
+    FrameDriver driver(rom.rom,std::move(store));
+    auto& m=driver.machine();
+    m=battle_start;
+    const auto fffc=m.peek(0xfffc);
+    put(m,0xfffc,fffc|0x08);
+    for (unsigned i=0;i<sram.size();++i) m.memory().write(static_cast<std::uint16_t>(0x8000+i),sram[i]);
+    put(m,0xfffc,fffc);
+    driver.set_clean_background(false);
+    driver.set_clean_background(true);
+
+    DrawnBoxes boxes;
+    std::vector<std::uint32_t> pixels(retro::width*retro::height);
+    unsigned frame=0;
+    const auto step=[&](Pad pad={}) {
+        FrameInput input;
+        input.pads[0]=pad;
+        check(++frame<2500,"defeat->Continue exceeded frame budget in mode "+std::to_string(m.peek(0xc202)));
+        const auto res=driver.run(input);
+        check(!res.save_error && !res.audio_error,"defeat->Continue frame failed");
+        boxes.reset();
+        const auto prev=retro::set_draw_observer(&boxes);
+        driver.render_retro(pixels);
+        retro::set_draw_observer(prev);
+    };
+    const auto waiting=[&](unsigned operand) { return m.peek(0xc268) && word(m,0xc269)==word(m,operand); };
+    const auto press=[&](Pad pad) { step();step(pad);step(pad);step(); };
+    while (!m.peek(0xc268)) step();
+    step();step();
+    check(boxes.enemy && boxes.commands,"battle windows did not appear before defeat");
+
+    for (unsigned i=0;i<4;++i) put(m,0xc401+16*i,0);
+    const auto sp=static_cast<std::uint16_t>(0xdf00);
+    m.cpu().sp.uint16_value=sp;
+    put_word(m,sp,0x00af);
+    m.cpu().pc.uint16_value=0x1602;
+
+    bool saw_defeat_dialogue=false;
+    for (unsigned n=0;m.peek(0xc202)!=3;++n) {
+        step({.two=(n%15)==0});
+        saw_defeat_dialogue|=boxes.dialogue;
+    }
+    check(saw_defeat_dialogue,"defeat did not open its dialogue before returning to title");
+
+    // Advance reloaded title screen -> Continue -> slot 1.
+    for (unsigned n=0;n<110;++n) step({.down=n==100 || n==101,.one=n==104 || n==105});
+    while (!waiting(0x37b6)) step();
+    press({.two=true});
+    while (!waiting(0x39c8)) step();
+    press({.two=true});
+    for (unsigned i=0;i<110 && word(m,0xc4e0)!=1234;++i) step();
+    if (word(m,0xc4e0)!=1234) press({.two=true});
+    while (m.peek(0xc202)!=9 || word(m,0xc4e0)!=1234) step();
+    for (unsigned i=0;i<40;++i) {
+        step();
+        check(!boxes.dialogue,"defeat dialogue reappeared after Continue");
+        check(!boxes.enemy && !boxes.commands,"battle windows survived defeat into Continue");
+    }
+}
+
+void title_delete_continue(const LoadedRom& rom,const Machine& field_base,const std::filesystem::path& root) {
+    const auto sram=seeded_sram(rom,field_base,{"ALIS","NOAH"},1234);
+    atomic_save(root/save_name(rom.version),sram);
+    SaveStore store(root,rom.version);
+    check(!store.choose({},false,WidescreenMode::off,InterfaceMode::enhanced,sram),"could not seed Enhanced profile");
+    FrameDriver driver(rom.rom,std::move(store));
+    auto& m=driver.machine();
+    DrawnBoxes boxes;
+    std::vector<std::uint32_t> pixels(retro::width*retro::height);
+    const char* phase="init";
+    unsigned frame=0;
+    const auto step=[&](Pad pad={}) {
+        FrameInput input;
+        input.pads[0]=pad;
+        check(++frame<3500,"title delete->Continue exceeded frame budget ("+std::string(phase)+") in mode "+
+              std::to_string(m.peek(0xc202))+" c4e0="+std::to_string(word(m,0xc4e0))+" cur="+std::to_string(m.peek(0xc26b)));
+        const auto res=driver.run(input);
+        check(!res.save_error && !res.audio_error,"title delete->Continue frame failed");
+        boxes.reset();
+        const auto prev=retro::set_draw_observer(&boxes);
+        driver.render_retro(pixels);
+        retro::set_draw_observer(prev);
+    };
+    const auto waiting=[&](unsigned operand) { return m.peek(0xc268) && word(m,0xc269)==word(m,operand); };
+    const auto press=[&](Pad pad) { step();step(pad);step(pad);step(); };
+    // Start title menu, refuse Continue (row 1 of 0x37b6), accept Delete (Yes on 0x37b6), choose slot 1, confirm Yes (0x37b6).
+    phase="boot1";
+    for (unsigned n=0;n<110;++n) step({.down=n==100 || n==101,.one=n==104 || n==105});
+    phase="wait-del-menu";
+    while (!waiting(0x37b6)) step();
+    step();step();
+    while (m.peek(0xc26b)!=1) press({.down=true});
+    press({.two=true});
+    phase="wait-del-confirm";
+    while (!waiting(0x37b6)) step();
+    press({.two=true});
+    phase="wait-del-slot";
+    while (!waiting(0x39c8)) step();
+    press({.two=true});
+    phase="wait-del-yes";
+    while (!waiting(0x37b6)) step();
+    press({.two=true});
+    phase="wait-del-sram";
+    for (unsigned n=0;m.memory().cartridge_ram()[0x201]!=0;++n) step({.two=(n%20)==0});
+    phase="wait-mode2";
+    for (unsigned n=0;m.peek(0xc202)!=2;++n) step({.two=(n%20)==0});
+    phase="wait-mode3";
+    while (m.peek(0xc202)!=3) step();
+
+    // Reloaded title screen: press Down + Button 1, then Continue slot 2 ("NOAH").
+    phase="boot2";
+    for (unsigned n=0;n<110;++n) step({.down=n==100 || n==101,.one=n==104 || n==105});
+    phase="wait-cont-menu";
+    while (!waiting(0x37b6)) step();
+    press({.two=true});
+    phase="wait-cont-slot";
+    while (!waiting(0x39c8)) step();
+    step();step();
+    phase="move-slot2";
+    while (m.peek(0xc26b)!=1) press({.down=true});
+    press({.two=true});
+    phase="wait-load-slot2";
+    for (unsigned i=0;i<110 && word(m,0xc4e0)!=1235;++i) step();
+    if (word(m,0xc4e0)!=1235) press({.two=true});
+    phase="wait-mode9";
+    while (m.peek(0xc202)!=9 || word(m,0xc4e0)!=1235) step();
+    for (unsigned i=0;i<30;++i) {
+        step();
+        check(!boxes.dialogue,"delete confirmation dialogue survived onto the loaded map");
+    }
+}
+
+void zero_reward_victory(const LoadedRom& rom,const Machine& base,const std::filesystem::path& root,unsigned speed) {
+    Scene s(rom,base,root,0,speed,"P");
+    // Enter 00:1656 from interaction mode (13) with 0 meseta, 0 item, and 10 EXP,
+    // returning through 00:3BC5 -> mode 8 -> mode 9 (like Serpent 01:55BB / Gold Dragon 01:4497).
+    put(s.m,0xc202,13);
+    put(s.m,0xc2d5,0x10);
+    put(s.m,0xc2e9,0);
+    put(s.m,0xc2dc,0);
+    put(s.m,0xc2e6,0x26);
+    put_word(s.m,0xc2dd,0);
+    put(s.m,0xc2df,0);
+    put_word(s.m,0xc2ce,10);
+    put(s.m,0xc2d3,0);
+    put(s.m,0xc29d,0xff);
+    const auto sp=static_cast<std::uint16_t>(0xdefc);
+    s.m.cpu().sp.uint16_value=sp;
+    put_word(s.m,sp,0x3bc5);
+    put_word(s.m,sp+2,0x00af);
+    s.m.cpu().pc.uint16_value=0x1656;
+
+    while (s.m.peek(0xc202)!=9) s.advance();
+    check(s.m.peek(0xc2d3)==0xff,"zero-reward interaction victory cleared native C2D3 unexpectedly");
+
+    DrawnBoxes boxes;
+    std::vector<std::uint32_t> pixels(retro::width*retro::height);
+    for (unsigned i=0;i<15;++i) {
+        s.frame();
+        boxes.reset();
+        const auto prev=retro::set_draw_observer(&boxes);
+        s.driver.render_retro(pixels);
+        retro::set_draw_observer(prev);
+        check(!boxes.dialogue,"victory dialogue stayed on screen after mode 8 map reload");
+    }
+
+    // Subsequent dialogue (e.g. Field -> SEARCH) opens with C2D3 == FFh and closes on 00:3464.
+    put(s.m,0xc800,0);
+    const auto menu_sp=static_cast<std::uint16_t>(0xdefe);
+    s.m.cpu().sp.uint16_value=menu_sp;
+    put_word(s.m,menu_sp,0x00af);
+    s.m.cpu().pc.uint16_value=0x2839;
+    bool opened_search=false;
+    for (unsigned n=0;s.m.peek(0xc2d3)!=0 && n<300;++n) {
+        s.frame({.two=(n>10 && (n%20)==0)});
+        boxes.reset();
+        const auto prev=retro::set_draw_observer(&boxes);
+        s.driver.render_retro(pixels);
+        retro::set_draw_observer(prev);
+        opened_search|=boxes.dialogue;
+    }
+    check(opened_search && s.m.peek(0xc2d3)==0,"follow-up dialogue did not open or clear C2D3 cleanly");
+    s.frame();s.frame();
+    boxes.reset();
+    const auto prev=retro::set_draw_observer(&boxes);
+    s.driver.render_retro(pixels);
+    retro::set_draw_observer(prev);
+    check(!boxes.dialogue,"follow-up dialogue stayed on screen after 00:3464");
+}
+
+void advance_through_waits(Scene& s,std::function<bool()> done) {
+    while (!done() && !s.returned) {
+        if (s.current_wait()==0x2d2a) {
+            s.frame();
+            if (s.current_wait()==0x2d2a && !done() && !s.returned) s.press({.two=true});
+        } else s.frame();
+    }
+}
+
+void select_choice(Scene& s,unsigned row,unsigned poll=0x2d65) {
+    advance_through_waits(s,[&]{ return s.current_wait()==poll; });
+    check(!s.returned,"routine returned before selector");
+    s.frame();s.frame();
+    while (!s.m.peek(0xc268)) s.frame();
+    for (unsigned i=0;i<row;++i) s.press({.down=true});
+    check(s.m.peek(0xc26b)==row,"selector did not reach expected row "+std::to_string(row));
+    s.press({.two=true});
+    for (unsigned i=0;i<8 && !s.returned && s.current_wait()==poll;++i) s.frame();
+}
+
+void trap_chest_full_inventory(const LoadedRom& rom,const Machine& base,const std::filesystem::path& root,unsigned speed) {
+    Scene s(rom,base,root,0,speed,"");
+    // Seed a genuine chest object (00:16B2 -> 01:0x0D reveal), then enter Field Menu (00:1BE1).
+    put(s.m,0xc4f0,1);
+    put(s.m,0xc400,1);put(s.m,0xc402,40);put(s.m,0xc407,40);put(s.m,0xc40f,5);
+    put(s.m,0xc4e2,24);
+    for (unsigned i=0;i<24;++i) put(s.m,0xc4c0+i,1+(i%4));
+    put_word(s.m,0xc2e1,0xc550);put(s.m,0xc550,0);
+    put_word(s.m,0xc2dd,0);put(s.m,0xc2df,2);
+    const char* phase="chest-init";
+    try {
+    const auto sp=static_cast<std::uint16_t>(0xdefe);
+    s.m.cpu().sp.uint16_value=sp;
+    put_word(s.m,sp,0x1be1);
+    put_word(s.m,sp+2,0x2d25);
+    s.m.cpu().pc.uint16_value=0x16b2;
+    while (!s.reached(0x1be1) && !s.returned) s.frame();
+    check(s.m.peek(0xc800)==0x0e,"genuine chest object did not initialize");
+
+    // Pick TRAP (0x201C) or TELE (0x20F8) on Alis (group 3) or Myau (group 4).
+    const retro::Cartridge data(*rom.rom,s.m.memory().ram());
+    unsigned spell_row=5, caster=0;
+    std::uint16_t handler=0;
+    for (unsigned row=0;row<5;++row) {
+        const auto spell=data.spell_id(3,row);
+        const auto h=word(s.m,0x1dfe + 2*spell);
+        if (h==0x201c || h==0x20f8) { spell_row=row; handler=h; break; }
+    }
+    if (spell_row==5) {
+        put(s.m,0xc410,1);put(s.m,0xc412,40);put(s.m,0xc417,40);put(s.m,0xc41f,5);
+        for (unsigned row=0;row<5;++row) {
+            const auto spell=data.spell_id(4,row);
+            const auto h=word(s.m,0x1dfe + 2*spell);
+            if (h==0x201c || h==0x20f8) { spell_row=row; caster=1; handler=h; break; }
+        }
+    }
+    check(spell_row<5,"no party member overworld TRAP/TELE spell found");
+
+    auto run_waits=[&](const char* name,std::function<bool()> done) {
+        phase=name;
+        while (!done() && !s.returned) {
+            if (s.current_wait()==0x2d2a) {
+                s.frame();
+                if (s.current_wait()==0x2d2a && !done() && !s.returned) s.press({.two=true});
+            } else s.frame();
+        }
+    };
+    auto pick=[&](const char* name,unsigned row) {
+        run_waits(name,[&]{ return s.current_wait()==0x2d65; });
+        check(!s.returned,std::string("routine returned before selector in ")+name);
+        s.frame();s.frame();
+        while (!s.m.peek(0xc268)) s.frame();
+        for (unsigned i=0;i<row;++i) s.press({.down=true});
+        check(s.m.peek(0xc26b)==row,"selector did not reach expected row");
+        s.press({.two=true});
+        for (unsigned i=0;i<8 && !s.returned && s.current_wait()==0x2d65;++i) s.frame();
+    };
+    pick("menu-magic",1); // MAGIC
+    pick("magic-caster",caster);
+    pick("magic-spell",spell_row);
+    if (handler==0x20f8) pick("tele-chest",0); // TELE prompts Chest_Open Yes/No
+    pick("swap-yes",0); // Full inventory: Throw something away? Yes
+    run_waits("wait-34d5",[&]{ return s.reached(0x34d5) && s.current_wait()==0x2daf; });
+    s.frame();s.frame();
+    s.press({.down=true}); // Move off page focus onto first item
+    s.frame();s.frame();
+    const auto p=s.picture("trap-chest-full");
+    s.label(p,153,10,"24/24 \xc2\xb7 1/3",retro::grey,retro::Align::right);
+    s.label(p,17,23,data.item_name(1),retro::gold);
+    check(p[10*256+145]==retro::black,"magic HP/MP panel overlapped the drop-item window");
+
+    // Back out cleanly: cancel drop-item, No to swap, Yes to give up item, close field menu.
+    phase="cancel-34d5";
+    s.press({.one=true});
+    pick("back-swap-no",1);
+    pick("back-giveup-yes",0);
+    run_waits("back-field-menu",[&]{ return s.current_wait()==0x2d65 && s.m.peek(0xc268) && s.m.peek(0xc26e)==4; });
+    s.frame();s.frame();
+    phase="close-field-menu";
+    while (s.current_wait()==0x2d65 && !s.returned) s.press({.one=true});
+    run_waits("finish",[&]{ return false; });
+    } catch (const std::exception& e) {
+        throw std::runtime_error(std::string("[")+phase+"] "+e.what());
+    }
+}
+
+void post_battle_chest_full(const LoadedRom& rom,const Machine& battle_start,const std::filesystem::path& root,unsigned speed) {
+    Scene s(rom,battle_start,root,0,speed,"");
+    while (s.current_wait()!=0x2d65) s.frame();
+    put(s.m,0xc4e2,24);
+    for (unsigned i=0;i<24;++i) put(s.m,0xc4c0+i,1+(i%4));
+    put_word(s.m,0xc2dd,0);put(s.m,0xc2df,2);
+    put_word(s.m,0xc2e1,0xc550);put(s.m,0xc550,0);
+    const auto sp=static_cast<std::uint16_t>(0xdf00);
+    s.m.cpu().sp.uint16_value=sp;
+    put_word(s.m,sp,0x2d25);
+    s.m.cpu().pc.uint16_value=0x1656;
+
+    // Wait for victory dialogue and chest setup (0x16AF) before looking for Chest_Open Yes/No (0x2d65).
+    advance_through_waits(s,[&]{ return s.reached(0x16af); });
+    select_choice(s,0); // Open chest -> Yes
+    select_choice(s,0); // Full inventory -> Swap -> Yes
+    advance_through_waits(s,[&]{ return s.reached(0x34d5) && s.current_wait()==0x2daf; });
+    s.frame();s.frame();
+    s.press({.down=true}); // Move off page focus onto first item
+    s.frame();s.frame();
+    check(s.m.peek(0xc29d)==0xff,"test expected C29D to remain non-zero during post-battle chest");
+    const auto p=s.picture("post-battle-chest");
+    s.label(p,153,10,"24/24 \xc2\xb7 1/3",retro::grey,retro::Align::right);
+    const std::string meseta(retro::play_text(retro::PlayText::meseta,rom.version==RomVersion::brazilian ? PlayLanguage::portuguese : PlayLanguage::english));
+    s.label(p,170,10,meseta,retro::grey);
+}
+
+void special_battles_and_escape(const LoadedRom& rom,const Machine& battle_start,const std::filesystem::path& root,unsigned speed) {
+    // 1. CHAT/TELE escape via 00:163E with commands+party+enemy open.
+    {
+        Scene s(rom,battle_start,root/"escape",0,speed,"");
+        while (s.current_wait()!=0x2d65) s.frame();
+        s.m.cpu().af.uint8_values.at_1=6;
+        const auto sp=static_cast<std::uint16_t>(0xdf00);
+        s.m.cpu().sp.uint16_value=sp;
+        put_word(s.m,sp,0x2d25);
+        s.m.cpu().pc.uint16_value=0x163e;
+        while (!s.returned) s.frame();
+        check(s.reached(0x1601),"00:163E escape did not reach 00:1601 field restore end");
+        DrawnBoxes boxes;
+        std::vector<std::uint32_t> pixels(retro::width*retro::height);
+        for (unsigned i=0;i<5;++i) {
+            s.frame();
+            boxes.reset();
+            const auto prev=retro::set_draw_observer(&boxes);
+            s.driver.render_retro(pixels);
+            retro::set_draw_observer(prev);
+            check(!boxes.enemy && !boxes.commands,"CHAT/TELE escape left battle windows open");
+        }
+    }
+    // 2. Tarzimal (enemy 31h) early exits at 00:1656 and 00:1602, plus Saccubus 00:3D47.
+    for (unsigned entry:{0x1656u,0x1602u}) {
+        Scene s(rom,battle_start,root/("tarzimal-"+std::to_string(entry)),0,speed,"");
+        while (s.current_wait()!=0x2d65) s.frame();
+        put(s.m,0xc2e6,0x31);
+        const auto sp=static_cast<std::uint16_t>(0xdf00);
+        s.m.cpu().sp.uint16_value=sp;
+        put_word(s.m,sp,0x2d25);
+        s.m.cpu().pc.uint16_value=entry;
+        while (!s.returned) s.frame();
+        s.frame();s.frame();
+        DrawnBoxes boxes;
+        std::vector<std::uint32_t> pixels(retro::width*retro::height);
+        const auto prev=retro::set_draw_observer(&boxes);
+        s.driver.render_retro(pixels);
+        retro::set_draw_observer(prev);
+        check(!boxes.enemy && !boxes.commands,"Tarzimal early battle return kept battle windows active");
+    }
+    {
+        Scene s(rom,battle_start,root/"saccubus",0,speed,"");
+        while (s.current_wait()!=0x2d65) s.frame();
+        put(s.m,0xc2e6,0x4a);
+        put(s.m,0xc202,13);
+        put(s.m,0xc2d5,0x20);
+        const auto sp=static_cast<std::uint16_t>(0xdf00);
+        s.m.cpu().sp.uint16_value=sp;
+        put_word(s.m,sp,0x2d25);
+        s.m.cpu().pc.uint16_value=0x3d47;
+        while (!s.returned) s.frame();
+        s.frame();s.frame();
+        DrawnBoxes boxes;
+        std::vector<std::uint32_t> pixels(retro::width*retro::height);
+        const auto prev=retro::set_draw_observer(&boxes);
+        s.driver.render_retro(pixels);
+        retro::set_draw_observer(prev);
+        check(!boxes.enemy && !boxes.commands,"00:3D47 scene reload did not clear prior battle windows");
+    }
+}
+
+void hovercraft_full_inventory(const LoadedRom& rom,const Machine& base,const std::filesystem::path& root,unsigned speed) {
+    Scene s(rom,base,root,0x1be1,speed,"");
+    put(s.m,0xc2db,0xa2);
+    put(s.m,0xc508,1);
+    put(s.m,0xc4e2,24);
+    const auto hapsby=s.m.peek(0x556d);
+    for (unsigned i=0;i<24;++i) put(s.m,0xc4c0+i,i==0 ? hapsby : 1);
+    select_choice(s,3); // SEARCH -> calls 01:5566 -> 00:279F
+    select_choice(s,1); // Drop existing? No
+    select_choice(s,0); // Give up Hovercraft? Yes -> returns via 00:36EF to 00:1BEE
+    advance_through_waits(s,[&]{ return s.reached(0x36ef) && s.current_wait()==0x2d65; });
+    s.frame();s.frame();
+    DrawnBoxes boxes;
+    std::vector<std::uint32_t> pixels(retro::width*retro::height);
+    const auto check_clean=[&](const char* why) {
+        boxes.reset();
+        const auto prev=retro::set_draw_observer(&boxes);
+        s.driver.render_retro(pixels);
+        retro::set_draw_observer(prev);
+        check(!boxes.dialogue,why);
+    };
+    check_clean("Hovercraft full-inventory dialogue stayed visible over field menu");
+    s.press({.one=true});
+    s.finish();
+    s.frame();s.frame();
+    check_clean("Hovercraft full-inventory dialogue stayed visible after closing field menu");
+}
 }
 int main(int argc,char** argv) { try {
     if(argc<3 || !std::filesystem::is_regular_file(argv[1]))return 77;
@@ -871,6 +1330,8 @@ int main(int argc,char** argv) { try {
         for(bool yes:{false,true})run(yes ? "open" : "leave",[&](const auto& path){chest(rom,*field,path,speed,yes);});
         if(speed==1) {
             run("title-continue",[&](const auto& path){title_continue(rom,*field,path);});
+            run("defeat-continue",[&](const auto& path){defeat_continue(rom,*battle_start,*field,path);});
+            run("title-delete-continue",[&](const auto& path){title_delete_continue(rom,*field,path);});
             run("status-windows",[&](const auto& path){status_windows(rom,*field,path);});
             run("inventory-pages",[&](const auto& path){inventory_pages(rom,*field,path);});
             run("menu-choices",[&](const auto& path){menu_choices(rom,*field,path);});
@@ -879,6 +1340,11 @@ int main(int argc,char** argv) { try {
                 run(parolit ? "field-nesting" : "field-nesting-away",
                     [&](const auto& path){field_nesting(rom,*field,path,parolit);});
         }
+        run("zero-reward-victory",[&](const auto& path){zero_reward_victory(rom,*field,path,speed);});
+        run("trap-chest-full",[&](const auto& path){trap_chest_full_inventory(rom,*field,path,speed);});
+        run("post-battle-chest-full",[&](const auto& path){post_battle_chest_full(rom,*battle_start,path,speed);});
+        run("special-battles-escape",[&](const auto& path){special_battles_and_escape(rom,*battle_start,path,speed);});
+        run("hovercraft-full",[&](const auto& path){hovercraft_full_inventory(rom,*field,path,speed);});
         run("hospital",[&](const auto& path){hospital(rom,*field,path,speed);});
         run("party-motion",[&](const auto& path){party_motion(rom,*field,path,speed);});
         run("battle-windows",[&](const auto& path){battle_windows(rom,*battle_start,path,speed);});

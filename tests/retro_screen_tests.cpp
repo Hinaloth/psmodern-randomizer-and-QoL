@@ -328,6 +328,44 @@ void nested_battle_picker(const std::vector<std::uint8_t>& rom,Language language
     check(f.pixels[80*width+164]==white,"background equip picker must retain its inventory position");
 }
 
+void overlapping_chest_menus(const std::vector<std::uint8_t>& rom, Language language) {
+    // Disarming or scanning a chest with a field spell and full bags leaves
+    // Window::magic and Window::member open beneath the drop-item menu.
+    Frame f(rom,language);
+    f.party();
+    f.at(0xc202)=9;
+    f.at(0xc4e2)=24;
+    for (unsigned i=0;i<24;++i) f.at(0xc4c0+i)=1+(i%4);
+    f.open(Window::field);
+    f.open(Window::member);
+    f.open(Window::magic);
+    f.open(Window::items);
+    f.state.spell_count=5;
+    f.state.spell_group=3;
+    f.at(0xc26b)=1;
+    f.draw();
+    f.ink(153,10,"24/24 \xc2\xb7 1/3",grey,Align::right);
+    f.ink(17,23,f.cart.item_name(1),gold);
+    check(f.pixels[10*width+145]==black,"magic HP/MP panel overlapped the drop-item window");
+    check(f.pixels[80*width+164]==scene,"buried magic caster picker used the item-target slot");
+
+    // Sphere opens the chest prompt while Window::actions stays open beneath it.
+    f.state=WindowState{};
+    f.party();
+    f.at(0xc4e2)=1;
+    f.at(0xc4c0)=1;
+    f.open(Window::items);
+    f.open(Window::actions);
+    f.open(Window::question);
+    f.state.item_row=0;
+    f.at(0xc26b)=0;
+    f.page={{"Open?"},false,false};
+    f.draw();
+    for (unsigned y=37;y<46;++y)
+        for (unsigned x=170;x<176;++x)
+            check(f.pixels[y*width+x]!=gold,"actions cursor leaked through chest question");
+}
+
 void status_spell_columns(const std::vector<std::uint8_t>& rom, Language language) {
     Frame f(rom,language);
     f.open(Window::status);
@@ -444,6 +482,7 @@ int main(int argc, char** argv) {
         npc_conversation(rom,language);
         field_motion(rom,language);
         nested_battle_picker(rom,language);
+        overlapping_chest_menus(rom,language);
         status_spell_columns(rom,language);
         status_and_menus(rom, source, language);
         play_languages(rom);

@@ -283,6 +283,21 @@ FrameInput RetroTextSession::input(FrameInput input,bool paused) {
     if (pending_ || held_) p.one=p.two=false;
     return input;
 }
+void RetroTextSession::clear_dialogue() {
+    pages_.clear();
+    clears_.clear();
+    native_pages_.clear();
+    view_={};
+    reveal_line_=title_scroll_at_=0;
+    translation_started_=native_pacing_=native_append_=native_closing_=false;
+    page_=0;
+    automatic_=awaiting_picture_=false;
+    printer_=alternate_=reentry_=pending_=false;
+    ending_=TextEnd::immediate;
+    caller_sp_=0;
+    wait_.reset();
+    shorten_alternate_delay_=false;
+}
 void RetroTextSession::reset() {
     const auto revision=revision_;
     *this=RetroTextSession(source_);

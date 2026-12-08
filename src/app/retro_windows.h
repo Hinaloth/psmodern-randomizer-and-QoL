@@ -36,11 +36,14 @@ struct WindowState {
     bool include_early_dialogue_row(const WindowState& latest, std::uint64_t completed_cycle);
 
     bool battle(const Cartridge& cart) const;
+    void clear_dialogue();
     void observe(const Machine& m, unsigned pc);
+    void set_battle_ended(bool ended) { battle_ended_=ended; }
 private:
     void observe_field(const Machine& m, unsigned pc);
     void observe_dialogue(const Machine& m, unsigned pc);
     MenuMotion menus_;
     std::uint64_t early_dialogue_cycle_=0;
+    bool battle_ended_=false;
 };
 }

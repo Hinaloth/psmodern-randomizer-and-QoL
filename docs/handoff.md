@@ -2,6 +2,46 @@
 
 Last updated: 2026-12-08
 
+## Issue 16 and Enhanced window-lifecycle fixes
+
+Investigated and fixed GitHub Issue #16 (air-castle Serpent victory dialogue
+blocking field menus, and chest spell + full-inventory drop menu overlap), the
+maintainer's defeat -> title -> Continue report, and every other leaked Enhanced
+window or dialogue found in a full ROM sweep, across US Rev-A and Brazilian
+cartridges (Original mode is untouched).
+
+What changed:
+- Observed transitions and exits in `src/game/retro_events.h`,
+  `src/game/battle_outcomes.cpp`, `src/game/scenes_interaction.cpp`,
+  `src/game/scenes_script.cpp`, and `src/game/dungeon_objects.cpp`: added
+  observation on `00:1601`, `00:1602`, `00:1656`, `00:3D36`, `00:3D47`,
+  `00:3D4E`, `01:467F`, and `01:6939`.
+- Non-destructive clearing in `src/app/retro_text.h/.cpp`,
+  `src/app/retro_windows.h/.cpp`, and `src/app/frame_driver.h/.cpp`: clears
+  abandoned Enhanced windows/dialogues across scene-load, title, and name-entry
+  dispatches (`00:00AF`), picture/dungeon redraws (`00:3D36`/`00:3D47`/`00:3D4E`,
+  `01:467F`, `01:6939`), field-menu command returns (`00:36EF`), battle
+  restorations (`00:1601`, covering `CHAT`/`TELE`/`Sphere` escapes via `00:163E`),
+  and enemy `31h` exits (`00:1602`/`00:1656`), while keeping `battle_ended_` so
+  post-battle chests (`00:28DB`) and post-battle interaction dialogues (`4Ah`,
+  `49h`) use field layout even when `$C29D` stays `FFh`. Preserves `credit_frames_`
+  and `RetroTextSession` source/event counters.
+- Layering and cursor focus in `src/app/retro_screen.cpp`: draws `Window::items`
+  above `Window::magic`, suppresses the buried spell-caster picker and magic
+  HP/MP/cursor overlays while `Window::items` is open (`TRAP`/`TELE` chests
+  with full bags), and suppresses `Window::actions` cursor highlight while
+  `Window::question` is active (`Sphere` chests).
+- Regression coverage added in `tests/retro_text_tests.cpp`,
+  `tests/retro_screen_tests.cpp`, and `tests/retro_gameplay_tests.cpp`; docs
+  updated in `docs/how-it-works/menus.md` and `docs/original-quirks.md`.
+
+Verification on final production build (`build-rel`, UCRT64):
+- `ctest --test-dir build-rel -LE '^playthrough$' -j 16 --output-on-failure --no-tests=error`:
+  exited `0`, `485/485` passed (`100%`), `0` failed, `0` skipped (`build-rel/ctest-full.log`).
+
+Pending:
+- The fix is shipped in [PSModern 1.10.1](https://github.com/carbiecarbie/psmodern/releases/tag/v1.10.1). Posting the reply and closing GitHub Issue #16 awaits maintainer confirmation.
+
 ## Milestone 25
 
 [Milestone 25](milestone-25-plan.md) was accepted on 2026-12-08. The
@@ -64,19 +104,23 @@ and a successful Brazilian ROM import in a separate profile. Renders are in
 
 ## Release baseline
 
-[PSModern 1.10.0](https://github.com/carbiecarbie/psmodern/releases/tag/v1.10.0)
+[PSModern 1.10.1](https://github.com/carbiecarbie/psmodern/releases/tag/v1.10.1)
 is published (2026-12-08). The tag points to
-`52895f3ce6976e3cbe7cff1b73619abfb758faa2`. It ships Windows x64, Android
-ARM64 and ARMv7 (`versionCode 11000`), and universal macOS. The fast suite
-passed 208/208 locally, and Windows and macOS CI passed on the tag commit.
-The exact Windows ZIP opened setup and registered US Rev-A from a path
-with accents, then launched with Japanese selected in an isolated profile.
-The Android APK matches the official 1.9.0 signer. Device testing was waived.
-The universal macOS package passed its signature, architecture and version
-checks. All three public downloads matched their local SHA-256 values.
+`137c68e75d8b2d7304630eb8cd3511f93ac3a682`. It ships Windows x64, Android
+ARM64 and ARMv7 (`versionCode 11001`), and universal macOS. The fast suite
+passed 208/208 locally (reusing the complete 485/485 run from `44ab800`),
+and Windows and macOS CI passed on the tag commit. The exact Windows ZIP
+passed a clean-profile smoke check from a path with accents with `PATH`
+restricted to `System32` (no interactive maintainer play-test was held, as the
+maintainer authorized publishing directly). The Android APK matches the official
+1.10.0 signer (`30d98c6879947a5f9b45f80e892bea3c3eb56527ce85a1e715c588bdfd29edfe`)
+with `versionCode 11001`, both ARM ABIs, and zero Z80/oracle symbols. The
+universal macOS package passed its signature, architecture, and version
+checks (second workflow dispatch after the first failed to acquire a runner).
+All three public downloads matched their local SHA-256 values.
 
-Packages and verification logs are in `../release-1.10.0/` and the notes
-are in `../releases/release-notes-1.10.0.md`. RecompLauncher catalog approval
+Packages and verification logs are in `../release-1.10.1/` and the notes
+are in `../releases/release-notes-1.10.1.md`. RecompLauncher catalog approval
 is tracked separately.
 
 ## Issue 15 (open)

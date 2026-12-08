@@ -38,12 +38,13 @@ public:
         if (w.has(Window::field) || w.field_rows) commands(false);
         const bool foreground_picker=targeting();
         const bool second_picker=w.show(Window::battle_member);
-        if (w.show(Window::member) && (!foreground_picker || second_picker))
+        if (w.show(Window::member) && (!foreground_picker || second_picker) &&
+            !(w.show(Window::items) && w.show(Window::magic)))
             members(Window::member,false);
-        if (w.show(Window::items)) inventory();
-        if (w.stock_rows.total ? w.stock_rows.visible() : w.has(Window::shop)) shop();
         if (w.show(Window::status) || w.show(Window::equipment)) status();
         else if (w.show(Window::magic)) magic();
+        if (w.show(Window::items)) inventory();
+        if (w.stock_rows.total ? w.stock_rows.visible() : w.has(Window::shop)) shop();
         if (w.money_rows.total ? w.money_rows.visible() : w.has(Window::money))
             money(w.shop_dialogue || w.has(Window::shop));
         if (foreground_picker) members(second_picker ? Window::battle_member : Window::member,true);
@@ -396,6 +397,7 @@ private:
         const unsigned caster = w.spell_group % 3 == 2 ? 3 : w.spell_group % 3;
         const int wd = battle ? battle_magic_width() : 132;
         const bool help_costs=battle && costs_in_help();
+        const bool active = !targeting() && !w.show(Window::items);
         const int step = battle ? menu_step() : 11;
         list_motion(Window::magic,4,22+int(count)*step,2,23,step,count,[&](const Screen& layer) {
             layer.panel(4, 4, wd, 22 + static_cast<int>(count) * step);
@@ -407,23 +409,23 @@ private:
             for (unsigned i = 0; i < count; ++i) {
                 const auto id = cart.spell_id(w.spell_group, i);
                 const int y = 23 + static_cast<int>(i) * step;
-                const bool selected = i == spell_row() && (targeting() || has_selector(Window::magic));
-                layer.marked(9, y, selected, !targeting());
-                layer.label(battle ? 15 : 17, y, cart.spell_name(w.spell_group, i), row_color(selected, !targeting()));
+                const bool selected = i == spell_row() && (targeting() || (active && has_selector(Window::magic)));
+                layer.marked(9, y, selected, active);
+                layer.label(battle ? 15 : 17, y, cart.spell_name(w.spell_group, i), row_color(selected, active));
                 if (help_costs) continue;
                 auto cost = to_string(cart.spell_cost(id));
                 if (!battle) cost += " " + std::string(mp());
                 layer.value(battle ? wd - 2 : 129, y, cost, selected ? gold : cyan);
             }
         });
-        if (!battle && ready(Window::magic)) {
+        if (!battle && ready(Window::magic) && !w.show(Window::items)) {
             panel(140, 4, 84, 30);
             label(146, 10, hp(), grey);
             value(218, 10, to_string(stat(caster, 1)) + "/" + to_string(stat(caster, 6)));
             label(146, 21, mp(), grey);
             value(218, 21, to_string(stat(caster, 2)) + "/" + to_string(stat(caster, 7)), cyan);
         }
-        if (count && !targeting() && page.lines.empty() && has_selector(Window::magic)) {
+        if (count && active && page.lines.empty() && has_selector(Window::magic)) {
             const auto id = cart.spell_id(w.spell_group, spell_row());
             panel(4, battle ? 124 : 158, 248, battle ? 22 : 30);
             label(12, battle ? 131 : 169, spell_help(id, lang, battle ? SpellScene::battle : SpellScene::field));
@@ -557,13 +559,16 @@ private:
         if (!battle && (!items || (items->drawn>=2 && items->restored<2))) money(false,true);
         if (w.show(Window::actions)) {
             const int actions_height=42+2*(step-10);
+            const bool question_open = w.question_rows.total ? w.question_rows.visible() : w.has(Window::question);
+            const bool actions_active = !targeting() && !question_open;
             list_motion(Window::actions,30,actions_height,1,37,step,3,[&](const Screen& layer) {
                 layer.panel(164, 30, 64, actions_height);
                 const auto selected = targeting() ? w.action_row : cursor;
                 for (unsigned i = 0; i < 3; ++i) {
                     const int y = 37 + static_cast<int>(i) * step;
-                    layer.marked(170,y,selected==i && (targeting() || has_selector(Window::actions)),!targeting());
-                    layer.label(177, y, native_row(0x3766, 5, i), row_color(selected==i && (targeting() || has_selector(Window::actions)),!targeting()));
+                    const bool chosen = selected == i && (targeting() || (actions_active && has_selector(Window::actions)));
+                    layer.marked(170,y,chosen,actions_active);
+                    layer.label(177, y, native_row(0x3766, 5, i), row_color(chosen, actions_active));
                 }
             });
         }
@@ -652,7 +657,7 @@ private:
     }
 
     void members(Window picker,bool foreground) const {
-        if (w.show(Window::items) && !battle) {
+        if (w.show(Window::items) && !w.show(Window::magic) && !battle) {
             list_motion(picker,76,56,1,83,11,party_size,[&](const Screen& layer) {
                 layer.panel(164, 76, 88, 56);
                 for (unsigned i = 0; i < party_size; ++i) {

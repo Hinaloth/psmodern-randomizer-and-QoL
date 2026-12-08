@@ -571,3 +571,18 @@ exact Windows ZIP passed an isolated setup and launch check. The APK uses
 the official 1.9.0 signer, and device testing was waived by the maintainer.
 All three downloaded files matched their local SHA-256 values.
 [GitHub release](https://github.com/carbiecarbie/psmodern/releases/tag/v1.10.0)
+
+## Release 1.10.1 - Enhanced window-lifecycle and chest-menu fixes (2026-12-08)
+
+Release tag `v1.10.1` points to `137c68e`. It is a bug-fix release for
+[Issue #16](https://github.com/carbiecarbie/psmodern/issues/16) shipping
+Windows x64, Android ARM64 and ARMv7 (signed APK, `versionCode 11001`), and
+universal macOS. It fixes stuck Enhanced dialogue and menu boxes across scene
+transitions, defeat/Continue, battle exits, and redraws, as well as
+overlapping spell and item-drop menus on `TRAP`/`TELE` chests. The 208 fast
+tests (reusing the 485/485 complete run on `44ab800`) and Windows and macOS
+CI passed on the tag commit. The exact Windows ZIP passed `--version` and
+isolated startup smoke checks from an accented path, the APK uses the official
+signer, and the macOS package passed signature, architecture, and version
+checks. All three downloaded files matched their local SHA-256 values.
+[GitHub release](https://github.com/carbiecarbie/psmodern/releases/tag/v1.10.1)

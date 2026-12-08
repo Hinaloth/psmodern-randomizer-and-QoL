@@ -498,8 +498,19 @@ slot window nor the dialogue before it leaves for the name editor (mode 16); the
 field is rebuilt afterwards. Enhanced draws its own windows over the picture
 and used to clear these two only when the cartridge closed them, so both stayed
 on the screen after the first save of a slot (release 1.6.1 has this defect).
-Since milestone 23 Enhanced resets its window state when mode 16 is dispatched.
-This was checked with both cartridges at 1x and 4x.
+More generally, several transitions rebuild the screen or leave a menu or battle
+without calling the corresponding window or dialogue closer (`00:3464` or
+`00:319E`), and some chest paths open the drop-item list or yes/no prompt
+underneath earlier menus. Enhanced now clears its window and dialogue state on
+scene-load, title and name-entry mode dispatches (`00:00AF`), scene and
+dungeon redraws (`00:3D36`, `00:3D47`, `00:3D4E`, `01:467F`, `01:6939`), battle
+field restorations (`00:1601`) and enemy `31h` exits (`00:1602`, `00:1656`),
+and clears any unclosed dialogue when returning to the field menu loop
+(`00:36EF`). It also renders the drop-item list (`00:3521`) above the spell and
+member pickers for chest spells (`00:201C`, `00:20F8`), keeps field layout for
+post-battle chests after restoration, and suppresses the item-action cursor
+while the chest yes/no prompt is active (`00:250A`). Checked with both
+cartridges at 1x and 4x.
 
 **Lockstep.** The C++ save path invalidates the selected slot before the
 first data write. The copy can stop at a frame or interrupt with the slot

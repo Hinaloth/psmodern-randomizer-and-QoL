@@ -172,7 +172,7 @@ void start_screen_entries() {
     check(StartScreen::label(A::play)=="Play" && StartScreen::label(A::play,Language::portuguese)=="Jogar" &&
           StartScreen::label(A::choose)=="Add ROM" && StartScreen::label(A::choose,Language::portuguese)=="Adicionar ROM" &&
           StartScreen::label(A::controls)=="Controls" && StartScreen::label(A::open_saves)=="Open saves folder" &&
-          StartScreen::label(A::quit)=="Quit" && StartScreen::footer()=="PSModern 1.10.0","labels and footer");
+          StartScreen::label(A::quit)=="Quit" && StartScreen::footer()=="PSModern 1.10.1","labels and footer");
 }
 // Milestone 26: RANDOMIZER under PLAY, and its screen.
 void randomizer_entry_and_screen() {

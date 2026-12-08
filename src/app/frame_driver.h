@@ -247,6 +247,7 @@ private:
     retro::WindowState retro_windows_;
     RetroUiState retro_next_,retro_shown_;
     bool native_retro_scene() const;
+    void clear_retro_windows(bool battle_ended=false);
     void reset_retro();
     std::optional<std::uint16_t> observe_enhanced_entry(std::uint16_t pc);
     std::uint16_t enter_rando_routine(std::uint16_t routine);

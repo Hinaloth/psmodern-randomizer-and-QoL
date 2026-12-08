@@ -3,6 +3,7 @@
 #include "game/joins.h"
 #include "game/battle_outcomes.h"
 #include "game/menu_kit.h"
+#include "game/retro_events.h"
 #include "game/routines.h"
 namespace psmodern::game {
 namespace {
@@ -219,6 +220,7 @@ void register_battle_outcomes(RoutineRegistry &registry) {
     auto add = [&](unsigned entry, unsigned unit, std::initializer_list<SegmentExit> exits,
                    k::Permissions permissions, auto logic) {
         auto spec = segment({0, static_cast<std::uint16_t>(unit)}, exits, permissions);
+        spec.observe_entry = retro_window_entry(entry);
         if (entry == 0x15DC || entry == 0x16D6)
             k::add_segment(registry, {0, static_cast<std::uint16_t>(entry)}, spec, work_ram, logic);
         else
@@ -228,6 +230,7 @@ void register_battle_outcomes(RoutineRegistry &registry) {
     auto single = [&](unsigned entry, unsigned unit, SegmentExit exit, k::Permissions permissions, auto logic) {
         auto spec = segment({0, static_cast<std::uint16_t>(unit)}, {exit}, permissions);
         spec.single_instruction = true;
+        spec.observe_entry = retro_window_entry(entry);
         k::add_segment(registry, {0, static_cast<std::uint16_t>(entry)}, std::move(spec), logic);
     };
     add(0x15DC, 0x15D9, {field_seed}, {}, [](auto &z) { return prepare_field_objects(z); });
