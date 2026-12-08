@@ -69,6 +69,7 @@ public:
     FrameInput input(FrameInput input,bool paused=false);
     void presented(const TextPage& page);
     const TextPage& view() const {return view_;}
+    void clear_dialogue();
     void reset();
     void trader_refusal() { trader_refusal_=true; }
     unsigned events(TextEvent event) const {return events_[unsigned(event)];}

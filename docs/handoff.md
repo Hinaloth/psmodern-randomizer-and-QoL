@@ -2,6 +2,46 @@
 
 Last updated: 2026-12-08
 
+## Issue 16 and Enhanced window-lifecycle fixes
+
+Investigated and fixed GitHub Issue #16 (air-castle Serpent victory dialogue
+blocking field menus, and chest spell + full-inventory drop menu overlap), the
+maintainer's defeat -> title -> Continue report, and every other leaked Enhanced
+window or dialogue found in a full ROM sweep, across US Rev-A and Brazilian
+cartridges (Original mode is untouched).
+
+What changed:
+- Observed transitions and exits in `src/game/retro_events.h`,
+  `src/game/battle_outcomes.cpp`, `src/game/scenes_interaction.cpp`,
+  `src/game/scenes_script.cpp`, and `src/game/dungeon_objects.cpp`: added
+  observation on `00:1601`, `00:1602`, `00:1656`, `00:3D36`, `00:3D47`,
+  `00:3D4E`, `01:467F`, and `01:6939`.
+- Non-destructive clearing in `src/app/retro_text.h/.cpp`,
+  `src/app/retro_windows.h/.cpp`, and `src/app/frame_driver.h/.cpp`: clears
+  abandoned Enhanced windows/dialogues across scene-load, title, and name-entry
+  dispatches (`00:00AF`), picture/dungeon redraws (`00:3D36`/`00:3D47`/`00:3D4E`,
+  `01:467F`, `01:6939`), field-menu command returns (`00:36EF`), battle
+  restorations (`00:1601`, covering `CHAT`/`TELE`/`Sphere` escapes via `00:163E`),
+  and enemy `31h` exits (`00:1602`/`00:1656`), while keeping `battle_ended_` so
+  post-battle chests (`00:28DB`) and post-battle interaction dialogues (`4Ah`,
+  `49h`) use field layout even when `$C29D` stays `FFh`. Preserves `credit_frames_`
+  and `RetroTextSession` source/event counters.
+- Layering and cursor focus in `src/app/retro_screen.cpp`: draws `Window::items`
+  above `Window::magic`, suppresses the buried spell-caster picker and magic
+  HP/MP/cursor overlays while `Window::items` is open (`TRAP`/`TELE` chests
+  with full bags), and suppresses `Window::actions` cursor highlight while
+  `Window::question` is active (`Sphere` chests).
+- Regression coverage added in `tests/retro_text_tests.cpp`,
+  `tests/retro_screen_tests.cpp`, and `tests/retro_gameplay_tests.cpp`; docs
+  updated in `docs/how-it-works/menus.md` and `docs/original-quirks.md`.
+
+Verification on final production build (`build-rel`, UCRT64):
+- `ctest --test-dir build-rel -LE '^playthrough$' -j 16 --output-on-failure --no-tests=error`:
+  exited `0`, `485/485` passed (`100%`), `0` failed, `0` skipped (`build-rel/ctest-full.log`).
+
+Pending:
+- Post reply on GitHub Issue #16 and include the fix in the next release (committed and pushed to `main`).
+
 ## Milestone 25
 
 [Milestone 25](milestone-25-plan.md) was accepted on 2026-12-08. The

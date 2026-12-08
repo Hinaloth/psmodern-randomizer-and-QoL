@@ -918,6 +918,17 @@ here (compared over these ranges). All of it is kept in original mode.
 - **ROM run.** Prepared battle and field calls confirm the distinction; this
   does not claim the prepared combination is reachable in ordinary play.
 
+### Some battle exits skip the command and party closers
+
+- **Where:** `00:1B0D`, `00:1B31`, `00:250A`, `00:163E`.
+- **ROM static.** When a communication spell (`00:1B0D`, `00:1B31`) or item
+  path (`00:250A`) succeeds in battle, it jumps to the escape restoration path
+  (`00:163E`) without running the command or party closers (`00:30B7`,
+  `00:30E1`). Original mode relies on the field restoration in `00:15D9`
+  (followed by redrawing the field or dungeon) to overwrite VRAM instead.
+- **ROM run.** Reaching `00:163E` directly with active battle command and party
+  windows clears the battle through `00:1601` on both cartridges.
+
 ## Sound
 
 ### The Japanese victory effect continues into the result message
@@ -945,3 +956,16 @@ here (compared over these ranges). All of it is kept in original mode.
   distinct trailing canaries while matching the original's whole state and
   ordered writes across frame boundaries. **Unknown:** whether game code
   assigns a meaning to these four bytes.
+
+### Some scenes leave the dialogue flag nonzero across reloads
+
+- **Where:** `01:55BB`, `01:4497`, `00:16A2`, `01:5566`.
+- **ROM static.** Zero-reward interaction battles (`01:55BB` and `01:4497`)
+  return from `00:1656` at `00:16A2` without calling `00:3464` and reload the
+  world map through mode `8` with `$C2D3` still nonzero; searching scene `A2h`
+  (`01:5566`) likewise calls `00:3464` before `00:279F`, so declining an item
+  when the inventory is full leaves `$C2D3` nonzero back in the field menu.
+- **ROM run.** On both cartridges, running the zero-reward mode `8` reload
+  leaves `$C2D3` equal to `FFh` on the world map until the next `00:3464`, and
+  declining the `01:5566` item when full returns through `00:36EF` with no
+  intervening `00:3464`.

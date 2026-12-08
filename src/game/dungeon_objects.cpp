@@ -441,7 +441,9 @@ template<class Z> Exit object_event_done(Z& z) {            // 01:6A3F-6A57: the
 // above a frame, so the segment refuses that state at its entry (see unpredictable_cycles).
 template<class Logic> void add(RoutineRegistry& registry, RoutineEntry entry, RoutineEntry unit, std::vector<SegmentExit> exits,
                                kit::Permissions permissions, std::uint64_t maximum, Logic logic) {
-    kit::add_segment(registry,entry,kit::segment(unit,std::move(exits),permissions),maximum,logic);
+    auto spec=kit::segment(unit,std::move(exits),permissions);
+    spec.observe_entry=entry.address==0x6939;
+    kit::add_segment(registry,entry,std::move(spec),maximum,logic);
 }
 }
 

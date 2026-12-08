@@ -419,7 +419,9 @@ void register_scene_interactions(RoutineRegistry& registry) {
     // The DI that ends a segment declares the interrupts it switches off.
     auto F_di=[](std::uint16_t at) { auto exit=mk::core_final_at(at); exit.interrupt_mask=InterruptMask::disable; return exit; };
     auto add=[&](RoutineEntry entry, RoutineEntry unit, std::vector<SegmentExit> exits, mk::Permissions permissions, auto logic) {
-        mk::add_segment(registry,entry,mk::segment(unit,std::move(exits),permissions),logic);
+        auto spec=mk::segment(unit,std::move(exits),permissions);
+        spec.observe_entry=entry.address==0x3D36 || entry.address==0x3D47 || entry.address==0x3D4E;
+        mk::add_segment(registry,entry,std::move(spec),logic);
     };
     const auto at=[](std::uint16_t address) { return RoutineEntry{0,address}; };
     const RoutineEntry picture=at(0x3D47), blank=at(0x3D4E), background=at(0x3D36);

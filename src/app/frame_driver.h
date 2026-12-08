@@ -194,6 +194,7 @@ private:
     retro::WindowState retro_windows_;
     RetroUiState retro_next_,retro_shown_;
     bool native_retro_scene() const;
+    void clear_retro_windows(bool battle_ended=false);
     void reset_retro();
     void activate(const game::Options& options);
     void track(std::uint16_t pc);

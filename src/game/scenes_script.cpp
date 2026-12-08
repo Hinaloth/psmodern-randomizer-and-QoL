@@ -605,7 +605,7 @@ void register_all(RoutineRegistry& registry) {
     auto C=[](std::uint16_t at, std::int8_t stack=0) { return mk::conditional_at(at,stack); };
     auto add_in=[&](std::uint16_t entry, std::uint16_t unit, std::vector<SegmentExit> exits, mk::Permissions permissions, auto logic) {
         auto spec=mk::segment(RoutineEntry{1,unit},std::move(exits),permissions);
-        spec.observe_entry=entry==0x436c || entry==0x45dd || entry==0x4668 || entry==0x4676 || entry==0x46bf;
+        spec.observe_entry=entry==0x436c || entry==0x45dd || entry==0x4668 || entry==0x4676 || entry==0x467f || entry==0x46bf;
         mk::add_segment(registry,RoutineEntry{1,entry},std::move(spec),logic);
     };
     auto add=[&](std::uint16_t entry, std::vector<SegmentExit> exits, mk::Permissions permissions, auto logic) {

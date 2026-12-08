@@ -117,8 +117,8 @@ void run(const probe::Rom& rom) {
     };
     for (const auto pc:game::retro_window_entries) observed(0,pc);
     for (const auto pc:{0x31d4,0x31fa,0x3218,0x332b,0x3330,0x337d,0x338e,0x33b9,0x33c8,0x33cf,0x33d4,
-                        0x340f,0x3416,0x2d2a,0x2d47}) observed(0,pc);
-    for (unsigned pc:{0x436c,0x4380,0x45dd,0x4668,0x4676,0x525f}) observed(1,pc);
+                        0x340f,0x3416,0x3d36,0x3d47,0x3d4e,0x2d2a,0x2d47}) observed(0,pc);
+    for (unsigned pc:{0x436c,0x4380,0x45dd,0x4668,0x4676,0x467f,0x525f,0x6939}) observed(1,pc);
     // Initialize video interrupts, sound and RAM with the cartridge's boot.
     for (unsigned i=0;i<128;++i) { boot.run_frame({},registry);boot.take_samples();boot.take_psg_writes(); }
     for (unsigned selector_operand:{0x0685,0x06d1}) {

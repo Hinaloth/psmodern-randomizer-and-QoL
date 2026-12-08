@@ -401,6 +401,11 @@ bool FrameDriver::render_retro(std::span<std::uint32_t> pixels,const WidePicture
     }
     return true;
 }
+void FrameDriver::clear_retro_windows(bool battle_ended) {
+    retro_text_.clear_dialogue();
+    retro_windows_={};
+    retro_windows_.set_battle_ended(battle_ended);
+}
 void FrameDriver::reset_retro() {
     opening_=opening_caption_=credits_=credits_ending_=false;credit_frames_=0;
     retro_text_.reset();
@@ -456,20 +461,27 @@ FrameOutput FrameDriver::run(const FrameInput& input,bool last_in_batch) {
                 if (credits_ending_ && script_) credit_frames_=8*60;
                 credits_=credits_ending_=false;
             }
+            if (pc==0x467f || pc==0x6939) clear_retro_windows(pc==0x6939);
         }
         if (effective_interface()==InterfaceMode::enhanced && !machine_->depth() &&
             mapping==Memory::Mapping{Memory::Kind::rom,0}) {
             if (pc==0x00af) {
                 retro_windows_.field_rows.reset();
-                // Saving into an unused slot leaves the field Save for the
-                // name editor (mode 16, 00:1D41-1D4C) without closing the
-                // slot window or the dialogue; the field is rebuilt after it.
-                if ((machine_->peek(0xc202)&31)==16) reset_retro();
+                const auto mode=machine_->peek(0xc202)&31;
+                // Scene-load, title and name-entry dispatches rebuild the screen
+                // without always closing earlier windows or dialogues.
+                if (mode<=2 || mode==4 || mode==8 || mode==10 || mode==12 || mode==14 || mode==16 || mode>=18)
+                    clear_retro_windows();
             }
             if (pc==0x05f4) opening_=true;
             if (pc==0x00af && machine_->peek(0xc202)!=3) opening_=false;
             if (pc==0x0085) reset_retro();
+            if (pc==0x3d36 || pc==0x3d47 || pc==0x3d4e) clear_retro_windows(true);
             if (!native_retro_scene()) {
+                if (pc==0x36ef) {
+                    retro_windows_.clear_dialogue();
+                    retro_text_.clear_dialogue();
+                }
                 if (game::retro_window_entry(pc)) retro_windows_.observe(*machine_,pc);
                 const retro::ScopedJapaneseFont japanese_font(japanese_ ? &japanese_data_->font : nullptr);
                 if (auto resume=retro_text_.observe(*machine_,pc,retro_windows_)) return resume;

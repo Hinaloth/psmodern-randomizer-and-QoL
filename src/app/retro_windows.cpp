@@ -127,8 +127,14 @@ void WindowState::observe_dialogue(const Machine& m, unsigned pc) {
 
 bool WindowState::battle(const Cartridge& cart) const {
     if (has(Window::enemy) || has(Window::commands) || has(Window::actor)) return true;
+    if (battle_ended_) return false;
     const auto mode=cart.byte(0xc202)&31;
     return cart.byte(0xc29d)!=0 && (mode==9 || mode==11 || mode==13);
+}
+void WindowState::clear_dialogue() {
+    dialogue_active=shop_dialogue=false;
+    dialogue_rows={6};
+    early_dialogue_cycle_=0;
 }
 void WindowState::observe_field(const Machine& m, unsigned pc) {
     if (pc==0x36dd) field_rows=WindowRows{11};
@@ -178,6 +184,17 @@ void WindowState::observe(const Machine& m,unsigned pc) {
         open.reset(static_cast<unsigned>(Window::saves));
         return;
     }
+    if (pc==0x1601 || pc==0x1602 || pc==0x1656) {
+        // Battle exit: 00:1601 completes 00:15D9 field restore (including CHAT/TELE
+        // escapes via 00:163E); enemy 31h returns early without calling 00:15D9.
+        if (pc==0x1601 || m.peek(0xc2e6)==0x31) {
+            for (const auto window:{Window::enemy,Window::commands,Window::party,Window::actor})
+                open.reset(static_cast<unsigned>(window));
+            battle_ended_=true;
+        }
+        return;
+    }
+    if (pc==0x30ed || pc==0x30c3 || pc==0x2eac) battle_ended_=false;
     if (field_rows || pc==0x36dd) observe_field(m,pc);
     observe_dialogue(m,pc);
     const unsigned a=m.cpu().af.uint8_values.at_1;
