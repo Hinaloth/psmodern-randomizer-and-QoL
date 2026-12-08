@@ -4,6 +4,7 @@
 #include "app/controls_screen.h"
 #include "app/localization.h"
 #include "app/language_mapping.h"
+#include "app/language_screen.h"
 #include "app/sound_preference.h"
 #include "app/crt_preference.h"
 #include "app/frame_driver.h"
@@ -90,7 +91,7 @@ int play(const SessionRoms& session,Display* launcher_display,const std::optiona
         return driver.fm_available() ? SoundAvailability::available :
             session.sound_rom ? SoundAvailability::failed : SoundAvailability::no_rom;
     };
-    RomFont font(*rom);OptionsMenu menu;MapScreen map_screen;InputRelease release;
+    RomFont font(*rom);OptionsMenu menu;LanguageScreen languages;MapScreen map_screen;InputRelease release;
     if(launcher_display) release.consume();
     if(record_path && std::filesystem::exists(*record_path))
         throw std::runtime_error("Recording output already exists: "+record_path->string());
@@ -179,7 +180,6 @@ int play(const SessionRoms& session,Display* launcher_display,const std::optiona
             if(elapsed>=.045)std::cerr<<"host_slow="<<operation<<" frame="<<frame<<" duration_ms="<<elapsed*1000<<'\n';
         };
         FrameClock clock(start);
-        std::uint64_t options_open_frame=0;
         std::uint64_t frames=0; bool quit=false,toggle_held=false,map_held=false;
         unsigned chosen_speed=1; SpeedShortcut speed_shortcut;
         SpeedIndicator speed_indicator;
@@ -347,7 +347,18 @@ int play(const SessionRoms& session,Display* launcher_display,const std::optiona
             // The Controls screen opens over Options and returns to it; the
             // game stays held by the Options bridge throughout. Its own fixed
             // navigation reads the raw snapshot, never the bindings.
-            if(controls_screen.visible()) {
+            if(languages.visible()) {
+                if(languages.update(menu_input,now())==LanguageAction::save) {
+                    try {
+                        const auto warning=save_language_choice(driver,language_file,languages.draft());
+                        preference=languages.draft();language=screen_language(preference,version);
+                        failure_language=language;menu.set_language(preference);
+                        languages.saved();
+                        if(warning)report_save(warning,UiText::language_durability);
+                    } catch(const std::exception& e) { std::cerr<<e.what()<<'\n';languages.failed(); }
+                }
+                if(!languages.visible())menu.resume();
+            } else if(controls_screen.visible()) {
                 auto input=sample_controls_input(window,controller,enter);
 #ifdef __ANDROID__
                 input=mobile.navigation(input,controls_screen.capturing());
@@ -364,42 +375,43 @@ int play(const SessionRoms& session,Display* launcher_display,const std::optiona
                 const auto action=menu.update(menu_input,now());
                 if(action==MenuAction::apply) {
                     const auto began=now();
-                    const auto error=driver.choose_options(menu.draft(),menu.automap_draft(),menu.widescreen_draft(),menu.interface_draft());
+                    try {
+                        const auto& draft=menu.draft();
+                        if(menu.shared_changed()) {
+                            if(const auto error=driver.choose_options(draft.rates,draft.automap,draft.widescreen,draft.interface_mode)) {
+                                report_save(error);menu.failed();
+                            } else {
+                                menu.shared_saved();
+                                apply_widescreen();
+                                report_save(driver.store().durability_warning(),UiText::settings_durability);
+                            }
+                        }
+                        // Each setting updates the saved baseline as its own file succeeds.
+                        // If the next file fails, retry touches only the remaining values.
+                        if(!menu.shared_changed()) {
+                            if(menu.crt_changed()) {
+                                save_crt_preference(production_save_folder(),draft.crt);
+                                set_crt(display,draft.crt);
+                                menu.crt_saved();
+                            }
+                            if(menu.sound_changed()) {
+                                save_sound_preference(production_save_folder(),draft.sound);
+                                sound_preference=draft.sound;
+                                driver.choose_fm(sound_preference==SoundPreference::fm);
+                                menu.sound_saved();
+                                std::cerr<<"audio_event=sound frame="<<frames<<" sound="<<(driver.fm_selected() ? "fm" : "psg")<<'\n';
+                            }
+                            menu.saved(driver.options_pending());
+                        }
+                    } catch(const std::exception& e) { std::cerr<<e.what()<<'\n';menu.failed(); }
                     report_slow("save-options",began,frames);
-                    if(error) { report_save(error);menu.failed(); }
-                    else {
-                        // Applied at once, as the automap is.
-                        apply_widescreen();
-                        menu.close();driver.close_menu();report_save(driver.store().durability_warning(),UiText::settings_durability);release.consume(); }
-                } else if(action==MenuAction::close) { menu.close();driver.close_menu();release.consume(); }
-                else if(action==MenuAction::controls) controls_screen.open(controller.bindings());
-                else if(action==MenuAction::language) {
-                    // The Language row switches at once, saved as the Language
-                    // screen's Save is: the labels change now, the game text
-                    // when Options closes.
-                    try {
-                        const auto warning=save_language_choice(driver,language_file,menu.language_draft());
-                        preference=menu.language_draft();language=screen_language(preference,version);
-                        failure_language=language;
-                        menu.language_saved();
-                        if (warning) report_save(warning,UiText::language_durability);
-                    } catch(const std::exception& e) {std::cerr<<e.what()<<'\n';menu.language_failed(preference);}
-                } else if(action==MenuAction::crt) {
-                    try {
-                        save_crt_preference(production_save_folder(),menu.crt_draft());
-                        set_crt(display,menu.crt_draft());
-                        menu.set_crt(display.crt_enabled);
-                    } catch(const std::exception& e) { std::cerr<<e.what()<<'\n';menu.crt_failed(display.crt_enabled); }
-                } else if(action==MenuAction::sound) {
-                    // The Sound row (milestone 17) switches what is heard at
-                    // once, the music at the same point, after the file is saved.
-                    try {
-                        save_sound_preference(production_save_folder(),menu.sound_draft());
-                        sound_preference=menu.sound_draft();
-                        driver.choose_fm(sound_preference==SoundPreference::fm);
-                        menu.sound_saved();
-                        std::cerr<<"audio_event=sound frame="<<frames<<" sound="<<(driver.fm_selected() ? "fm" : "psg")<<'\n';
-                    } catch(const std::exception& e) {std::cerr<<e.what()<<'\n';menu.sound_failed(sound_preference);}
+                } else if(action==MenuAction::close) {
+                    menu.close();driver.close_menu();release.consume();
+                } else if(action==MenuAction::controls) {
+                    controls_screen.open(controller.bindings());
+                } else if(action==MenuAction::language) {
+                    languages.open(preference,session.available(LanguagePreference::english),
+                        session.available(LanguagePreference::portuguese),native_language(version),session.scripts(),false);
                 }
             }
             const auto count=clock.due(now());
@@ -433,12 +445,8 @@ int play(const SessionRoms& session,Display* launcher_display,const std::optiona
                 if(!was_active && driver.menu_active()) {
                     if(driver.menu_purpose()==HostMenu::map) map_screen.open();
                     else {
-                        options_open_frame=frames;
-                        menu.open(driver.chosen_options(),driver.options_pending(),driver.automap_option(),driver.widescreen_option(),driver.interface_preference());
-                        menu.set_language(preference,{session.available(LanguagePreference::native),
-                            session.available(LanguagePreference::english),session.available(LanguagePreference::portuguese)},session.scripts());
-                        menu.set_sound(sound_preference,sound_availability());
-                        menu.set_crt(display.crt_enabled);
+                        menu.open({driver.chosen_options(),driver.automap_option(),driver.widescreen_option(),
+                            driver.interface_preference(),display.crt_enabled,sound_preference},driver.options_pending(),preference);
                     }
                     release.consume();
                 }
@@ -485,11 +493,12 @@ int play(const SessionRoms& session,Display* launcher_display,const std::optiona
                     if (retro_menu_background.empty()) centre_pixels(pixels,menu_background,wide);
                     else std::copy(retro_menu_background.begin(),retro_menu_background.end(),pixels.begin());
                 } else if (!driver.render_retro(pixels,wide)) centre_pixels(pixels,driver.machine().picture(),wide);
-                if(controls_screen.visible())controls_screen.render(pixels,font,language);
+                if(languages.visible())languages.render(pixels,language);
+                else if(controls_screen.visible())controls_screen.render(pixels,font,language);
                 else if(menu.visible()) {
                     // The frames just run may have stopped FM: show what is heard.
                     menu.sound_available(sound_availability());
-                    menu.render(pixels,font,language,int(std::min<std::uint64_t>(48,frames-options_open_frame+1)));
+                    menu.render(pixels,language);
                 }
                 else if(map_screen.visible()) {
                     if(driver.map_view())render_automap(pixels,font,*driver.map_view(),language);

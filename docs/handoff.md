@@ -1,14 +1,38 @@
 # Session handoff
 
-Last updated: 2026-12-07
+Last updated: 2026-12-08
+
+## Milestone 24
+
+The maintainer accepted the Windows play-test and requested matching setup
+styling before closing [milestone 24](milestone-24-plan.md). The RPG-style
+Options, shared language picker, setup, launcher and translation installer
+are recorded in the local `main` commit **Close milestone 24 with RPG-style
+Options and setup**. The next Git step is a push after maintainer authorization.
+
+After the final Windows build, one durable UCRT64 host session ran
+`ctest --test-dir build-rel -LE '^playthrough$' -j 16 --output-on-failure --no-tests=error`
+and the same command with `-L` for the playthrough group. Both exits were
+awaited and returned zero. The normal suite passed 480/480 and the
+playthrough group passed 378/378, both with zero skips. Evidence:
+`build-rel/m24-setup-build.log`, `build-rel/m24-setup-complete.log`, and
+`build-rel/playthrough.log`. The Android debug APK built for both ARM ABIs
+(`build-rel/m24-setup-android.log`). No Android device was connected for a
+hands-on setup check.
+
+The Windows play-test profile remains in `../m24-playtest/saves/`. To view
+the final setup with a clean profile, use
+`../m24-playtest/final/Abrir-configuracao.cmd`. Its version and SHA-256 are
+in the adjacent `build.txt`. The native picker was tested with cancellation
+and a successful Brazilian ROM import in a separate profile. Renders are in
+`../m24-screens/`.
+
+## Release baseline
 
 [PSModern 1.8.0](https://github.com/carbiecarbie/psmodern/releases/tag/v1.8.0)
-is published (2026-12-07), tagged at `75d9b97`: the optional widescreen fits
-16:10 screens on Windows and macOS (issue 15), nothing else changed.
-Nothing is pending for it. RecompLauncher catalog approval is tracked
+is published (2026-12-07), tagged at `75d9b97`. It improves 16:10 widescreen
+fit on Windows and macOS. RecompLauncher catalog approval is tracked
 separately.
-
-No milestone is chosen next; the maintainer starts each one explicitly.
 
 ## Issue 15 (open)
 

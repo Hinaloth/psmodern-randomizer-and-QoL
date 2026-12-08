@@ -25,10 +25,10 @@ HOW TO START
 
 1. Extract this folder anywhere you like.
 2. Double-click psmodern.exe.
-3. On first launch, pick your .sms file in the Open dialog (PSModern remembers
-   it automatically).
-4. Choose PLAY on the start screen. Use ADD ROM to add the other language, and
-   LANGUAGE or CONTROLS to adjust your setup.
+3. On first launch, use Choose ROM file to select your .sms file. PSModern
+   remembers it automatically.
+4. Select Play on the start screen. Use Add ROM to add the other language, and
+   Language or Controls to adjust your setup.
 
 Windows SmartScreen may warn about an unknown publisher because the executable
 is not digitally signed. Click "More info", then "Run anyway".
@@ -53,28 +53,25 @@ The start screen always responds to the default navigation keys so Controls
 stays reachable. Fast-forward cycles 1x -> 2x -> 4x -> 1x while keeping music
 and sound effects at normal tempo.
 
-OPTIONS (all off by default)
+OPTIONS
 
 Press Escape (or Y on a controller) while exploring a town, the world map, or a
-dungeon. Use Left/Right to change values; closing with Z/A, X/B, or Escape/Y
-saves automatically.
+dungeon. Open a category with Z/A. On a settings page, use Left/Right to change
+a value and choose Save and go back. X/B discards edits and returns to the
+category list. From there, X/B returns to the game.
 
-  Encounters    0, 25, 50, 100, or 200% of original random fights (story/fixed
-                fights never change).
-  EXP / Meseta  100, 200, or 400% battle rewards (still at most 1 level/fight).
-  Automap       Off or On; press M (or X) in a dungeon to view explored rooms.
-                Exploration is tracked even while the option is off.
-  Widescreen    Off or On; widens the world map, towns, and spaceship flights
-                to 344x192 (16:9). Battles, menus, and dungeons stay 256x192.
-  Controls      Opens the Controls remapping screen.
-  Language      Auto, English, or Portugues (requires the matching ROM), or
-                an SMS Power! v2.6.1 script imported from SMS POWER!
-                TRANSLATION on the start screen: SMS EN, SMS LIT, SMS FR,
-                SMS FR EX, SMS PT, SMS ES, SMS CA, or SMS DE.
-                Applies as soon as Options closes, without restarting.
-  Sound         PSG (the US and Brazilian sound, the default) or FM (the
-                Japanese release's FM sound; requires the Japanese ROM).
-                Switches and saves at once, the music at the same point.
+  Language and translations
+    Choose Cartridge or SMS Power! with Left/Right and preview a choice.
+    Apply language saves it. In-game text changes on returning to play.
+    Install or update SMS Power! from the Language screen on the start screen.
+  Picture and sound
+    Choose widescreen scaling, the CRT TV filter, or PSG/FM audio.
+    FM requires the Japanese cartridge ROM.
+  Gameplay
+    Set encounters, experience and meseta, Automap, or the game windows.
+    For the Automap, press M (or X) in a dungeon.
+  Controls
+    Open keyboard and gamepad remapping.
 
 100% is the original game. Recommended pace: 25% Encounters, 400% EXP / Meseta
 (similar to the Nintendo Switch SEGA AGES easy mode).

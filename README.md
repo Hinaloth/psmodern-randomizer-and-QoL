@@ -21,7 +21,7 @@ cartridge — plus optional quality-of-life features that all start off.
 
 | Start screen | Options | Widescreen |
 | --- | --- | --- |
-| ![PSModern start screen](docs/images/start-screen.png) | ![In-game Options overlay in the cartridge's window style](docs/images/options.png) | ![A town in the 344x192 16:9 widescreen view](docs/images/widescreen.png) |
+| ![PSModern start screen](docs/images/start-screen.png) | ![In-game Options categories in the RPG-style window](docs/images/options.png) | ![A town in the 344x192 16:9 widescreen view](docs/images/widescreen.png) |
 
 <p align="center">
   <img src="docs/images/enhanced-battle.png" width="512" alt="Alis choosing a battle command against Medusa, with HP and MP shown for all four party members"><br>
@@ -59,13 +59,13 @@ controller `Y` while exploring):
   dungeons stay centered in their original `256x192` frame. Choose `ON` for
   sharp integer scaling or `FILL` to use more of the screen with light
   smoothing.
-- Turn on **CRT TV** in Options to give the
+- Choose **CRT TV** under **Picture and sound → Picture filter** to give the
   picture the phosphor grille and light spread of a colour TV tube. One
   switch works with Original, Enhanced and all widescreen settings.
 - **Fast-forward (`1x` / `2x` / `4x`):** press `Tab` (or `RB`) to speed up
   gameplay while keeping music and sound effects at normal tempo and pitch.
 - **Enhanced interface (experimental, untested):** optional UI mode
-  (`INTERFACE: ENHANCED` in Options) with a proportional font, spell costs and
+  (**Gameplay → Game windows → Enhanced**) with a proportional font, spell costs and
   effects, shop equipment comparisons, bag count, and EXP to the next level,
   using the same saves. This feature is experimental and has not been tested
   yet — switch back to `ORIGINAL` at any time.
@@ -83,7 +83,7 @@ controller `Y` while exploring):
   Spanish, Catalan and German ones itself; no native speaker has reviewed them
   yet, and corrections are welcome.
 - **Japanese FM soundtrack:** if you also own the Japanese cartridge, switch
-  between `PSG` and `FM` on the **SOUND** row at any time to hear its FM music
+  between `PSG` and `FM` under **Picture and sound → Music and effects** to hear its FM music
   and sound effects.
 - **Full control remapping:** keyboard and gamepad work together, and every key
   and button can be remapped from the in-game **Controls** screen.
@@ -108,7 +108,7 @@ Optional add-ons:
 - **SMS Power! scripts:** open **SMS POWER! TRANSLATION** on the start
   screen and choose **Download and install**. For manual installation, import
   **Source code (zip)** from the [official v2.6.1 release][sms-power-release]. Choose
-  a script in **Language**. English scripts imported with an earlier release
+  a script under **Language → SMS Power!** and confirm **Apply language**. English scripts imported with an earlier release
   keep working; import the ZIP again to add the other six.
 
 ### Windows
@@ -143,10 +143,10 @@ Optional add-ons:
 
 ### First launch
 
-On first launch, select your uncompressed `.sms` file in the file picker —
-PSModern remembers it from then on (Android keeps an internal copy). Pick
-**PLAY** (tap **1** on Android) on the start screen, or use **ADD ROM**,
-**LANGUAGE**, and **CONTROLS** to customize your setup.
+On first launch, use **Choose ROM file** to select your uncompressed
+`.sms` file. PSModern remembers it from then on (Android keeps an internal
+copy). Pick **Play** (tap **1** on Android) on the start screen, or use
+**Add ROM**, **Language**, and **Controls** to customize your setup.
 
 ### Saves
 

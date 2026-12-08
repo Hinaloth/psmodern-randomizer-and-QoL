@@ -531,3 +531,13 @@ the third succeeded. No play-test of the exact packages was held: the
 maintainer played a development build of the same code, and he authorized
 the release on 2026-12-07. Release tag `v1.8.0` points to `75d9b97`.
 [GitHub release](https://github.com/carbiecarbie/psmodern/releases/tag/v1.8.0)
+
+## Milestone 24 - RPG-style Options and setup (2026-12-08)
+
+Options has four categories and a shared cartridge and SMS Power! language
+picker. Setup, the launcher and the translation installer use the same
+RPG-style windows. The maintainer accepted the Windows play-test and asked
+for the first-run styling before closure. The final Windows build passed
+480 normal tests and 378 playthrough checks. The Android debug APK built
+for both ARM ABIs. Closing commit: **Close milestone 24 with RPG-style
+Options and setup**. [Milestone 24 results](milestone-24-plan.md)

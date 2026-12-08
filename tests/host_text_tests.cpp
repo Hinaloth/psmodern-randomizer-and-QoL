@@ -230,7 +230,7 @@ void credits() {
             const auto block=script_credits(script,S::launcher,language);
             check(block.size()<=launcher_lines,"launcher lines of "+name);
             const auto count=static_cast<unsigned>(block.size());
-            check(launcher_top(count)+launcher_step(count)*int(count-1)+glyph_height<=launcher_divider,
+            check(launcher_top+launcher_step(count)*int(count-1)+glyph_height<=launcher_divider,
                   "the launcher lines of "+name+" stay above the divider");
             std::vector<std::string_view> launcher;
             for (const auto& credit:block) {

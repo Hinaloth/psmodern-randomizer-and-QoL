@@ -255,18 +255,17 @@ void touch_menu_navigation() {
         screen.update(touch_menu_input({},touch.held(),{},false,true,false),now+=.1);
         return result;
     };
-    OptionsMenu menu;menu.open({},false);menu.update({},now);
+    OptionsMenu menu;menu.open({},false,LanguagePreference::native);menu.update({},now);
     tap(menu,Action::up);
-    check(menu.selected()==options_layout::crt_row && menu.first_visible()==2,"portrait touch wraps and scrolls to the last Options row");
+    check(menu.selected()==3 && menu.page()==OptionsPage::home,"portrait touch wraps through the category hub");
     tap(menu,Action::down);
-    check(menu.selected()==0 && menu.first_visible()==0,"portrait touch scrolls back");
+    check(tap(menu,Action::button1)==MenuAction::language,"portrait touch opens the language page");
     LanguageScreen language;language.open(LanguagePreference::native,true,true,Language::english,ScriptSet::english_pair());
     language.update({},now);
-    for(unsigned row=0;row<4;++row)tap(language,Action::down);
-    tap(language,Action::button1);
-    check(language.draft()==LanguagePreference::sms_literal,"portrait touch selects the fifth choice");
-    tap(language,Action::down);check(tap(language,Action::button1)==LanguageAction::save,"portrait touch can save the fifth choice");
-    tap(language,Action::down);check(tap(language,Action::button1)==LanguageAction::close,"portrait touch can cancel");
+    tap(language,Action::right);tap(language,Action::down);
+    check(language.draft()==LanguagePreference::sms_literal,"portrait touch previews literal English");
+    check(tap(language,Action::button1)==LanguageAction::none && tap(language,Action::button1)==LanguageAction::save,"portrait touch confirms explicitly");
+    check(tap(language,Action::button2)==LanguageAction::close,"portrait touch can cancel");
 }
 void resume_clock() {
     FrameClock clock(0);

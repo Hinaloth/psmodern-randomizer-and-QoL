@@ -395,262 +395,76 @@ void widescreen_driver(){
  }
 }
 // The encounter row visits 0, 25, 50, 100 and 200 in order, in both directions.
-void encounter_choices(){
- OptionsMenu menu;menu.open({},false);menu.update({},1);
- double now=2;
- for(unsigned expected:{200u,0u,25u,50u,100u}){menu.update({.right=true},now);now+=1;menu.update({},now);now+=1;check(menu.draft().encounter_percent==expected,"right walks the encounter choices");}
- for(unsigned expected:{50u,25u,0u,200u,100u}){menu.update({.left=true},now);now+=1;menu.update({},now);now+=1;check(menu.draft().encounter_percent==expected,"left walks the encounter choices back");}
- // A saved 50 from before the 25 choice opens on 50 and still steps to its neighbours.
- menu.open({50,400},false);menu.update({},now);now+=1;
- menu.update({.right=true},now);now+=1;menu.update({},now);now+=1;check(menu.draft().encounter_percent==100,"saved 50 steps to 100");
- menu.update({.left=true},now);now+=1;menu.update({},now);now+=1;menu.update({.left=true},now);now+=1;menu.update({},now);now+=1;
- check(menu.draft().encounter_percent==25,"saved 50 steps back to 25");
-}
-// The Language row (milestone 12): left and right step through the
-// preferences that have a ROM and hand each change to the owner at once.
-void language_row(){
- using P=LanguagePreference;
- OptionsMenu menu;double now=0;
- auto tap=[&](MenuInput input){menu.update({},now+=1);auto action=menu.update(input,now+=1);menu.update({},now+=1);return action;};
- menu.open({},false);menu.update({},now);
- check(menu.language_draft()==P::native,"the language defaults to AUTO");
- tap({.up=true});tap({.up=true});tap({.up=true});check(menu.selected()==options_layout::language_row,"up wraps through CRT and Sound to Language");
- check(tap({.right=true})==MenuAction::language && menu.language_draft()==P::english,"right: AUTO to ENGLISH, handed to the owner");
- menu.language_saved();
- check(tap({.right=true})==MenuAction::language && menu.language_draft()==P::portuguese,"right: ENGLISH to PORTUGUES");
- check(tap({.right=true})==MenuAction::language && menu.language_draft()==P::native,"right wraps to AUTO");
- check(tap({.left=true})==MenuAction::language && menu.language_draft()==P::portuguese,"left wraps back to PORTUGUES");
- check(menu.draft()==game::Options{} && !menu.automap_draft() && menu.widescreen_draft()==off,"the language leaves the other values alone");
- // Held: one change at once, the next after the repeat delay.
- menu.update({},now+=1);check(menu.update({.left=true},now+=1)==MenuAction::language && menu.update({.left=true},now+=.1)==MenuAction::none &&
-  menu.update({.left=true},now+=.3)==MenuAction::language && menu.language_draft()==P::native,"a held direction repeats like the other rows");
- // A failed save restores the previous preference and says so.
- tap({.right=true});check(menu.language_draft()==P::english,"draft before the failure");
- menu.language_failed(P::native);
- check(menu.language_draft()==P::native && menu.state(Language::english)=="SAVE FAILED - RETRY","a failed language save reverts and is shown");
- tap({.right=true});menu.language_saved();check(menu.state(Language::english)=="SAVES WHEN CHANGED" && menu.state_quiet(),"a saved retry clears the failure");
- // A preference without its ROM is skipped, and the explanation names the ROM.
- menu.set_language(P::native,{true,true,false});
- check(tap({.right=true})==MenuAction::language && menu.language_draft()==P::english && tap({.right=true})==MenuAction::language && menu.language_draft()==P::native,
-  "PORTUGUES without the BR ROM is skipped");
- check(!menu.available(options_layout::language_row,2) && menu.explanation_text(Language::english)[2]=="PORTUGUES NEEDS THE BR ROM.","the missing ROM is named");
- menu.set_language(P::english,{true,false,true});
- check(tap({.left=true})==MenuAction::language && menu.language_draft()==P::native,"a kept preference without its ROM can be left");
- check(tap({.right=true})==MenuAction::language && menu.language_draft()==P::portuguese,"and is not chosen again");
- menu.set_language(P::native,{true,false,false});
- check(tap({.right=true})==MenuAction::none && tap({.left=true})==MenuAction::none && menu.language_draft()==P::native,"with one choice nothing changes");
- // Leaving saves the other values as before; the language was saved already.
- menu.set_language(P::portuguese,{true,true,true});
- check(tap({.cancel=true})==MenuAction::apply && menu.language_draft()==P::portuguese,"leaving keeps the language");
- refuses([&]{menu.set_language(static_cast<P>(7),{true,true,true});});
-}
-// The Sound row (milestone 17): either direction switches PSG and FM when
-// FM can play, handing each change to the owner at once; without FM it shows
-// PSG, keeps the saved preference and says what FM lacks.
-void sound_row(){
- using S=SoundPreference;using A=SoundAvailability;namespace l=options_layout;
- OptionsMenu menu;double now=0;
- auto tap=[&](MenuInput input){menu.update({},now+=1);auto action=menu.update(input,now+=1);menu.update({},now+=1);return action;};
- menu.open({},false);menu.update({},now);
- check(menu.sound_draft()==S::psg && menu.current(l::sound_row)==0 && !menu.available(l::sound_row,1),"Sound defaults to PSG without the Japanese ROM");
- tap({.up=true});tap({.up=true});check(menu.selected()==l::sound_row,"up wraps past CRT to Sound");
- check(menu.choices(l::sound_row,Language::english)==std::vector<std::string>{"PSG","FM"} &&
-  menu.choices(l::sound_row,Language::portuguese)==std::vector<std::string>{"PSG","FM"},"the chips keep their names in both languages");
- check(OptionsMenu::label(l::sound_row,Language::english)=="SOUND" && OptionsMenu::label(l::sound_row,Language::portuguese)=="SOM","the Sound label");
- check(tap({.right=true})==MenuAction::none && tap({.left=true})==MenuAction::none && menu.sound_draft()==S::psg,"no FM without the Japanese ROM");
- auto lines=menu.explanation_text(Language::english);
- check(lines[0]=="PSG - US AND BRAZIL SOUND." && lines[1]=="FM - JAPANESE SOUND." && lines[2]=="FM NEEDS THE JAPANESE ROM.","the missing ROM is named");
- lines=menu.explanation_text(Language::portuguese);
- check(lines[0]=="PSG - SOM DOS EUA E BRASIL." && lines[1]=="FM - SOM JAPONES." && lines[2]=="FM PRECISA DA ROM JAPONESA.","the missing ROM is named in Portuguese");
- check(menu.state(Language::english)=="SAVES WHEN CHANGED" && menu.state(Language::portuguese)=="SALVA AO MUDAR" && menu.state_quiet(),"Sound saves when changed");
- // A saved FM without the ROM shows PSG and is kept.
- menu.set_sound(S::fm,A::no_rom);
- check(menu.current(l::sound_row)==0 && menu.sound_draft()==S::fm && tap({.right=true})==MenuAction::none && menu.sound_draft()==S::fm,"a saved FM is kept while it cannot play");
- menu.set_sound(S::fm,A::failed);
- check(menu.current(l::sound_row)==0 && !menu.available(l::sound_row,1) && menu.explanation_text(Language::english)[2]=="FM OFF UNTIL POWER CYCLE." &&
-  menu.explanation_text(Language::portuguese)[2]=="FM DESLIGADO ATE REINICIAR.","a stopped engine says FM is off until power cycle");
- check(tap({.left=true})==MenuAction::none,"no FM while its engine is stopped");
- // FM stopping while Options is open: the shown value falls back to PSG at
- // once, the saved FM and a save failure on screen stay.
- menu.set_sound(S::fm,A::available);menu.sound_failed(S::fm);
- check(menu.current(l::sound_row)==1 && !menu.state_quiet(),"FM shown, with a failed save on screen");
- menu.sound_available(A::failed);
- check(menu.current(l::sound_row)==0 && !menu.available(l::sound_row,1) && menu.sound_draft()==S::fm &&
-  menu.state(Language::english)=="SAVE FAILED - RETRY" && menu.explanation_text(Language::english)[2]=="FM OFF UNTIL POWER CYCLE.","FM stopping inside Options");
- check(tap({.left=true})==MenuAction::none && tap({.right=true})==MenuAction::none && menu.sound_draft()==S::fm,"no switch, the saved FM kept");
- menu.sound_available(A::available);
- check(menu.current(l::sound_row)==1 && menu.sound_draft()==S::fm,"FM shown again when it returns");
- refuses([&]{menu.sound_available(static_cast<A>(7));});
- // With FM: either direction switches and is handed to the owner.
- menu.set_sound(S::psg,A::available);
- check(menu.explanation_text(Language::english)[2]=="PSG IS THE ORIGINAL." && menu.explanation_text(Language::portuguese)[2]=="O ORIGINAL E PSG.","PSG is the original");
- check(tap({.right=true})==MenuAction::sound && menu.sound_draft()==S::fm && menu.current(l::sound_row)==1,"right: PSG to FM, handed to the owner");
- menu.sound_saved();
- check(tap({.right=true})==MenuAction::sound && menu.sound_draft()==S::psg,"right wraps back to PSG");
- check(tap({.left=true})==MenuAction::sound && menu.sound_draft()==S::fm,"left switches too");
- check(menu.draft()==game::Options{} && !menu.automap_draft() && menu.widescreen_draft()==off && menu.language_draft()==LanguagePreference::native,"Sound leaves the other values alone");
- // Held: one change at once, the next after the repeat delay.
- menu.update({},now+=1);check(menu.update({.left=true},now+=1)==MenuAction::sound && menu.update({.left=true},now+=.1)==MenuAction::none &&
-  menu.update({.left=true},now+=.3)==MenuAction::sound && menu.sound_draft()==S::fm,"a held direction repeats like the other rows");
- // A failed save restores the previous preference and says so.
- tap({.right=true});check(menu.sound_draft()==S::psg,"draft before the failure");
- menu.sound_failed(S::fm);
- check(menu.sound_draft()==S::fm && menu.current(l::sound_row)==1 && menu.state(Language::english)=="SAVE FAILED - RETRY" && !menu.state_quiet(),"a failed sound save reverts and is shown");
- tap({.right=true});menu.sound_saved();check(menu.state(Language::english)=="SAVES WHEN CHANGED" && menu.state_quiet(),"a saved retry clears the failure");
- // The routine options' pending state shows on their rows, not on Sound's.
- menu.open({},true);menu.set_sound(S::psg,A::available);menu.update({},now+=1);
- check(menu.state(Language::english)=="SAVED - WAITING" && !menu.state_quiet(),"pending on a routine row");
- tap({.up=true});tap({.up=true});check(menu.selected()==l::sound_row && menu.state(Language::english)=="SAVES WHEN CHANGED" && menu.state_quiet(),"Sound says how it saves");
- tap({.up=true});check(menu.selected()==l::language_row && menu.state(Language::english)=="SAVES WHEN CHANGED","so does Language");
- check(tap({.cancel=true})==MenuAction::apply && menu.sound_draft()==S::psg,"leaving keeps the sound");
- refuses([&]{menu.set_sound(static_cast<S>(7),A::available);});
- refuses([&]{menu.set_sound(S::psg,static_cast<A>(7));});
-}
-// Layout in tiles, both languages, without the ROM: every label and value
-// fits its window, the values window stays on the screen and above the
-// explanation window, every explanation and state line fits.
-void layout(){
- namespace l=options_layout;using menu_style::TileWindow;
- auto inside=[](const TileWindow& outer,const TileWindow& inner){return inner.column>=outer.column && inner.row>=outer.row &&
-  inner.column+inner.width<=outer.column+outer.width && inner.row+inner.height<=outer.row+outer.height;};
- const TileWindow screen{0,0,menu_style::columns,menu_style::rows};
- OptionsMenu labels;
- check(labels.choices(2,Language::english)==std::vector<std::string>{"OFF","ON"} &&
-       labels.choices(2,Language::portuguese)==std::vector<std::string>{"NAO","SIM"},"Automap keeps two localized choices");
- check(labels.choices(3,Language::english)==std::vector<std::string>{"OFF","ON","FILL"},"English widescreen choices");
- check(labels.choices(3,Language::portuguese)==std::vector<std::string>{"NAO","SIM","TOTAL"},"Portuguese widescreen choices");
- check(OptionsMenu::explanation(3,Language::english)==std::array<std::string_view,3>{
-       "ON - MORE MAP AT THE SIDES.","FILL - TO THE EDGE, SOFTER.","OFF IS THE ORIGINAL."},"English widescreen help lines");
- check(OptionsMenu::explanation(3,Language::portuguese)==std::array<std::string_view,3>{
-       "SIM - MAIS MAPA NAS LATERAIS","TOTAL - ATE A BORDA, SUAVE.","O ORIGINAL E NAO."},"Portuguese widescreen help lines");
- check(inside(screen,l::list) && inside(screen,l::explanation) && l::list.row+l::list.height<=l::explanation.row,"list and explanation on the screen, apart");
- check(l::list.height==l::line_step*int(l::visible_rows)+1 && l::line_row(0)==l::list.row+1,"a line every two tile rows, as the game's windows");
- check(l::explanation.height==l::line_step*int(l::explanation_lines+1)+1 && l::state_row==l::explanation.row+1+l::line_step*int(l::explanation_lines),"three lines and the state line");
- check(int(l::line_limit)<=l::explanation.width-2,"explanation lines fit the window");
- for(auto language:{Language::english,Language::portuguese})
- for(bool pending:{false,true})
- for(auto choices:{game::Options{},game::Options{25,400},game::Options{50,200},game::Options{200,100}})
- for(bool on:{false,true})for(unsigned preference=0;preference<3;++preference) {
-  OptionsMenu menu;menu.open(choices,pending,on,on ? WidescreenMode::off : WidescreenMode::fill);
-  menu.set_language(LanguagePreference(preference),{true,preference!=2,preference!=1});
-  menu.set_sound(on ? SoundPreference::fm : SoundPreference::psg,SoundAvailability(preference));
-  const auto state=menu.state(language);
-  check(!state.empty() && state.size()<=l::line_limit,"the state line fits");
-  menu.failed();check(menu.state(language).size()<=l::line_limit,"the failure line fits");
-  menu.open(choices,pending,on,on ? WidescreenMode::off : WidescreenMode::fill);menu.update({},0);
-  for(unsigned row=0;row<l::rows;++row) {
-   check(menu.selected()==row,"walking the rows");
-   const auto label=OptionsMenu::label(row,language);const auto values=menu.choices(row,language);
-   // Label, a blank column, the value right-aligned against the right border.
-   std::size_t longest=0;for(const auto& value:values)longest=std::max(longest,value.size());
-   check(label.size()+(values.empty() ? 0 : 1+longest)<=std::size_t(l::list.width-2),"the label and its value fit the list");
-   check(values.empty()==(row==l::controls_row),"every row but Controls has values");
-   const auto window=menu.values_window(language);
-   check(window.has_value()==!values.empty(),"a values window for every row with values");
-   if(window) {
-    check(window->column==l::values_column && window->width==l::values_width && window->height==l::line_step*int(values.size())+1,"the values window's size");
-    // Its first choice on the row's line, or moved up whole lines only as far as needed to end with the list.
-    check((window->row+1-l::line_row(0))%l::line_step==0 && window->row<=l::line_row(row-menu.first_visible())-1 && window->row+window->height>=l::line_row(row-menu.first_visible())+1 &&
-     (window->row==l::line_row(row-menu.first_visible())-1 || window->row+window->height+l::line_step>l::list.row+l::list.height),"the values window sits beside the row");
-    check(inside(screen,*window) && window->row+window->height<=l::list.row+l::list.height,"the values window stays on the screen, apart from the explanation");
-    check(longest<=std::size_t(window->width-2) && menu.current(row)<values.size(),"every value fits the values window");
-   }
-   for(const auto& line:menu.explanation_text(language)) {
-    check(!line.empty() && line.size()<=l::line_limit,"explanation line fits");
-    for(char c:line)check((c>='A'&&c<='Z')||(c>='0'&&c<='9')||std::string_view(" .,%/-").find(c)!=std::string_view::npos,"explanations use plain uppercase");
-   }
-   menu.update({.down=true},1+row*2.0);menu.update({},2+row*2.0);
-  }
+struct MenuRig {
+ OptionsMenu menu;
+ double now=0;
+ explicit MenuRig(OptionsValues values={},LanguagePreference language=LanguagePreference::native) {
+  menu.open(values,false,language);menu.update({},now++);
  }
- check(OptionsMenu::label(1,Language::english)=="EXP / MESETA" && OptionsMenu::label(1,Language::portuguese)=="EXP / MESETA" &&
-  OptionsMenu::label(3,Language::english)=="WIDESCREEN" && OptionsMenu::label(3,Language::portuguese)=="WIDESCREEN","the short labels");
- // The old suffixes left the values for the explanations.
- OptionsMenu menu;menu.open({25,400},false);
- check(menu.choices(0,Language::english)[menu.current(0)]=="25%" && menu.choices(1,Language::english)[menu.current(1)]=="400%","plain percentages");
- check(OptionsMenu::explanation(0,Language::english)[2]=="25% IS RECOMMENDED." && OptionsMenu::explanation(1,Language::english)[2]=="400% IS RECOMMENDED.","recommendations in the explanations");
- check(game::switch_like_encounter_percent==25 && game::switch_like_experience_percent==400,"the recommended values named in the texts");
-}
-void navigation(){
- OptionsMenu menu;menu.open({},false);
- check(menu.update({.accept=true},0)==MenuAction::none,"opening held buttons consumed");menu.update({},1);
- menu.update({.right=true},2);check(menu.draft().encounter_percent==200,"right cycles encounter choices");
- menu.update({.right=true},2.1);check(menu.draft().encounter_percent==200,"held input delay");
- menu.update({.right=true},2.4);check(menu.draft().encounter_percent==0,"held repeat bounded");menu.update({},3);
- menu.update({.down=true},4);menu.update({},5);menu.update({.right=true},6);check(menu.draft().experience_percent==200,"XP choices");
- check(menu.update({.accept=true},6.1)==MenuAction::apply,"confirm persists from experience row");
- menu.update({},6.2);menu.update({.down=true},6.3);check(menu.selected()==2 && !menu.automap_draft(),"third row is the automap switch, off by default");
- menu.update({},6.31);menu.update({.right=true},6.32);check(menu.automap_draft() && menu.draft()==game::Options{0,200},"right turns the automap on and leaves the rates");
- menu.update({},6.33);menu.update({.left=true},6.34);check(!menu.automap_draft(),"left turns it off");
- menu.update({},6.35);menu.update({.left=true},6.36);check(menu.automap_draft(),"either direction toggles");
- check(menu.update({.accept=true},6.37)==MenuAction::apply,"confirm from the automap row");
- menu.update({},6.375);menu.update({.down=true},6.376);check(menu.selected()==3 && menu.widescreen_draft()==off,"the fourth row is the widescreen switch, off by default");
- auto cycle=[&](MenuInput direction,std::array<WidescreenMode,3> expected) {
-  double time=6.376;
-  for(const auto mode:expected) {
-   menu.update({},time+=.0005);menu.update(direction,time+=.0005);
-   check(menu.widescreen_draft()==mode && menu.current(3)==std::size_t(mode),
-         direction.right ? "right cycles OFF, ON, FILL" : "left reverses the widescreen cycle");
-  }
- };
- cycle({.right=true},{on,fill,off});
- cycle({.left=true},{fill,on,off});
- menu.update({},6.380);menu.update({.left=true},6.382);
- check(menu.widescreen_draft()==fill && menu.automap_draft() && menu.draft()==game::Options{0,200},"widescreen cycles leave the other drafts alone");
- check(menu.update({.accept=true},6.383)==MenuAction::apply,"confirm from the widescreen row");
- menu.update({},6.384);menu.update({.down=true},6.385);
- check(menu.selected()==options_layout::interface_row && menu.interface_draft()==InterfaceMode::original,"Interface defaults to ORIGINAL");
- menu.update({},6.386);menu.update({.right=true},6.387);
- check(menu.interface_draft()==InterfaceMode::enhanced,"Interface changes to ENHANCED");
- menu.update({},6.388);menu.update({.down=true},6.389);
- check(menu.selected()==options_layout::controls_row,"Interface is followed by Controls");
- menu.update({},6.391);menu.update({.right=true},6.392);menu.update({},6.393);menu.update({.left=true},6.394);
- check(menu.automap_draft() && menu.widescreen_draft()==fill && menu.draft()==game::Options{0,200} && menu.language_draft()==LanguagePreference::native,"left and right do nothing on CONTROLS");
- menu.update({},6.395);menu.update({.down=true},6.396);check(menu.selected()==options_layout::language_row,"Language follows Controls");
- menu.update({},6.397);check(menu.update({.accept=true},6.398)==MenuAction::apply,"accept on Language saves and leaves, as on the value rows");
- menu.update({},6.399);menu.update({.down=true},6.40);check(menu.selected()==options_layout::sound_row && menu.first_visible()==1,"Sound scrolls into view");
- menu.update({},6.401);menu.update({.right=true},6.402);menu.update({},6.403);menu.update({.left=true},6.404);
- check(menu.sound_draft()==SoundPreference::psg,"without the Japanese ROM left and right leave Sound on PSG");
- menu.update({},6.405);check(menu.update({.accept=true},6.406)==MenuAction::apply,"accept on Sound saves and leaves, as on the value rows");
- menu.update({},6.407);menu.update({.down=true},6.408);
- check(menu.selected()==options_layout::crt_row && !menu.crt_draft() && menu.first_visible()==2,"CRT is the last row and defaults off");
- menu.update({},6.409);check(menu.update({.right=true},6.410)==MenuAction::crt && menu.crt_draft(),"CRT applies immediately");
- menu.crt_failed(false);check(!menu.crt_draft() && !menu.state_quiet(),"failed CRT save restores the old setting");
- menu.update({},6.411);check(menu.update({.left=true},6.412)==MenuAction::crt && menu.crt_draft(),"left retries the CRT toggle");
- menu.set_crt(true);check(menu.state_quiet(),"saved CRT choice clears the error");
- menu.update({},6.413);menu.update({.down=true},6.414);check(menu.selected()==0 && !menu.first_visible(),"nine rows wrap down to the first page");
- menu.update({},6.415);menu.update({.up=true},6.416);check(menu.selected()==options_layout::crt_row && menu.first_visible()==2,"wrap up to CRT");
- menu.update({},6.417);menu.update({.up=true},6.418);check(menu.selected()==options_layout::sound_row,"up from CRT reaches Sound");
- menu.update({},6.421);menu.update({.up=true},6.422);check(menu.selected()==options_layout::language_row,"up reaches Language");
- menu.update({},6.43);menu.update({.up=true},6.44);check(menu.selected()==options_layout::controls_row,"up reaches Controls");
- menu.update({},6.445);menu.update({.up=true},6.446);
- menu.update({},6.45);menu.update({.up=true},6.46);menu.update({},6.47);menu.update({.up=true},6.48);menu.update({},6.49);menu.update({.up=true},6.50);
- menu.update({},6.501);menu.update({.up=true},6.502);
- check(menu.selected()==0 && !menu.first_visible(),"up reaches the first row");
- menu.update({},6.51);check(menu.update({.map=true},6.52)==MenuAction::none,"the map key does nothing in Options");
- menu.update({},6.53);check(menu.update({.accept=true},6.54)==MenuAction::apply,"confirm persists from encounter row");
- menu.update({},6.6);check(menu.update({.toggle=true},6.7)==MenuAction::apply,"options toggle saves draft on exit");
- // (Milestone 14 removed the read-only Options state with --no-routines.)
- menu.open({},false);menu.update({},10);menu.update({.right=true},10.1);menu.update({},10.2);menu.update({.up=true},10.3);
- menu.update({},10.31);menu.update({.up=true},10.32);menu.update({},10.33);menu.update({.up=true},10.34);
- menu.update({},10.35);menu.update({.up=true},10.36);
- check(menu.selected()==options_layout::controls_row && menu.update({.accept=true},10.4)==MenuAction::controls,"accept on Controls opens Controls");
- menu.resume();check(menu.visible() && menu.selected()==options_layout::controls_row && menu.draft().encounter_percent==200,"resume keeps row and draft");
- check(menu.update({.toggle=true},10.5)==MenuAction::none && menu.update({.accept=true},10.6)==MenuAction::none,"resume waits for neutral input");
- menu.update({},10.7);check(menu.update({.accept=true},10.8)==MenuAction::controls,"re-armed after resume");
- menu.resume();menu.update({},10.9);check(menu.update({.toggle=true},11)==MenuAction::apply,"Options saves on exit after round trip");
- // Both exit bindings save all three displayed values from every row,
- // including the child-screen entries.
- for(bool toggle:{false,true})for(unsigned row=0;row<options_layout::rows;++row) {
-  menu.open({50,400},false,true,fill);menu.update({},20);
-  menu.update({.right=true},21);menu.update({},22);
-  for(unsigned i=0;i<row;++i){menu.update({.down=true},23+i*2);menu.update({},24+i*2);}
-  const MenuInput exit=toggle ? MenuInput{.toggle=true} : MenuInput{.cancel=true};
-  check(menu.update(exit,40)==MenuAction::apply,"exit saves from every editable row");
-  check(menu.draft()==game::Options{100u,400} && menu.automap_draft() && menu.widescreen_draft()==fill,"exit retains the displayed rates, automap and widescreen");
+ MenuAction tap(MenuInput input) {
+  const auto action=menu.update(input,now++);
+  menu.update({},now++);
+  return action;
  }
+ void gameplay() {tap({.down=true});tap({.down=true});tap({.accept=true});}
+ void audiovisual() {tap({.down=true});tap({.accept=true});}
+};
+void encounter_choices() {
+ MenuRig rig;
+ rig.gameplay();
+ for(unsigned expected:{200u,0u,25u,50u,100u}) {
+  rig.tap({.right=true});check(rig.menu.draft().rates.encounter_percent==expected,"right walks the encounter choices");
+ }
+ for(unsigned expected:{50u,25u,0u,200u,100u}) {
+  rig.tap({.left=true});check(rig.menu.draft().rates.encounter_percent==expected,"left walks the encounter choices");
+ }
+ MenuRig saved({.rates={50,400}});saved.gameplay();saved.tap({.left=true});
+ check(saved.menu.draft().rates==game::Options{25,400},"old preferences retain their meaning");
+}
+void navigation() {
+ MenuRig rig;
+ check(rig.tap({.accept=true})==MenuAction::language,"hub opens language picker");
+ rig.menu.resume();rig.menu.update({},rig.now++);
+ rig.tap({.up=true});
+ check(rig.tap({.accept=true})==MenuAction::controls,"hub opens controls");
+ rig.menu.resume();rig.menu.update({},rig.now++);
+ check(rig.menu.page()==OptionsPage::home && rig.menu.selected()==3,"return keeps category focus");
+ rig.tap({.up=true});rig.tap({.accept=true});
+ check(rig.menu.page()==OptionsPage::gameplay,"category opens Gameplay");
+ rig.tap({.right=true});rig.tap({.down=true});rig.tap({.right=true});
+ rig.tap({.down=true});rig.tap({.right=true});
+ rig.tap({.down=true});rig.tap({.right=true});
+ check(rig.menu.draft().rates==game::Options{200,200} && rig.menu.draft().automap &&
+       rig.menu.draft().interface_mode==InterfaceMode::enhanced,"all gameplay changes are staged");
+ rig.tap({.down=true});
+ check(rig.tap({.accept=true})==MenuAction::apply && rig.menu.shared_changed(),"only Save hands the draft to the owner");
+ rig.menu.failed();check(rig.tap({.accept=true})==MenuAction::apply,"failed page stays ready to retry");
+ rig.menu.shared_saved();rig.menu.saved(false);rig.menu.update({},rig.now++);
+ check(rig.menu.page()==OptionsPage::home && rig.menu.selected()==2 && !rig.menu.shared_changed(),"save returns to the original category");
+ rig.tap({.accept=true});rig.tap({.left=true});rig.tap({.cancel=true});
+ check(rig.menu.draft().rates==game::Options{200,200} && !rig.menu.shared_changed(),"Back discards new edits only");
+ check(rig.tap({.cancel=true})==MenuAction::close,"Back at the hub returns to play");
+ MenuRig translated({},LanguagePreference::sms_spanish);translated.gameplay();translated.tap({.up=true});translated.tap({.up=true});
+ translated.tap({.right=true});check(translated.menu.draft().interface_mode==InterfaceMode::original,"the script lock preserves the stored interface mode");
  InputRelease release;release.consume();FrameInput held;held.pause=true;held.reset=true;held.pads[0].one=true;
  auto consumed=release.filter(held);check(!consumed.pause&&!consumed.reset&&!consumed.pads[0].one,"menu pause reset actions consumed");
  release.filter({});check(release.filter(held).pause,"fresh game input restored");
+}
+void sound_row() {
+ MenuRig rig;
+ rig.audiovisual();
+ rig.menu.sound_available(SoundAvailability::available);
+ rig.tap({.right=true});rig.tap({.down=true});rig.tap({.right=true});rig.tap({.down=true});rig.tap({.right=true});
+ check(rig.menu.draft().widescreen==WidescreenMode::on && rig.menu.crt_changed() && rig.menu.sound_changed(),
+       "picture, filter, and FM are staged");
+ rig.tap({.down=true});
+ check(rig.tap({.accept=true})==MenuAction::apply,"the picture page has an explicit Save");
+ rig.menu.shared_saved();rig.menu.crt_saved();rig.menu.failed();
+ check(!rig.menu.shared_changed() && !rig.menu.crt_changed() && rig.menu.sound_changed(),"retry retains already published settings");
+ rig.tap({.accept=true});rig.menu.sound_saved();rig.menu.saved(false);
+ rig.menu.update({},rig.now++);rig.tap({.accept=true});rig.tap({.up=true});rig.tap({.up=true});
+ rig.menu.sound_available(SoundAvailability::failed);rig.tap({.right=true});
+ check(!rig.menu.sound_changed() && rig.menu.draft().sound==SoundPreference::fm,"a failed engine keeps the saved FM preference");
 }
 using Frame=std::vector<std::uint32_t>;
 void write_frame(const std::filesystem::path& folder,const std::string& name,const Frame& pixels){
@@ -659,93 +473,26 @@ void write_frame(const std::filesystem::path& folder,const std::string& name,con
  f<<"P6\n256 192\n255\n";for(auto pixel:pixels)for(unsigned shift:{16,8,0})f.put(char((pixel>>shift)&255));
  check(bool(f),"frame written");
 }
-// Every lit pixel of the text drawn alone is in the frame, in that colour.
-bool shows(const Frame& frame,const RomFont& font,int column,int row,std::string_view text,std::uint32_t color){
- Frame own(256*192,0);menu_style::text(own,font,column,row,text,color);
- bool any=false;
- for(std::size_t i=0;i<own.size();++i)if(own[i]){any=true;if(frame[i]!=color)return false;}
- return any;
-}
-// The real screen with the cartridge font: every row selected, both
-// languages, every state; pixels outside the windows are the game's.
-void options_frames(const RomFont& font,const std::filesystem::path& output){
- namespace l=options_layout;using namespace menu_style;
- constexpr std::uint32_t backdrop=0xff123456;
- // The host opens its list, choices and explanation one tile row per
- // game frame. Check exposed interiors as well as untouched background.
- {
-  OptionsMenu opening;
-  opening.open({},false);
-  const auto values=*opening.values_window(Language::english);
-  const int after_choices=l::list.height+values.height;
-  for(int rows=0;rows<=after_choices+l::explanation.height;++rows) {
-   Frame image(256*192,backdrop);
-   opening.render(image,font,Language::english,rows);
-   for(int y=0;y<192;++y)for(int x=0;x<256;++x) {
-    const bool in_list=l::list.contains(x,y) && y/8-l::list.row<rows;
-    const bool in_values=values.contains(x,y) && y/8-values.row<rows-l::list.height;
-    const bool in_help=l::explanation.contains(x,y) && y/8-l::explanation.row<rows-after_choices;
-    check((image[y*256+x]!=backdrop)==(in_list || in_values || in_help),"partial Options windows out of order");
-   }
-  }
- }
- struct State {const char* name;bool pending,failed,language_failed,sound_failed;};
- constexpr State states[]{{"normal",false,false,false,false},{"pending",true,false,false,false},{"failed",false,true,false,false},
-  {"language-failed",false,false,true,false},{"sound-failed",false,false,false,true}};
- for(auto language:{Language::english,Language::portuguese}) {
-  const std::string suffix=language==Language::english ? "-en" : "-pt";
-  for(const auto& state:states)for(unsigned row=0;row<l::rows;++row)for(bool missing:{false,true}) {
-   OptionsMenu menu;menu.open({25,400},state.pending,true,fill);
-   menu.set_language(LanguagePreference::english,{true,true,!missing});
-   menu.set_sound(SoundPreference::fm,missing ? SoundAvailability::no_rom : SoundAvailability::available);
-   if(state.failed)menu.failed();
-   if(state.language_failed)menu.language_failed(LanguagePreference::english);
-   if(state.sound_failed)menu.sound_failed(SoundPreference::fm);
-   menu.update({},0);for(unsigned i=0;i<row;++i){menu.update({.down=true},1+2.0*i);menu.update({},2+2.0*i);}
-   Frame pixels(256*192,backdrop);menu.render(pixels,font,language);
-   for(int y=0;y<192;++y)for(int x=0;x<256;++x) {
-    const auto p=pixels[y*256+x];
-    if(!menu.drawn(x,y,language))check(p==backdrop,"Options draws only inside its windows");
-    else check(p==black||p==white||p==grey||p==yellow||p==dim,"Options uses black, white, grey, yellow and dark grey");
-   }
-   // The middle of the screen shows the game.
-   for(int y=0;y<8*l::explanation.row;++y)for(int x=0;x<256;++x)
-    if(y>=8*(l::list.row+l::list.height) || x>=8*(l::values_column+l::values_width))check(pixels[y*256+x]==backdrop,"the scene shows at the right and between the windows");
-   // Labels and grey values in the list, the cursor in its left border.
-   for(unsigned r=menu.first_visible();r<menu.first_visible()+l::visible_rows;++r) {
-    check(shows(pixels,font,l::list.column+1,l::line_row(r-menu.first_visible()),OptionsMenu::label(r,language),white),"list label");
-    const auto values=menu.choices(r,language);
-    if(!values.empty()) {
-     const auto value=menu.inline_value(r,language);
-     check(shows(pixels,font,l::list.column+l::list.width-1-int(value.size()),l::line_row(r-menu.first_visible()),value,grey),"the current value repeated in grey");
-    }
-   }
-   Frame cursor(256*192,backdrop);menu_style::window(cursor,font,l::list,l::line_row(row-menu.first_visible()));
-   for(int y=8*l::list.row;y<8*(l::list.row+l::list.height);++y)for(int x=8*l::list.column;x<8*(l::list.column+1);++x)
-    check(pixels[y*256+x]==cursor[y*256+x],"the cursor sits in the list's border on the selected row");
-   // The values window: current yellow, the others grey (dark grey without their ROM).
-   if(const auto window=menu.values_window(language)) {
-    const auto values=menu.choices(row,language);
-    for(std::size_t i=0;i<values.size();++i)
-     check(shows(pixels,font,window->column+window->width-1-int(values[i].size()),window->row+1+l::line_step*int(i),values[i],
-      i==menu.current(row) ? yellow : menu.available(row,i) ? grey : dim),"a choice in the values window");
-   } else check(row==l::controls_row,"only Controls has no values window");
-   const auto lines=menu.explanation_text(language);
-   for(unsigned i=0;i<l::explanation_lines;++i)check(shows(pixels,font,l::explanation.column+1,l::explanation.row+1+l::line_step*int(i),lines[i],white),"explanation line");
-   const bool quiet=!state.failed && !state.language_failed && !state.sound_failed && (!state.pending || row==l::language_row || row==l::sound_row || row==l::crt_row);
-   check(menu.state_quiet()==quiet,"quiet only for how saving works");
-   check(shows(pixels,font,l::explanation.column+1,l::state_row,menu.state(language),quiet ? grey : white),"the state line");
-   for(const auto& line:lines)for(char c:line)check(font.supports(c),"explanation in the ROM font");
-   for(char c:menu.state(language))check(font.supports(c),"state in the ROM font");
-   for(unsigned r=0;r<l::rows;++r){for(char c:OptionsMenu::label(r,language))check(font.supports(c),"label in the ROM font");
-    for(const auto& value:menu.choices(r,language))for(char c:value)check(font.supports(c),"value in the ROM font");}
-   if(!missing && (std::string_view(state.name)=="normal" || row==0))
-    write_frame(output,"options"+suffix+"-row"+std::to_string(row)+(std::string_view(state.name)=="normal" ? "" : "-"+std::string(state.name)),pixels);
-   if(missing && row==l::language_row && std::string_view(state.name)=="normal")write_frame(output,"options"+suffix+"-language-no-br",pixels);
-   if(missing && row==l::sound_row && std::string_view(state.name)=="normal")write_frame(output,"options"+suffix+"-sound-no-jp",pixels);
-  }
+void options_frames(const std::filesystem::path& output) {
+ for(const auto language:{Language::english,Language::portuguese}) {
+  const std::string prefix=language==Language::english ? "en-" : "pt-";
+  auto render=[&](const MenuRig& rig,const std::string& name) {
+   constexpr std::uint32_t backdrop=0xff123456;
+   Frame pixels(256*192,backdrop);
+   rig.menu.render(pixels,language);
+   check(pixels[7*256+15]==settings_style::panel,"RPG window uses its violet background");
+   for(int y=0;y<192;++y)for(int x=0;x<256;++x)
+    if(x<8 || x>=248 || y<5 || y>=187)check(pixels[y*256+x]==backdrop,"Options preserves the game outside the frame");
+   write_frame(output,prefix+name,pixels);
+  };
+  MenuRig game({.rates={25,400},.automap=true});render(game,"options");
+  game.gameplay();render(game,"gameplay");
+  game.tap({.up=true});game.menu.failed();render(game,"save-failed");
+  MenuRig picture({.widescreen=WidescreenMode::fill});picture.audiovisual();render(picture,"picture-sound");
+  picture.tap({.down=true});picture.tap({.down=true});render(picture,"fm-unavailable");
  }
 }
+
 void rom(const char* path,const char* output){
  std::ifstream file(path,std::ios::binary);auto bytes=std::make_shared<Memory::Rom>(std::istreambuf_iterator<char>(file),std::istreambuf_iterator<char>());RomFont font(*bytes);
  for(char c='A';c<='Z';++c)check(font.supports(c),"missing uppercase menu glyph");
@@ -785,7 +532,7 @@ void rom(const char* path,const char* output){
    check(pixels[(40+tile_y*8+y)*256+24+tile_x*8+x]==(color==2 ? 0xffffffff : 0xff000000),"window/cursor differs from original loaded VRAM");
   }
  }
- options_frames(font,output ? std::filesystem::path(output) : std::filesystem::path());
+ options_frames(output ? std::filesystem::path(output) : std::filesystem::path());
  Temporary temp;FrameDriver app(bytes,SaveStore(temp.path,identify_digest(sha1(*bytes))));
  check(!app.choose_options({50,400}),"real ROM Apply");app.machine().cpu().pc.uint16_value=0xaf;app.run({});check(app.effective_options()==game::Options{50,400},"real ROM dispatcher applies");
 }
@@ -811,6 +558,6 @@ int main(int argc,char**argv){
     try{
  if(argc==4 && std::string_view(argv[1])=="--crash-worker")return crash_worker(argv[2],argv[3]);
  if(argc>1){if(!std::filesystem::is_regular_file(argv[1]))return 77;scaffold.emplace(oracle::Scaffold::originals);rom(argv[1],argc>2?argv[2]:nullptr);}
- else{scaffold.emplace(oracle::Scaffold::authored);codec();interface_codec();interface_persistence();settings_durability();persistence();widescreen_rotation();failures();driver();widescreen_driver();encounter_choices();navigation();language_row();sound_row();layout();}
+ else{scaffold.emplace(oracle::Scaffold::authored);codec();interface_codec();interface_persistence();settings_durability();persistence();widescreen_rotation();failures();driver();widescreen_driver();encounter_choices();navigation();sound_row();}
  std::cout<<"Options tests passed.\n";return 0;
  }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

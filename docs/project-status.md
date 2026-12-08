@@ -1,13 +1,9 @@
 # PSModern - Project Status
 
-**Milestone 23 was completed and accepted on 2026-12-06.** Besides the two
-English scripts, the imported SMS Power! v2.6.1 source ZIP now gives six
-more scripts on either cartridge: French, French with added lore, Brazilian
-Portuguese, Spanish, Catalan and German. The Enhanced interface shows its
-own in-play text in the script's language. It also fixes, for every
-language, the slot window and save dialogue that stayed on the screen after
-the first save into an unused slot.
-[Milestone 23 results](milestone-23-plan.md)
+**Milestone 24 was completed and accepted on 2026-12-08.** Options are
+grouped into four RPG-style categories. The launcher and Options share the
+language picker, and the first-launch setup, start screen and SMS Power!
+installer share the new layout. [Milestone 24 results](milestone-24-plan.md)
 
 The latest published release, **1.8.0** (2026-12-07), makes the optional
 widescreen fit 16:10 screens on Windows and macOS (issue 15) and changes
@@ -45,15 +41,14 @@ look (Options, Controls, start) and no feature of the game: with every option
 off the game plays and looks as it did. Milestone 19 played the whole story
 on both cartridges in the tests, one route each, without a stop.
 
-- **On Android**, open PSModern and select a supported cartridge in the system
-  file picker. The app remembers an imported copy. Play in portrait or
-  landscape using the cartridge-style touch controls or a controller.
+- **On Android**, tap **Choose ROM file** in setup and select a supported
+  cartridge in the system picker. The app remembers an imported copy. Play
+  in portrait or landscape using the cartridge-style touch controls or a controller.
   [Android controls](player-controls.md#android-touch-controls) explains the layout.
-- **On Windows**, double-click `psmodern.exe` to reach the start screen: the
-  first time, pick an uncompressed `.sms` file of the US Rev-A or the
-  Brazilian Tec Toy cartridge; it is remembered, and any other file is refused
-  with a message. One PLAY entry starts the game; ADD ROM makes the other
-  language available; the start screen opens Controls and Language. Or run
+- **On Windows**, double-click `psmodern.exe`. In setup, choose the
+  uncompressed `.sms` file of the US Rev-A or Brazilian Tec Toy cartridge.
+  The start screen remembers it. **Play** starts the game, **Add ROM** can
+  add the other cartridge, and **Language** opens the shared picker. Or run
   `psmodern.exe <rom-path>` from a terminal. See
   [development](development.md#start-screen).
 - **Picture and sound:** the original 256x192 picture, scaled by whole steps
@@ -99,30 +94,20 @@ on both cartridges in the tests, one route each, without a stop.
   The Controls screen (from the start screen or Options) sets one key and one
   controller input for each of 13 actions; a key in use swaps, the triggers
   can be set like buttons, and fixed keys keep the player from being locked
-  out. SAVE applies the choice at once. The screen uses the same windows as
-  Options, with a small window for the controller state.
+  out. SAVE applies the choice at once. The remapping screen uses cartridge-style
+  windows, with a small window for the controller state.
 - **Fast-forward:** each Speed press cycles 1x, 2x, 4x, then 1x, with music
   at normal tempo; an indicator shows the new speed for two seconds after
   each press. Options and loss of
   focus temporarily use 1x; new sessions, F5 and recording start at 1x.
-- **Language:** on the start screen Language has its own SAVE/CANCEL and one
-  scrolling list with seven rows visible. In Options it is the sixth row:
-  Left and Right step through AUTO, ENGLISH and PORTUGUES (each in its own
-  words; a language without its ROM is skipped) and each installed
-  SMS Power! v2.6.1 script: localized and literal English, French, French
-  with added lore, Brazilian Portuguese, Spanish, Catalan and German, on
-  either cartridge; its values window shows seven choices at a time. Each
-  step is saved and switches PSModern's screens at once; the game's own text
-  changes when Options closes, and a failed save restores the previous
-  choice. AUTO follows the ROM played. A saved choice is global, the scene
-  and progress are kept across a switch, and if the preferred ROM or script
-  is absent the cartridge's language is used with a warning. A script turns
-  the Enhanced interface on while selected; its in-play helps, prompts and
-  short labels follow the script's language, and PSModern's menus are in
-  Portuguese for the Portuguese script and in English for the others. An
-  installation that has only the English scripts' pack of an earlier release
-  keeps them; importing the ZIP again adds the other six
-  ([Language](player-controls.md#language)).
+- **Language:** the launcher and Options share the **Cartridge** and **SMS
+  Power!** picker. The preview explains the variant and names the game text
+  and app menu languages. **Apply language** saves the global choice. The app
+  menus update at once, and game text changes when play resumes. Automatic
+  follows the ROM played. Eight SMS Power! scripts are available on either
+  cartridge with the v2.6.1 pack. A selected script uses Enhanced windows
+  while keeping the current scene and progress.
+  [Language](player-controls.md#language)
 - **Saves:** the game's own save menu writes one shared cartridge file,
   `phantasy-star.sav`, under `%APPDATA%\PSModern\shared` on Windows or
   `Android/data/org.psmodern.game/files/shared/` on Android, with options and automap
@@ -146,20 +131,12 @@ on both cartridges in the tests, one route each, without a stop.
   experience each fight gives; a character still gains at most one level per
   fight). Other values are refused; missing saved options use 100/100; explicit
   flags override only their field.
-- **In-game options:** the Options shortcut (Escape or Y) opens one page of
-  three windows in the game's own style (cartridge font and borders) during
-  free exploration in towns, on the world map and in dungeons; the scene stays
-  behind it and music continues. The nine rows scroll through seven visible
-  slots. INTERFACE follows WIDESCREEN, and CRT TV follows SOUND. The current
-  value appears in grey on the left and in yellow in the choice window.
-  The bottom window explains the row and reports whether the choice is saved.
-  Language, Sound and CRT TV save each change immediately. Left/Right changes
-  a value. Button 1 on CONTROLS opens its own screen, which saves independently.
-  Leaving with button 1, button 2 or the shortcut saves the displayed values.
-  Combat, title, dialogue and other menus ignore the shortcut. The
-  explanations name 100% as the original and recommend encounters 25% and
-  experience/meseta 400%. In Portuguese ON/OFF read SIM/NAO and the automap
-  is AUTOMAPA (Maintainer decision, 2026-11-15).
+- **In-game options:** the Options shortcut (Escape or Y) opens the RPG-style
+  categories during free exploration. Picture and sound groups widescreen,
+  CRT TV and PSG/FM. Gameplay groups encounters, rewards, automap and game
+  windows. Each row explains its effect. Use **Save and go back** to apply
+  the page's choices or Back to discard the draft. Language and Controls
+  save from their own screens. [In-game options](player-controls.md#in-game-options)
 - **Persistence:** a companion file retains preferences without changing the
   cartridge save format. Format 2 (the automap) is refused by release 0.1.0,
   and release 0.2.0 refuses a file saved with encounters 25; format 3

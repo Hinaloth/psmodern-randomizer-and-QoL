@@ -36,12 +36,12 @@ inline constexpr int card_x=8,card_y=15,card_width=240,card_height=162,card_top=
 constexpr int card_step(unsigned lines) { return lines<=7 ? 17 : 15; }
 // The y of card row `row` (0 is the heading) for a card of `lines` credits.
 constexpr int card_row(unsigned lines,unsigned row) { return card_top+card_step(lines)*int(row); }
-// The launcher block keeps its six milestone 21 rows; more lines tighten
-// the rows above the divider at y=102, down to the 10-row pitch of the
+// The launcher block tightens the rows above the actions for longer lists,
+// down to the 10-row pitch of the
 // in-play windows (one clear row between accents and descenders).
-inline constexpr int launcher_left=14,launcher_right=242,launcher_divider=102;
+inline constexpr int launcher_left=19,launcher_right=237,launcher_divider=113;
 inline constexpr unsigned launcher_lines=8,card_lines=8;
-constexpr int launcher_top(unsigned lines) { return lines<=6 ? 27 : lines==7 ? 25 : 22; }
+inline constexpr int launcher_top=32;
 constexpr int launcher_step(unsigned lines) { return lines<=6 ? 12 : lines==7 ? 11 : 10; }
 }
 

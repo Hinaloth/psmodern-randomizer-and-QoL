@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/translation_credits.h"
+#include "app/options_menu.h"
 #include "app/retro_font.h"
 #include <algorithm>
 #include <array>
@@ -105,23 +106,26 @@ void render_credits_card(std::span<std::uint32_t> pixels,ScriptId script,Languag
 void render_translation_screen(std::span<std::uint32_t> pixels,Language language,ScriptId script,
                                unsigned selected,std::string_view status) {
     using namespace credits_layout;
+    using namespace settings_style;
     const bool br=language==Language::portuguese;
     std::fill(pixels.begin(),pixels.end(),retro::black);
-    retro::box(pixels,4,3,248,186);
-    retro::text(pixels,128,10,credit_heading(CreditSurface::launcher,language),retro::gold,retro::Align::center);
+    frame(pixels);
+    heading(pixels,credit_heading(CreditSurface::launcher,language));
     const auto lines=script_credits(script,CreditSurface::launcher,language);
     const auto count=static_cast<unsigned>(lines.size());
     for (unsigned i=0;i<count;++i)
-        retro::text(pixels,launcher_left,launcher_top(count)+launcher_step(count)*int(i),credit_line(lines[i],CreditSurface::launcher));
-    retro::divider(pixels,14,launcher_divider,228);
+        retro::text(pixels,launcher_left,launcher_top+launcher_step(count)*int(i),credit_line(lines[i],CreditSurface::launcher),muted);
+    retro::divider(pixels,18,launcher_divider,220,edge);
     const std::array<const char*,4> actions{br ? "Baixar e instalar" : "Download and install",
                                             br ? "Importar Source code (zip)" : "Import Source code (zip)",
                                             br ? "Abrir página oficial" : "Open official release",
                                             br ? "Voltar" : "Back"};
     for (unsigned i=0;i<actions.size();++i) {
-        if (i==selected) retro::text(pixels,14,109+15*i,"▸",retro::gold);
-        retro::text(pixels,25,109+15*i,actions[i],i==selected ? retro::gold : retro::white);
+        const int y=121+12*int(i);
+        if (i==selected) highlight(pixels,y);
+        retro::text(pixels,25,y,actions[i],i==selected ? gold : retro::white);
     }
-    retro::text(pixels,14,166,status,retro::cyan);
+    retro::divider(pixels,18,169,220,edge);
+    retro::text(pixels,launcher_left,176,status,muted);
 }
 }
