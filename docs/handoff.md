@@ -28,11 +28,12 @@ Done on 2026-12-07 with the maintainer's word: the worktrees `../m23-wt`,
 `../m23-fit`, `../m23-review-a`, `../m23-review-c` and `../m23-review-d` and
 the branch `milestone-23`, local and on GitHub, are removed.
 
-Left over: the worktree `../issue15-wt` (a copy of what is now committed)
-and the scratch folders `../issue15-wide`, `../issue15-playtest` and
-`../release-1.8.0` (packages, logs, downloaded copies) can be removed with
-the maintainer's word; the release notes are in
-`../releases/release-notes-1.8.0.md`. Also three empty folders, `../m23-review-a`, `../m23-review-c` and
+Also done on 2026-12-07, with his word: the worktree `../issue15-wt` and the
+scratch folders `../issue15-wide`, `../issue15-playtest` and
+`../release-1.8.0` are removed. The release notes are in
+`../releases/release-notes-1.8.0.md`.
+
+Left over: three empty folders, `../m23-review-a`, `../m23-review-c` and
 `../m23-review-d`, are held open by an idle process and can be deleted once
 it exits.
 
