@@ -586,3 +586,21 @@ isolated startup smoke checks from an accented path, the APK uses the official
 signer, and the macOS package passed signature, architecture, and version
 checks. All three downloaded files matched their local SHA-256 values.
 [GitHub release](https://github.com/carbiecarbie/psmodern/releases/tag/v1.10.1)
+
+## Release 1.10.2 - Enhanced window fixes from the lifecycle audit (2026-12-10)
+
+Release tag `v1.10.2` points to `e372dda`. It is a bug-fix release for the
+optional Enhanced interface shipping Windows x64, Android ARM64 and ARMv7
+(signed APK, `versionCode 11002`), and universal macOS. It fixes the equipment
+sheet hidden behind the item list, the cursor and the covered money window
+under the hospital and church price question, the cursor under the chest-spell
+question, the battle layout kept after leaving and re-entering a dungeon, and
+joined words in US dialogue. The 208 fast tests (reusing the 485/485 complete
+run on the code of `c4d2f6f`) and Windows and macOS CI passed on the tag
+commit. The exact Windows ZIP passed `--version` and isolated startup smoke
+checks from an accented path, the APK uses the official signer, and the macOS
+package came from the Package macOS workflow, which tests the extracted
+package. All three downloaded files matched their local SHA-256 values. No
+maintainer play-test of the exact packages was held; the maintainer asked for
+the release directly.
+[GitHub release](https://github.com/carbiecarbie/psmodern/releases/tag/v1.10.2)

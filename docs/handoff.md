@@ -6,9 +6,9 @@ Last updated: 2026-12-10
 
 A read-only audit of the Enhanced interface's window lifecycle (2026-12-10)
 confirmed four defects and one text defect on both cartridges. The maintainer
-authorized the fixes, and then their commit and push to `main`: they are in
-the commit that carries this handoff, on top of `fca65e1`. Original mode is
-untouched. No release carries them yet.
+authorized the fixes, their commit and push to `main` (`c4d2f6f`) and a
+release: they ship in PSModern 1.10.2 (see the release baseline below).
+Original mode is untouched.
 
 What changed:
 - `src/app/frame_driver.cpp`: a load dispatch at `00:00AF` that finds the
@@ -54,7 +54,7 @@ and the logs.
 Pending:
 - The maintainer has the sheets. Two points of looks are open to his word:
   the money window's new place, and the item list's top edge still showing
-  behind the equipment sheet. A maintenance release is his decision.
+  behind the equipment sheet.
 - Suspected in the audit and not reproduced: the 24-item branch of `00:201C`,
   the church's second question, a world-map variant of the stale battle
   layout, the fade after the air-castle fight, and the lost fight with enemy
@@ -129,23 +129,24 @@ and a successful Brazilian ROM import in a separate profile. Renders are in
 
 ## Release baseline
 
-[PSModern 1.10.1](https://github.com/carbiecarbie/psmodern/releases/tag/v1.10.1)
-is published (2026-12-08). The tag points to
-`137c68e75d8b2d7304630eb8cd3511f93ac3a682`. It ships Windows x64, Android
-ARM64 and ARMv7 (`versionCode 11001`), and universal macOS. The fast suite
-passed 208/208 locally (reusing the complete 485/485 run from `44ab800`),
-and Windows and macOS CI passed on the tag commit. The exact Windows ZIP
-passed a clean-profile smoke check from a path with accents with `PATH`
-restricted to `System32` (no interactive maintainer play-test was held, as the
-maintainer authorized publishing directly). The Android APK matches the official
-1.10.0 signer (`30d98c6879947a5f9b45f80e892bea3c3eb56527ce85a1e715c588bdfd29edfe`)
-with `versionCode 11001`, both ARM ABIs, and zero Z80/oracle symbols. The
-universal macOS package passed its signature, architecture, and version
-checks (second workflow dispatch after the first failed to acquire a runner).
-All three public downloads matched their local SHA-256 values.
+[PSModern 1.10.2](https://github.com/carbiecarbie/psmodern/releases/tag/v1.10.2)
+is published (2026-12-10). The tag points to
+`e372ddaeae172aa62fb86b2f1438b36383aee15f`. It ships Windows x64, Android
+ARM64 and ARMv7 (`versionCode 11002`), and universal macOS. The fast suite
+passed 208/208 locally on the release commit (reusing the complete 485/485
+run on the code of `c4d2f6f`), and Windows and macOS CI passed on the tag
+commit. The exact Windows ZIP passed a clean-profile smoke check from a path
+with accents with `PATH` restricted to `System32`. No interactive maintainer
+play-test was held: the maintainer asked for the release directly. The
+Android APK has the official signer
+(`30d98c6879947a5f9b45f80e892bea3c3eb56527ce85a1e715c588bdfd29edfe`),
+`versionCode 11002`, both ARM ABIs, and zero Z80/oracle symbols. The universal
+macOS package came from the first run of the Package macOS workflow, which
+tests the extracted package. All three public downloads matched their local
+SHA-256 values.
 
-Packages and verification logs are in `../release-1.10.1/` and the notes
-are in `../releases/release-notes-1.10.1.md`. RecompLauncher catalog approval
+Packages and verification logs are in `../release-1.10.2/` and the notes
+are in `../releases/release-notes-1.10.2.md`. RecompLauncher catalog approval
 is tracked separately.
 
 ## Issue 15 (open)
