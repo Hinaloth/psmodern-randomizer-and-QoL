@@ -145,6 +145,20 @@ as its letters appear. Portrait captions also follow the cartridge's page
 clear and restart. Their terminal waits and ordinary dialogue pauses still
 take the original number of button presses.
 
+**ROM static; ROM run.** A native dialogue row holds 18 letters (the count is
+loaded at `00:31F7`). When a letter, a dictionary word, a name or a number
+follows a row that is exactly full, the printer moves to its next row by itself,
+with no line-break code in the message (`00:3416`). The US text relies on this:
+a word that ends a full row is followed at once by the next word, and no space
+separates them in the message. Enhanced lays a message out as one flowing text,
+so it counts the letters each native row receives, including the letters of an
+inserted name (`00:336C`) and the digits of a number, and puts a space where the
+printer changes rows by itself. A space or a line-break code already at that
+point is not doubled. Portrait captions and the title prompts keep their own
+layouts. Over the US recordings, 28 of the 793 distinct dialogue layouts gain a
+space, each between two words; none of the 723 layouts of the Brazilian
+recordings changes.
+
 In battle there is room for two lines above the party. If proportional text
 fills that space before a cartridge pause, the host holds the printer at its
 next interrupt-enabled boundary. The arrow becomes actionable once the

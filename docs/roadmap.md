@@ -67,6 +67,8 @@ Release 1.10.0 ships milestone 25's original Japanese text on US Rev-A on
 Windows, Android and macOS (2026-12-08).
 Release 1.10.1 fixes stuck Enhanced windows and overlapping chest menus (issue #16) on
 Windows, Android and macOS (2026-12-08).
+Release 1.10.2 fixes Enhanced windows and dialogue defects found in a lifecycle
+audit on Windows, Android and macOS (2026-12-10).
 
 ## Next milestones
 

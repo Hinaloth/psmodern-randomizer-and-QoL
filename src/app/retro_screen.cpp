@@ -41,10 +41,13 @@ public:
         if (w.show(Window::member) && (!foreground_picker || second_picker) &&
             !(w.show(Window::items) && w.show(Window::magic)))
             members(Window::member,false);
-        if (w.show(Window::status) || w.show(Window::equipment)) status();
-        else if (w.show(Window::magic)) magic();
+        // The drop-item list opens over a chest spell's list. The sheet that
+        // confirms an equipment change opens over the item list.
+        const bool sheet=w.show(Window::status) || w.show(Window::equipment);
+        if (!sheet && w.show(Window::magic)) magic();
         if (w.show(Window::items)) inventory();
         if (w.stock_rows.total ? w.stock_rows.visible() : w.has(Window::shop)) shop();
+        if (sheet) status();
         if (w.money_rows.total ? w.money_rows.visible() : w.has(Window::money))
             money(w.shop_dialogue || w.has(Window::shop));
         if (foreground_picker) members(second_picker ? Window::battle_member : Window::member,true);
@@ -56,7 +59,7 @@ public:
         if (dialogue_open && !browsing_stock()) dialogue();
         if (w.show(Window::buy_sell)) choices(0x3784, 6, 2, 27);
         if (w.show(Window::choice)) choices(0x3a33, 8, 3, 18);
-        if (w.question_rows.total ? w.question_rows.visible() : w.has(Window::question))
+        if (question_open())
             choices(0x37b0, 5, 2, 27, w.question_rows.total ? &w.question_rows : nullptr);
     }
 
@@ -81,6 +84,14 @@ private:
         // A healing spell opens a second picker for its recipient.
         if (w.show(Window::equipment) || w.show(Window::status)) return false;
         return w.show(Window::battle_member) || (w.show(Window::member) && (!w.show(Window::magic) || w.spell_target));
+    }
+    bool question_open() const {
+        return w.question_rows.total ? w.question_rows.visible() : w.has(Window::question);
+    }
+    // A hospital or a church asks its price over the member picker. The
+    // picker keeps the corner where the money window would open.
+    bool picker_in_corner() const {
+        return targeting() && !battle && !w.show(Window::items) && !w.show(Window::magic);
     }
     unsigned stat(unsigned member, unsigned offset) const { return cart.byte(0xc400 + 16 * member + offset); }
     unsigned actor() const { return std::min(3u, cart.byte(0xc267)); }
@@ -345,18 +356,20 @@ private:
     std::string capacity() const { return to_string(cart.byte(0xc4e2)) + "/24"; }
     void money(bool shop_counter,bool item_counter=false) const {
         const bool paced=!item_counter && w.money_rows.total;
-        const int x = shop_counter ? 170 : 164;
+        const int wd = shop_counter ? 82 : 88;
+        // The money stays visible to the left of a picker that has its corner.
+        const int x = 252 - wd - (!item_counter && picker_in_corner() ? 96 : 0);
         const int ht = shop_counter ? 30 : 22;
         const auto paint=[&](const Screen& layer) {
-            layer.panel(x, 4, 252 - x, ht);
+            layer.panel(x, 4, wd, ht);
             if (paced && w.money_rows.drawn<2) return;
             layer.label(x + 6, 10, local(PlayText::meseta), grey);
             const bool after_purchase = shop_counter && w.has(Window::question);
             const auto meseta=paced ? w.displayed_meseta : cart.word(0xc4e0);
-            layer.value(246, 10, to_string(meseta), after_purchase ? cyan : white);
+            layer.value(x + wd - 6, 10, to_string(meseta), after_purchase ? cyan : white);
             if (shop_counter) {
                 layer.label(x + 6, 21, local(PlayText::money_bag), grey);
-                layer.value(246, 21, capacity(), after_purchase ? cyan : white);
+                layer.value(x + wd - 6, 21, capacity(), after_purchase ? cyan : white);
             }
         };
         const std::array limits{0,4,ht-4,ht};
@@ -364,8 +377,14 @@ private:
         else paint(*this);
     }
 
+    // A chest spell asks its question over the spell list (00:20F8). The
+    // question takes the selector and the list keeps the spell chosen.
+    bool spell_asking() const {
+        return !targeting() && !w.show(Window::items) && question_open();
+    }
     unsigned spell_row() const {
-        return std::min(targeting() ? w.spell_row : cursor, w.spell_count ? w.spell_count - 1 : 0);
+        const auto row=targeting() ? w.spell_row : spell_asking() ? w.question_parent_row : cursor;
+        return std::min(row, w.spell_count ? w.spell_count - 1 : 0);
     }
     // A battle spell list holds a name and its cost on each row within 92
     // pixels when name+cost+20 fit. A translation whose lists do not hold
@@ -397,7 +416,8 @@ private:
         const unsigned caster = w.spell_group % 3 == 2 ? 3 : w.spell_group % 3;
         const int wd = battle ? battle_magic_width() : 132;
         const bool help_costs=battle && costs_in_help();
-        const bool active = !targeting() && !w.show(Window::items);
+        const bool asking = spell_asking();
+        const bool active = !targeting() && !w.show(Window::items) && !asking;
         const int step = battle ? menu_step() : 11;
         list_motion(Window::magic,4,22+int(count)*step,2,23,step,count,[&](const Screen& layer) {
             layer.panel(4, 4, wd, 22 + static_cast<int>(count) * step);
@@ -409,7 +429,8 @@ private:
             for (unsigned i = 0; i < count; ++i) {
                 const auto id = cart.spell_id(w.spell_group, i);
                 const int y = 23 + static_cast<int>(i) * step;
-                const bool selected = i == spell_row() && (targeting() || (active && has_selector(Window::magic)));
+                const bool selected = i == spell_row() &&
+                    (targeting() || asking || (active && has_selector(Window::magic)));
                 layer.marked(9, y, selected, active);
                 layer.label(battle ? 15 : 17, y, cart.spell_name(w.spell_group, i), row_color(selected, active));
                 if (help_costs) continue;
@@ -559,8 +580,7 @@ private:
         if (!battle && (!items || (items->drawn>=2 && items->restored<2))) money(false,true);
         if (w.show(Window::actions)) {
             const int actions_height=42+2*(step-10);
-            const bool question_open = w.question_rows.total ? w.question_rows.visible() : w.has(Window::question);
-            const bool actions_active = !targeting() && !question_open;
+            const bool actions_active = !targeting() && !question_open();
             list_motion(Window::actions,30,actions_height,1,37,step,3,[&](const Screen& layer) {
                 layer.panel(164, 30, 64, actions_height);
                 const auto selected = targeting() ? w.action_row : cursor;
@@ -657,15 +677,21 @@ private:
     }
 
     void members(Window picker,bool foreground) const {
+        // A question asked about the chosen member takes the selector, in a
+        // hospital or a church. The picker keeps that member marked.
+        const bool asked=foreground && question_open();
+        const auto chosen=asked ? w.question_parent_row : cursor;
+        const auto marks=[&](unsigned i) { return foreground && i==chosen && (asked || has_selector(picker)); };
         if (w.show(Window::items) && !w.show(Window::magic) && !battle) {
             list_motion(picker,76,56,1,83,11,party_size,[&](const Screen& layer) {
                 layer.panel(164, 76, 88, 56);
                 for (unsigned i = 0; i < party_size; ++i) {
                     const int y = 83 + 11 * static_cast<int>(i);
                     const auto c = cart.compare(i, item_id());
-                    const bool selected=foreground && i==cursor && has_selector(picker);
-                    layer.marked(170,y,selected);
-                    layer.label(177, y, cart.member_name(i), selected ? gold : (w.equipping && !c.eligible ? dim : white));
+                    const bool selected=marks(i);
+                    layer.marked(170,y,selected,!asked);
+                    layer.label(177, y, cart.member_name(i), selected ? row_color(true,!asked) :
+                                (w.equipping && !c.eligible ? dim : white));
                     if (w.equipping) layer.value(246, y, change(c), change_color(c));
                 }
             });
@@ -690,11 +716,11 @@ private:
             divider(layer.px, x + 5, y + 15 + extra, 82);
             for (unsigned i = 0; i < party_size; ++i) {
                 const int line = y + 19 + extra + static_cast<int>(i) * 10;
-                layer.marked(x+5,line,foreground && cursor==i && has_selector(picker));
-                layer.label(x + 12, line, cart.member_name(i), row_color(foreground && cursor==i && has_selector(picker),true));
+                layer.marked(x+5,line,marks(i),!asked);
+                layer.label(x + 12, line, cart.member_name(i), row_color(marks(i),!asked));
             }
         });
-        if (foreground && battle && page.lines.empty() && has_selector(picker)) {
+        if (foreground && !asked && battle && page.lines.empty() && has_selector(picker)) {
             panel(4, 124, 248, 22);
             label(12, 131, local(PlayText::choose_ally));
         }

@@ -5,11 +5,11 @@ display the original Japanese game text and font from the player's Japanese
 cartridge dump. The shared language picker enables it in Enhanced windows.
 [Milestone 25 results](milestone-25-plan.md)
 
-The latest published release, **1.10.1** (2026-12-08), ships bug fixes for
-stuck Enhanced windows and overlapping chest menus (Issue #16) on top of
-milestone 25, on Windows x64, Android ARM64 and ARMv7 (signed APK, `versionCode 11001`),
-and macOS on Apple silicon and Intel.
-[GitHub release](https://github.com/carbiecarbie/psmodern/releases/tag/v1.10.1)
+The latest published release, **1.10.2** (2026-12-10), ships Enhanced window
+and dialogue fixes found in a lifecycle audit on top of milestone 25, on
+Windows x64, Android ARM64 and ARMv7 (signed APK, `versionCode 11002`), and
+macOS on Apple silicon and Intel.
+[GitHub release](https://github.com/carbiecarbie/psmodern/releases/tag/v1.10.2)
 
 Phantasy Star runs from the player's US Rev-A or Brazilian cartridge image.
 The whole game runs in C++ (milestone 14, see its [plan](milestone-14-plan.md)).

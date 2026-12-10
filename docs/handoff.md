@@ -1,46 +1,71 @@
 # Session handoff
 
-Last updated: 2026-12-08
+Last updated: 2026-12-10
 
-## Issue 16 and Enhanced window-lifecycle fixes
+## Enhanced window-lifecycle audit fixes
 
-Investigated and fixed GitHub Issue #16 (air-castle Serpent victory dialogue
-blocking field menus, and chest spell + full-inventory drop menu overlap), the
-maintainer's defeat -> title -> Continue report, and every other leaked Enhanced
-window or dialogue found in a full ROM sweep, across US Rev-A and Brazilian
-cartridges (Original mode is untouched).
+A read-only audit of the Enhanced interface's window lifecycle (2026-12-10)
+confirmed four defects and one text defect on both cartridges. The maintainer
+authorized the fixes, their commit and push to `main` (`c4d2f6f`) and a
+release: they ship in PSModern 1.10.2 (see the release baseline below).
+Original mode is untouched.
 
 What changed:
-- Observed transitions and exits in `src/game/retro_events.h`,
-  `src/game/battle_outcomes.cpp`, `src/game/scenes_interaction.cpp`,
-  `src/game/scenes_script.cpp`, and `src/game/dungeon_objects.cpp`: added
-  observation on `00:1601`, `00:1602`, `00:1656`, `00:3D36`, `00:3D47`,
-  `00:3D4E`, `01:467F`, and `01:6939`.
-- Non-destructive clearing in `src/app/retro_text.h/.cpp`,
-  `src/app/retro_windows.h/.cpp`, and `src/app/frame_driver.h/.cpp`: clears
-  abandoned Enhanced windows/dialogues across scene-load, title, and name-entry
-  dispatches (`00:00AF`), picture/dungeon redraws (`00:3D36`/`00:3D47`/`00:3D4E`,
-  `01:467F`, `01:6939`), field-menu command returns (`00:36EF`), battle
-  restorations (`00:1601`, covering `CHAT`/`TELE`/`Sphere` escapes via `00:163E`),
-  and enemy `31h` exits (`00:1602`/`00:1656`), while keeping `battle_ended_` so
-  post-battle chests (`00:28DB`) and post-battle interaction dialogues (`4Ah`,
-  `49h`) use field layout even when `$C29D` stays `FFh`. Preserves `credit_frames_`
-  and `RetroTextSession` source/event counters.
-- Layering and cursor focus in `src/app/retro_screen.cpp`: draws `Window::items`
-  above `Window::magic`, suppresses the buried spell-caster picker and magic
-  HP/MP/cursor overlays while `Window::items` is open (`TRAP`/`TELE` chests
-  with full bags), and suppresses `Window::actions` cursor highlight while
-  `Window::question` is active (`Sphere` chests).
-- Regression coverage added in `tests/retro_text_tests.cpp`,
-  `tests/retro_screen_tests.cpp`, and `tests/retro_gameplay_tests.cpp`; docs
-  updated in `docs/how-it-works/menus.md` and `docs/original-quirks.md`.
+- `src/app/frame_driver.cpp`: a load dispatch at `00:00AF` that finds the
+  encounter byte `$C29D` still set counts as a finished battle, so a message
+  after leaving and re-entering a dungeon no longer uses the battle layout.
+- `src/app/retro_windows.h/.cpp` and `src/app/retro_screen.cpp`: a yes/no
+  question (`00:37A3`) records the row chosen in the window that asked it. The
+  member picker (hospital, church) and the spell list (chest spell) keep that
+  row marked while the question has the cursor.
+- `src/app/retro_screen.cpp`: the money window opens to the left of a member
+  picker that holds the top right corner, and the equipment sheet is drawn
+  above the item list.
+- `src/app/retro_text.cpp`: the dialogue gets a space where the native printer
+  changes rows by itself after a full 18-letter row (US words were joined).
+- Tests in `tests/retro_screen_tests.cpp`, `tests/retro_text_tests.cpp` and
+  `tests/retro_gameplay_tests.cpp`; chapters `docs/how-it-works/menus.md` and
+  `docs/how-it-works/text.md`; three entries in `docs/original-quirks.md`.
+- Kept as deliberate exceptions (maintainer decision, 2026-12-10, recorded in
+  the menus chapter): Enhanced removes the windows of enemy `31h` at its
+  scripted exit, and shows the field menu alone after the declined item of
+  scene `A2h`.
 
-Verification on final production build (`build-rel`, UCRT64):
-- `ctest --test-dir build-rel -LE '^playthrough$' -j 16 --output-on-failure --no-tests=error`:
-  exited `0`, `485/485` passed (`100%`), `0` failed, `0` skipped (`build-rel/ctest-full.log`).
+Verification on the final production build (`build-rel`, UCRT64):
+- `ctest --test-dir build-rel -LE '^playthrough$' -j 16 --output-on-failure --no-tests=error`
+  ran once in a background shell and its completion notification was awaited:
+  exit `0`, `485/485` passed, `0` failed, `0` skipped
+  (`build-rel/audit-fixes-complete.log`, exit code in
+  `build-rel/audit-fixes-complete.exit`). Only documentation changed after it.
+- Built against the code before the fix, the new tests fail on both ROMs.
+- A replay of every recording with the fixed build (US 46 recordings, 830,481
+  frames; BR 36 recordings, 755,884 frames) found no leaked window and no
+  battle layout during free exploration.
+- `git diff --check` is clean. The private citation checker reports 13
+  failures, all on lines this change did not add: eleven Japanese-cartridge
+  citations in `src/app/japanese_text.cpp` and `src/app/retro_font.cpp`, and
+  one address cited twice in the dialogue-flag entry of
+  `docs/original-quirks.md`.
+
+Evidence outside the repository: `../audit-2026-12-10/` holds the before and
+after sheets (`antes-depois-1.png`, `antes-depois-2.png`), the single pictures
+and the logs.
 
 Pending:
-- The fix is shipped in [PSModern 1.10.1](https://github.com/carbiecarbie/psmodern/releases/tag/v1.10.1). Posting the reply and closing GitHub Issue #16 awaits maintainer confirmation.
+- The maintainer has the sheets. Two points of looks are open to his word:
+  the money window's new place, and the item list's top edge still showing
+  behind the equipment sheet.
+- Suspected in the audit and not reproduced: the 24-item branch of `00:201C`,
+  the church's second question, a world-map variant of the stale battle
+  layout, the fade after the air-castle fight, and the lost fight with enemy
+  `31h`.
+- The stale battle layout is covered by a forced-path gameplay test and by a
+  scratch replay of the deep-dungeon recording
+  (`../audit-2026-12-10/logs/deep-dungeon-reentry.txt`). No CTest covers it
+  with real play.
+- Issue #16: the fix shipped in
+  [PSModern 1.10.1](https://github.com/carbiecarbie/psmodern/releases/tag/v1.10.1).
+  Posting the reply and closing the issue awaits maintainer confirmation.
 
 ## Milestone 25
 
@@ -104,23 +129,24 @@ and a successful Brazilian ROM import in a separate profile. Renders are in
 
 ## Release baseline
 
-[PSModern 1.10.1](https://github.com/carbiecarbie/psmodern/releases/tag/v1.10.1)
-is published (2026-12-08). The tag points to
-`137c68e75d8b2d7304630eb8cd3511f93ac3a682`. It ships Windows x64, Android
-ARM64 and ARMv7 (`versionCode 11001`), and universal macOS. The fast suite
-passed 208/208 locally (reusing the complete 485/485 run from `44ab800`),
-and Windows and macOS CI passed on the tag commit. The exact Windows ZIP
-passed a clean-profile smoke check from a path with accents with `PATH`
-restricted to `System32` (no interactive maintainer play-test was held, as the
-maintainer authorized publishing directly). The Android APK matches the official
-1.10.0 signer (`30d98c6879947a5f9b45f80e892bea3c3eb56527ce85a1e715c588bdfd29edfe`)
-with `versionCode 11001`, both ARM ABIs, and zero Z80/oracle symbols. The
-universal macOS package passed its signature, architecture, and version
-checks (second workflow dispatch after the first failed to acquire a runner).
-All three public downloads matched their local SHA-256 values.
+[PSModern 1.10.2](https://github.com/carbiecarbie/psmodern/releases/tag/v1.10.2)
+is published (2026-12-10). The tag points to
+`e372ddaeae172aa62fb86b2f1438b36383aee15f`. It ships Windows x64, Android
+ARM64 and ARMv7 (`versionCode 11002`), and universal macOS. The fast suite
+passed 208/208 locally on the release commit (reusing the complete 485/485
+run on the code of `c4d2f6f`), and Windows and macOS CI passed on the tag
+commit. The exact Windows ZIP passed a clean-profile smoke check from a path
+with accents with `PATH` restricted to `System32`. No interactive maintainer
+play-test was held: the maintainer asked for the release directly. The
+Android APK has the official signer
+(`30d98c6879947a5f9b45f80e892bea3c3eb56527ce85a1e715c588bdfd29edfe`),
+`versionCode 11002`, both ARM ABIs, and zero Z80/oracle symbols. The universal
+macOS package came from the first run of the Package macOS workflow, which
+tests the extracted package. All three public downloads matched their local
+SHA-256 values.
 
-Packages and verification logs are in `../release-1.10.1/` and the notes
-are in `../releases/release-notes-1.10.1.md`. RecompLauncher catalog approval
+Packages and verification logs are in `../release-1.10.2/` and the notes
+are in `../releases/release-notes-1.10.2.md`. RecompLauncher catalog approval
 is tracked separately.
 
 ## Issue 15 (open)
