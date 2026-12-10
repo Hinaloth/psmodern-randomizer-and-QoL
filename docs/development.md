@@ -113,7 +113,7 @@ whole-number scale, lowered until it fits the usable display bounds. A
 maximized, minimized or fullscreen window keeps its size. Alt+Enter toggles
 borderless desktop fullscreen.
 
-`psmodern.exe --version` prints `PSModern 1.10.1` and exits with 0 before any
+`psmodern.exe --version` prints `PSModern 1.10.2` and exits with 0 before any
 window or SDL start-up; combined with any other argument it is refused. The
 version comes from `project(PSModern VERSION ...)` in `CMakeLists.txt`,
 through the generated header `PSModernVersion.h`.
