@@ -147,6 +147,46 @@ void run(const probe::Rom& rom) {
           progressive.session.view().lines==std::vector<std::string>{"A B","C17D"},
           "native glyphs, interstitial scroll, inserted digits and both button waits keep their order");
 
+    // A full printer row has no line-break code before its next word: the
+    // printer moves to its next row by itself (00:3416). The page keeps the
+    // two words apart without doubling a space the stream already has.
+    {
+        const std::string full(data.byte(0x31f9),'A');
+        auto m=boot;
+        Cartridge cart(*rom.image,m.memory().ram());
+        CartridgeText source(cart);
+        const auto page=[&](const std::string& letters,const TextArguments& args={}) {
+            unsigned at=stream;
+            for (const unsigned char c:letters) m.memory().write(static_cast<std::uint16_t>(at++),c);
+            m.memory().write(static_cast<std::uint16_t>(at),0x65);
+            const auto script=source.resolve({TextEvent::fresh,2,stream},args);
+            check(script.pages.size()==1,"a full row must not start a page");
+            return script.pages.front();
+        };
+        check(page(full+"BC")==full+" BC","a word after a full row joined the last word of that row");
+        check(page(full+" BC")==full+" BC" && page(full.substr(1)+" BC")==full.substr(1)+" BC",
+              "a space beside the end of a full row was doubled");
+        check(page(full+"\x60"+"BC")==full+" BC","a line break after a full row added a second space");
+        TextArguments args;
+        args.number=17;
+        check(page(full.substr(2)+"\x5e"+"B",args)==full.substr(2)+"17 B",
+              "a number that fills its row joined the next word");
+        args.member=cart.member_name(0);
+        check(page(full+"\x5b",args)==full+" "+args.member,"a name after a full row joined the last word of that row");
+
+        // The cartridge's own printer accepts the same stream: every glyph
+        // of both rows is revealed before the single closing press.
+        Run rows(boot,registry,true);
+        rows.start(0x31cf,{});
+        unsigned at=stream;
+        for (const unsigned char c:full+"BC") rows.machine.memory().write(static_cast<std::uint16_t>(at++),c);
+        rows.machine.memory().write(static_cast<std::uint16_t>(at),0x65);
+        rows.play(1,{200,201,202});
+        check(rows.physical_edges==1 && rows.overflow_pauses==0 &&
+              rows.session.view().lines==std::vector<std::string>{full+" BC"},
+              "the native printer and the page disagree about a full row");
+    }
+
     // The map interaction dispatcher at 01:4752 calls a handler. This handler
     // jumps to the printer and returns through the map's dialogue close.
     Run npc(boot,registry,true);

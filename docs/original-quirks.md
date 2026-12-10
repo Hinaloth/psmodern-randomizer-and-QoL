@@ -49,6 +49,20 @@ text from the player's ROM.
   [random numbers](how-it-works/random-numbers.md) and
   [why exact timing matters](how-it-works/master-system.md#why-exact-timing-matters-for-this-game).
 
+### The US text lets a full row separate two words
+
+- **Where:** the same text banks; the dialogue printer changes rows at
+  `00:3416`.
+- **ROM static.** A dialogue row holds 18 letters. A letter that follows a
+  full row is printed on the next row without any line-break code. A US
+  message whose word ends exactly at the row's edge is followed at once by
+  the next word, so no space is stored between the two.
+- **ROM run.** Over the US recordings 28 of the 793 distinct dialogue
+  layouts have such a pair of words; none of the 723 layouts of the
+  Brazilian recordings does. The optional enhanced dialogue lays a message
+  out as flowing text and adds the missing space
+  ([text](how-it-works/text.md#the-optional-enhanced-dialogue)).
+
 ## Rules of the original game
 
 ### A total at the experience ceiling stops levelling
@@ -929,6 +943,29 @@ here (compared over these ranges). All of it is kept in original mode.
 - **ROM run.** Reaching `00:163E` directly with active battle command and party
   windows clears the battle through `00:1601` on both cartridges.
 
+### The encounter byte outlives its fight
+
+- **Where:** `$C29D`; `00:100F`, `00:1BE1`.
+- **ROM static.** The battle round setup (`00:100F`) stores FFh in `$C29D`.
+  No battle exit clears it. Opening the field menu (`00:1BE1`) is one of the
+  places that do.
+- **ROM run.** In the US deep-dungeon recording the byte is still set through
+  1,913 frames of free exploration after the fights. Leaving that dungeon by
+  its stairs and stepping back in keeps it at FFh across both scene loads.
+  The optional enhanced interface therefore does not take the byte alone as
+  a battle ([menus](how-it-works/menus.md#save)).
+
+### One enemy's windows stay through the reply after its fight
+
+- **Where:** `00:1602`, `00:1656`, enemy `31h`.
+- **ROM run.** The fight with enemy `31h` leaves through the early return of
+  those exits, before the field is restored (`00:1601`). In the US
+  playthrough recording `link-14` the enemy's name and HP windows stay on
+  the screen for 186 frames after that return, while the reply that follows
+  is printed; the restoration comes after the reply. The optional enhanced
+  interface removes the windows at the return (maintainer decision,
+  2026-12-10).
+
 ## Sound
 
 ### The Japanese victory effect continues into the result message
@@ -968,4 +1005,7 @@ here (compared over these ranges). All of it is kept in original mode.
 - **ROM run.** On both cartridges, running the zero-reward mode `8` reload
   leaves `$C2D3` equal to `FFh` on the world map until the next `00:3464`, and
   declining the `01:5566` item when full returns through `00:36EF` with no
-  intervening `00:3464`.
+  intervening `00:3464`. On the US cartridge the last message and the part of
+  the party window beside it then stay drawn under the reopened field menu
+  until the menu closes; the optional enhanced interface shows the menu alone
+  (maintainer decision, 2026-12-10).

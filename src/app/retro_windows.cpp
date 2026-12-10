@@ -204,6 +204,9 @@ void WindowState::observe(const Machine& m,unsigned pc) {
         spell_count=std::min(5u,unsigned(m.cpu().bc.uint8_values.at_1));
         spell_row=0;
     }
+    // The question's own selection restarts the choice at zero (00:2D51).
+    // A second question in a row keeps the choice that preceded the first.
+    if (pc==0x37a3 && word(m,0xc269)!=word(m,0x37b6)) question_parent_row=row;
     if (pc==0x3707) equipment_member=a&3;
     if (pc==0x37cf) status_member=a&3;
     if (pc==0x3759) {

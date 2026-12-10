@@ -469,9 +469,12 @@ FrameOutput FrameDriver::run(const FrameInput& input,bool last_in_batch) {
                 retro_windows_.field_rows.reset();
                 const auto mode=machine_->peek(0xc202)&31;
                 // Scene-load, title and name-entry dispatches rebuild the screen
-                // without always closing earlier windows or dialogues.
+                // without always closing earlier windows or dialogues. No
+                // battle spans a load: an encounter byte still set here is
+                // left from a finished fight (the dungeon keeps it until the
+                // field menu opens) or announces one whose windows open later.
                 if (mode<=2 || mode==4 || mode==8 || mode==10 || mode==12 || mode==14 || mode==16 || mode>=18)
-                    clear_retro_windows();
+                    clear_retro_windows(machine_->peek(0xc29d)!=0);
             }
             if (pc==0x05f4) opening_=true;
             if (pc==0x00af && machine_->peek(0xc202)!=3) opening_=false;

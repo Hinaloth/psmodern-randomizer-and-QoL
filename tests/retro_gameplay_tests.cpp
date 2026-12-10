@@ -520,7 +520,26 @@ void hospital(const LoadedRom& rom,const Machine& base,const std::filesystem::pa
 void church(const LoadedRom& rom,const Machine& base,const std::filesystem::path& root,unsigned speed) {
     Scene s(rom,base,root,0x2a85,speed,"PQQQ");
     put(s.m,0xc410,0);put(s.m,0xc411,0);put(s.m,0xc412,0);put(s.m,0xc2db,7);
-    s.choose(0);s.choose(1);s.choose(0);s.until(0x2b07);
+    s.choose(0);s.choose(1);
+    // The price question takes the selector. The picker keeps the chosen
+    // member marked and the money stays visible beside the picker.
+    const retro::Cartridge data(*rom.rom,s.m.memory().ram());
+    const auto asking=[&]{ return s.current_wait()==0x2d65 && s.m.peek(0xc268) && word(s.m,0xc269)==data.word(0x37b6); };
+    while(!asking() && !s.returned)s.advance();
+    check(!s.returned,"the church returned before asking its price");
+    s.frame();s.frame();
+    s.press({.down=true});
+    s.frame();s.frame();
+    check(s.m.peek(0xc26b)==1,"Down did not move the price question");
+    const auto p=s.picture("church-price");
+    s.label(p,165,33,"\xc2\xb7",retro::cyan);
+    s.label(p,172,33,data.member_name(1),retro::cyan);
+    s.label(p,172,23,data.member_name(0),retro::white);
+    const std::string meseta(retro::play_text(retro::PlayText::meseta,rom.version==RomVersion::brazilian ? PlayLanguage::portuguese : PlayLanguage::english));
+    s.label(p,74,10,meseta,retro::grey);
+    s.label(p,150,10,"1000",retro::white,retro::Align::right);
+    s.press({.up=true});
+    s.choose(0);s.until(0x2b07);
     check(s.m.peek(0xc410)==1 && s.m.peek(0xc411)==30 && s.m.peek(0xc412)==40 && word(s.m,0xc4e0)==940 &&
           s.m.peek(0xc317)==7,"church must revive the selected second member for 20 times the level");
     s.complete();
@@ -1154,6 +1173,107 @@ void trap_chest_full_inventory(const LoadedRom& rom,const Machine& base,const st
     }
 }
 
+// A chest spell asks whether to open the chest over the spell list
+// (00:20F8). The question takes the selector and the list keeps the spell.
+void chest_spell_question(const LoadedRom& rom,const Machine& base,const std::filesystem::path& root,unsigned speed) {
+    Scene s(rom,base,root,0,speed,"");
+    put(s.m,0xc4f0,3);
+    for (unsigned i=0;i<4;++i) {
+        const auto member=0xc400+16*i;
+        put(s.m,member,1);put(s.m,member+1,40);put(s.m,member+2,40);
+        put(s.m,member+6,40);put(s.m,member+7,40);put(s.m,member+15,5);
+    }
+    put(s.m,0xc4e2,0);
+    put_word(s.m,0xc2e1,0xc550);put(s.m,0xc550,0);
+    put_word(s.m,0xc2dd,0);put(s.m,0xc2df,2);
+    const auto sp=static_cast<std::uint16_t>(0xdefe);
+    s.m.cpu().sp.uint16_value=sp;
+    put_word(s.m,sp,0x1be1);
+    put_word(s.m,sp+2,0x2d25);
+    s.m.cpu().pc.uint16_value=0x16b2;
+    while (!s.reached(0x1be1) && !s.returned) s.frame();
+    check(s.m.peek(0xc800)==0x0e,"genuine chest object did not initialize");
+
+    const retro::Cartridge data(*rom.rom,s.m.memory().ram());
+    unsigned row=0;
+    while (row<5 && word(s.m,0x1dfe + 2*data.spell_id(5,row))!=0x20f8) ++row;
+    check(row<5,"the fourth member's field spells have no chest question");
+    select_choice(s,1);   // MAGIC
+    select_choice(s,3);   // the fourth member casts
+    select_choice(s,row);
+    advance_through_waits(s,[&]{
+        return s.current_wait()==0x2d65 && s.m.peek(0xc268) && word(s.m,0xc269)==data.word(0x37b6);
+    });
+    check(!s.returned,"the chest spell returned before its question");
+    s.frame();s.frame();
+    s.press({.down=true});
+    s.frame();s.frame();
+    check(s.m.peek(0xc26b)==1,"Down did not move the chest question");
+    const auto p=s.picture("chest-spell-question");
+    s.label(p,9,23+11*row,"\xc2\xb7",retro::cyan);
+    s.label(p,17,23+11*row,data.spell_name(5,row),retro::cyan);
+    const unsigned other=row==1 ? 0 : 1;
+    s.label(p,17,23+11*other,data.spell_name(5,other),retro::white);
+
+    // Leave the chest closed and back out of every menu still open.
+    s.press({.two=true});
+    while (!s.returned) {
+        if (s.current_wait()==0x2d2a) {
+            s.frame();
+            if (s.current_wait()==0x2d2a && !s.returned) s.press({.two=true});
+        } else if (s.current_wait()==0x2d65 && s.m.peek(0xc268)) s.press({.one=true});
+        else s.frame();
+    }
+}
+
+// A finished battle leaves the encounter byte set until a later clearing
+// point: a dungeon keeps it until the field menu opens. A scene load in
+// between must not bring the battle layout back for the next message.
+void stale_encounter_after_load(const LoadedRom& rom,const Machine& battle_start,const std::filesystem::path& root,unsigned speed) {
+    Scene s(rom,battle_start,root,0,speed,"");
+    while (s.current_wait()!=0x2d65) s.frame();
+    // Leave the battle through 00:163E, as CHAT or TELE does.
+    s.m.cpu().af.uint8_values.at_1=6;
+    const auto sp=static_cast<std::uint16_t>(0xdf00);
+    s.m.cpu().sp.uint16_value=sp;
+    put_word(s.m,sp,0x2d25);
+    s.m.cpu().pc.uint16_value=0x163e;
+    while (!s.returned) s.frame();
+    check(s.reached(0x1601) && s.m.peek(0xc29d)!=0,"the scenario needs a finished battle with its encounter byte still set");
+
+    // Reload the scene from the main dispatcher (00:00AF, mode 8).
+    put(s.m,0xc202,8);
+    s.m.cpu().sp.uint16_value=sp;
+    s.m.cpu().pc.uint16_value=0x00af;
+    while (s.m.peek(0xc202)!=9) s.frame();
+    for (unsigned i=0;i<10;++i) s.frame();
+    check(s.m.peek(0xc29d)!=0,"the scene load cleared the encounter byte; the scenario needs it set");
+
+    // SEARCH without the field menu: 00:1BE1 would clear the byte first.
+    put(s.m,0xc800,0);
+    const auto search_sp=static_cast<std::uint16_t>(0xdefe);
+    s.m.cpu().sp.uint16_value=search_sp;
+    put_word(s.m,search_sp,0x00af);
+    s.m.cpu().pc.uint16_value=0x2839;
+    struct Dialogues : retro::DrawObserver {
+        bool field=false, battle=false;
+        void drawn(const retro::DrawCall& call) override {
+            if (call.kind!=retro::DrawKind::box || call.x!=4 || call.w!=248) return;
+            field|=call.y==136 && call.h==52;
+            battle|=call.y==114;
+        }
+    } dialogues;
+    std::vector<std::uint32_t> pixels(retro::width*retro::height);
+    for (unsigned n=0;n<120;++n) {
+        s.frame({.two=n>10 && n%20==0});
+        const auto previous=retro::set_draw_observer(&dialogues);
+        s.driver.render_retro(pixels);
+        retro::set_draw_observer(previous);
+    }
+    check(dialogues.field,"the search message never opened in the field layout");
+    check(!dialogues.battle,"a message after a scene load used the battle layout of a finished fight");
+}
+
 void post_battle_chest_full(const LoadedRom& rom,const Machine& battle_start,const std::filesystem::path& root,unsigned speed) {
     Scene s(rom,battle_start,root,0,speed,"");
     while (s.current_wait()!=0x2d65) s.frame();
@@ -1317,6 +1437,8 @@ int main(int argc,char** argv) { try {
         }
         run("zero-reward-victory",[&](const auto& path){zero_reward_victory(rom,*field,path,speed);});
         run("trap-chest-full",[&](const auto& path){trap_chest_full_inventory(rom,*field,path,speed);});
+        run("chest-spell-question",[&](const auto& path){chest_spell_question(rom,*field,path,speed);});
+        run("stale-encounter-load",[&](const auto& path){stale_encounter_after_load(rom,*battle_start,path,speed);});
         run("post-battle-chest-full",[&](const auto& path){post_battle_chest_full(rom,*battle_start,path,speed);});
         run("special-battles-escape",[&](const auto& path){special_battles_and_escape(rom,*battle_start,path,speed);});
         run("hovercraft-full",[&](const auto& path){hovercraft_full_inventory(rom,*field,path,speed);});

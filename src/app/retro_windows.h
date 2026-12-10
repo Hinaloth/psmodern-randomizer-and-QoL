@@ -23,6 +23,8 @@ struct WindowState {
     void include_early_menu_rows(const WindowState& latest,std::uint64_t completed_cycle);
     unsigned spell_group=0, spell_count=0, spell_row=0;
     unsigned status_member=0, equipment_member=0, item_row=0, action_row=0, shop_row=0;
+    // The choice made in the window that asked the question now open.
+    unsigned question_parent_row=0;
     bool equipping=false, shop_browse=false, spell_target=false;
     std::array<std::string,5> save_names;
     std::optional<WindowRows> field_rows;

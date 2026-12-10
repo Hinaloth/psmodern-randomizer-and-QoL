@@ -14,8 +14,29 @@ Script CartridgeText::resolve(TextKey key,const TextArguments& args) const {
     constexpr std::array title_prompts{0x067a,0x0685,0x0695,0x06c6,0x06d1,0x06e5,0x06f0};
     const bool title_prompt=!alternate && key.bank==data_.byte(0x31d0) &&
         std::ranges::any_of(title_prompts,[&](unsigned p) { return data_.word(p)==key.address; });
-    const auto columns=title_prompt ? data_.byte(0x31f9) : 0u;
+    const auto row_width=data_.byte(0x31f9);
+    const auto columns=title_prompt ? row_width : 0u;
     std::string line;
+    // The dialogue printer moves to its next row by itself when a letter
+    // follows a full row (00:3416). Such a stream has no line-break code
+    // between the two words: count the letters each native row receives.
+    const bool native_rows=!alternate && !title_prompt;
+    unsigned row=0;
+    const auto put=[&](std::string_view letters,unsigned printed) {
+        if (native_rows && row==row_width && printed) {
+            if (!line.empty() && line.back()!=' ' && (letters.empty() || letters.front()!=' ')) line+=' ';
+            row=0;
+        }
+        line+=letters;
+        row+=printed;
+        if (native_rows && row>row_width) row-=row_width; // a name the printer split between rows
+    };
+    // The name printer stops at the terminator or at its limit (00:336C).
+    const auto name=[&](const std::string& shown,unsigned address,unsigned limit) {
+        unsigned printed=1;
+        while (printed<limit && data_.byte(address+printed)!=0x65) ++printed;
+        put(shown,printed);
+    };
     // The identified cartridges have short, terminated streams. Bound both
     // walks independently so a bad dynamic pointer cannot run off its bank.
     for (unsigned i=0;i<4096 && key.address+i<=0xffff;++i) {
@@ -32,7 +53,8 @@ Script CartridgeText::resolve(TextKey key,const TextArguments& args) const {
             for (unsigned j=0;j<256;++j) {
                 const auto letter=data_.byte(word+j,2);
                 if (letter==0x65) break;
-                line+=cartridge_character(letter);
+                const char shown=cartridge_character(letter);
+                put({&shown,1},1);
             }
         } else if (c==0x60) {
             if (title_prompt) {
@@ -40,7 +62,9 @@ Script CartridgeText::resolve(TextKey key,const TextArguments& args) const {
                 script.second_title_row=key.address+i+1;
             }
             else if (!line.empty() && line.back()!=' ') line+=' ';
+            row=0;
         } else if (c==0x61 || c==0x5f) {
+            row=0;
             if (c==0x5f && line.find_first_not_of(' ')==std::string::npos) { line.clear();continue; }
             script.breaks.push_back({static_cast<unsigned>(script.pages.size()),key.address+i,c==0x61});
             script.pages.push_back(std::move(line));
@@ -50,11 +74,16 @@ Script CartridgeText::resolve(TextKey key,const TextArguments& args) const {
             else if (alternate || c==0x64) script.ending=TextEnd::delay;
             else if (c==0x63) script.ending=TextEnd::interruptible;
             break;
-        } else if (!alternate && c==0x5b) line+=args.member;
-        else if (!alternate && c==0x5c) line+=args.enemy;
-        else if (!alternate && c==0x5d) line+=args.item;
-        else if (!alternate && c==0x5e) line+=std::to_string(args.number);
-        else line+=cartridge_character(c);
+        } else if (!alternate && c==0x5b) name(args.member,0x31bb+4*(args.player_id&3),4);
+        else if (!alternate && c==0x5c) name(args.enemy,0xc2c8,8);
+        else if (!alternate && c==0x5d) name(args.item,data_.word(0x3284)+8*args.item_id,8);
+        else if (!alternate && c==0x5e) {
+            const auto digits=std::to_string(args.number);
+            put(digits,static_cast<unsigned>(digits.size()));
+        } else {
+            const char shown=cartridge_character(c);
+            put({&shown,1},1);
+        }
     }
     script.pages.push_back(std::move(line));
     return script;

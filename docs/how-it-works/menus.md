@@ -486,6 +486,54 @@ post-battle chests after restoration, and suppresses the item-action cursor
 while the chest yes/no prompt is active (`00:250A`). Checked with both
 cartridges at 1x and 4x.
 
+**ROM static; ROM run (Enhanced).** While no battle window is open, Enhanced
+chooses between its battle layout and its field layout from the encounter byte
+`$C29D`. The battle round setup stores FFh there (`00:100F`) and no battle exit
+clears it: a dungeon keeps it until the field menu opens (`00:1BE1`). In the US
+deep-dungeon recording it is still set through 1,913 frames of free exploration
+after the fights. Enhanced therefore remembers that the battle ended
+(`00:1601`) and uses the field layout from then on. A scene load used to forget
+this. Leaving that dungeon by its stairs and stepping back in keeps the byte at
+FFh across both loads, and the next message, the one about the dark floor,
+appeared in the battle layout. No battle spans a scene load, so a load dispatch
+at `00:00AF` that finds the byte set now counts as a finished battle too. The
+windows of the next battle (`00:30ED`, `00:30C3`, `00:2EAC`) bring the battle
+layout back.
+
+**ROM run (Enhanced).** A yes/no question takes the cursor from the window that
+asked it, and its own choice starts again at the first row (`00:2D51`). The
+hospital (`00:298D`) and the church (`00:2A85`) ask their price over the member
+picker; a chest spell asks whether to open the chest over the spell list
+(`00:20F8`). The cartridge leaves its arrow drawn beside the member or spell
+already chosen. Enhanced used to move the highlight of that window together
+with the question's cursor. It now records the chosen row when the question
+opens (`00:37A3`) and marks that row as a parked choice, as the item list does
+under its action window. A second question in a row, such as the full-inventory
+question after a chest spell, keeps the row recorded by the first.
+
+**ROM run (Enhanced).** The hospital and the church open the money window while
+the member picker is still on the screen. The cartridge draws the two in
+different places. Enhanced gives both the top right corner, so the picker used
+to cover the money; the money window now opens to the left of a picker that
+holds the corner. Equipping from the item list leaves the list, its action
+window and the member picker open, and the cartridge draws the equipment window
+over them (`00:272A`-`00:2736`). Enhanced draws its equipment sheet above the
+item list as well; the drop-item list still opens above a chest spell's list.
+
+**Maintainer decision (2026-12-10).** Enhanced otherwise keeps a window or a
+message on the screen for as long as the cartridge does. Two of the cleanups
+above stay as deliberate exceptions:
+
+- After the fight with enemy `31h` the cartridge returns early (`00:1602`,
+  `00:1656`) and leaves the enemy's name and HP windows drawn while the reply
+  that follows is printed. Enhanced removes them at that return. **ROM run:**
+  in the US playthrough recording `link-14` the cartridge shows them for 186
+  more frames.
+- Declining the item of scene `A2h` (`01:5566`) with a full inventory returns
+  to the field menu with the last message, and the part of the party window
+  beside it, still drawn under the reopened menu. Enhanced shows the menu
+  alone (`00:36EF`).
+
 **Lockstep.** The C++ save path invalidates the selected slot before the
 first data write. The copy can stop at a frame or interrupt with the slot
 still invalid. After the last byte the game sets its flag to one. The host

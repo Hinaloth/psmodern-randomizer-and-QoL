@@ -366,6 +366,91 @@ void overlapping_chest_menus(const std::vector<std::uint8_t>& rom, Language lang
             check(f.pixels[y*width+x]!=gold,"actions cursor leaked through chest question");
 }
 
+void equipment_over_item_list(const std::vector<std::uint8_t>& rom, Language language) {
+    // Equipping from the item list leaves the list, its actions and the
+    // member picker open. The sheet that confirms the change opens over them.
+    Frame f(rom,language);
+    f.party();
+    f.at(0xc4e2)=3;
+    for (unsigned i=0;i<3;++i) f.at(0xc4c0+i)=1+i;
+    f.at(0xc40a)=1;
+    f.open(Window::field);
+    f.open(Window::items);
+    f.open(Window::actions);
+    f.open(Window::member);
+    f.open(Window::equipment);
+    f.state.equipping=true;
+    f.draw();
+    f.ink(11,35,play_text(PlayText::slot_weapon,play_language(language)),grey);
+    f.ink(15,45,f.cart.item_name(1),white);
+    check(f.pixels[80*width+164]==white,"the equip picker left its place beside the item list");
+}
+
+void questions_over_their_parents(const std::vector<std::uint8_t>& rom, Language language) {
+    const auto play=play_language(language);
+    // A hospital or a church asks its price over the member picker. The
+    // question takes the selector: the picker keeps the chosen member, and
+    // the money stays visible beside the picker.
+    Frame f(rom,language);
+    f.party();
+    f.at(0xc4e0)=55;
+    f.at(0xc268)=0xff;
+    f.at(0xc26d)=8;
+    f.open(Window::member);
+    f.open(Window::money);
+    f.open(Window::question);
+    f.state.question_parent_row=1;
+    f.page={{"FEE"},false,false};
+    for (unsigned answer=0;answer<2;++answer) {
+        f.at(0xc26b)=answer;
+        f.draw();
+        f.ink(165,33,"\xc2\xb7",cyan);
+        f.ink(172,33,f.cart.member_name(1),cyan);
+        f.ink(172,23,f.cart.member_name(0),white);
+        f.ink(204,107+11*int(answer),"▸",gold);
+    }
+    f.ink(166,10,play_text(PlayText::who,play),grey);
+    f.ink(74,10,play_text(PlayText::meseta,play),grey);
+    f.ink(150,10,"55",white,Align::right);
+
+    // A chest spell asks whether to open the chest over the spell list
+    // (00:20F8). The list keeps the spell chosen and shows no help.
+    f.state=WindowState{};
+    f.page={};
+    f.open(Window::field);
+    f.open(Window::member);
+    f.open(Window::magic);
+    f.open(Window::question);
+    f.state.spell_count=2;
+    f.state.spell_group=3;
+    f.state.question_parent_row=1;
+    f.at(0xc26b)=0;
+    f.draw();
+    f.ink(9,34,"\xc2\xb7",cyan);
+    f.ink(17,34,f.cart.spell_name(3,1),cyan);
+    f.ink(17,23,f.cart.spell_name(3,0),white);
+    check(f.pixels[158*width+100]==scene,"spell help stayed on screen under the chest question");
+
+    // The question records the row chosen in the window that asked it. Its
+    // own selection restarts the choice at zero (00:2D51), so a second
+    // question in a row keeps the row recorded by the first.
+    Machine m(std::make_shared<const Memory::Rom>(rom));
+    m.cpu().sp.uint16_value=0xc900;
+    const auto question=f.cart.word(0x37b6);
+    const auto parent=static_cast<std::uint16_t>(question+0x80);
+    WindowState windows;
+    m.memory().write(0xc269,static_cast<std::uint8_t>(parent));
+    m.memory().write(0xc26a,static_cast<std::uint8_t>(parent>>8));
+    m.memory().write(0xc26b,2);
+    windows.observe(m,0x37a3);
+    check(windows.question_parent_row==2,"the question did not record its parent's chosen row");
+    m.memory().write(0xc269,static_cast<std::uint8_t>(question));
+    m.memory().write(0xc26a,static_cast<std::uint8_t>(question>>8));
+    m.memory().write(0xc26b,1);
+    windows.observe(m,0x37a3);
+    check(windows.question_parent_row==2,"a second question replaced the parent's row with the first answer");
+}
+
 void status_spell_columns(const std::vector<std::uint8_t>& rom, Language language) {
     Frame f(rom,language);
     f.open(Window::status);
@@ -483,6 +568,8 @@ int main(int argc, char** argv) {
         field_motion(rom,language);
         nested_battle_picker(rom,language);
         overlapping_chest_menus(rom,language);
+        equipment_over_item_list(rom,language);
+        questions_over_their_parents(rom,language);
         status_spell_columns(rom,language);
         status_and_menus(rom, source, language);
         play_languages(rom);
