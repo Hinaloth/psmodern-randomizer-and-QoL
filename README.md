@@ -101,7 +101,7 @@ controller `Y` while exploring):
 Options are sorted into pages so you can find them quicker:
 
 <p align="center">
-  <img src="docs/images/options-pages.png" alt="The first page of Options, the QUALITY OF LIFE page on MENU CURSOR, and the GRAPHICS page in Portuguese on CRT TV">
+  <img src="docs/images/options-pages.png" alt="The Quality of life page on Hover button, the Gameplay page with the automap on Revealed, and the Picture and sound page in Portuguese">
 </p>
 
 ## Item randomizer
@@ -115,7 +115,7 @@ item. Notes at the bottom of the screen name what you receive. Each seed
 keeps its own saves and a spoiler list ([details][randomizer]).
 
 <p align="center">
-  <img src="docs/images/randomizer.png" alt="The start screen with RANDOMIZER under PLAY, and the randomizer screen with a seed and its settings">
+  <img src="docs/images/randomizer.png" alt="The start screen with Randomizer under Play, and the randomizer screen with a seed and its settings">
 </p>
 
 ## How to install and play

@@ -106,7 +106,7 @@ jogo (`Escape` ou botão `Y` no controle durante a exploração):
 As opções são organizadas em páginas para você encontrá-las mais rápido:
 
 <p align="center">
-  <img src="docs/images/options-pages.png" alt="A primeira página das Opções, a página QUALIDADE DE VIDA em CURSOR e a página GRÁFICOS em português, em TV DE TUBO">
+  <img src="docs/images/options-pages.png" alt="A página Qualidade de vida em Botão do Hovercraft, a página Jogabilidade com o automapa em Revelado e a página Imagem e som em português">
 </p>
 
 ## Randomizador de itens
@@ -121,7 +121,7 @@ Avisos no pé da tela dizem o que você recebeu. Cada semente tem seus próprios
 saves e uma lista de onde tudo foi parar ([detalhes][randomizer]).
 
 <p align="center">
-  <img src="docs/images/randomizer.png" alt="A tela inicial com RANDOMIZER abaixo de PLAY, e a tela do randomizador com uma semente e suas configurações">
+  <img src="docs/images/randomizer.png" alt="A tela inicial com Randomizer abaixo de Play, e a tela do randomizador com uma semente e suas configurações">
 </p>
 
 ## Como instalar e jogar
