@@ -1,6 +1,10 @@
 # Session handoff
 
-Last updated: 2026-12-10
+Last updated: 2026-12-12
+
+The agent instructions now allow selective delegation and specify the
+checks for documentation-only changes. Tier A reviews and validation for
+code changes still apply. The open decisions below remain with the maintainer.
 
 ## Enhanced window-lifecycle audit fixes
 
