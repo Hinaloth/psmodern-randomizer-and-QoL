@@ -64,7 +64,8 @@ private:
 };
 
 enum class MapKind : std::uint8_t { unknown, floor, wall, stairs_up, stairs_down, door, locked_door,
-                                    magic_door, chest, opened_chest, pitfall };
+                                    magic_door, chest, opened_chest, pitfall,
+                                    fake_wall };   // a fake wall not yet walked through, with Fake walls on
 struct MapCell {
     MapKind kind=MapKind::unknown;
     bool exit=false;   // stairs or door leading to the world map
@@ -75,6 +76,7 @@ struct MapView {
     std::uint8_t party_cell;
     std::int8_t party_ahead;   // offset(facing, 1): -16 up, +1 right, +16 down, -1 left
     std::int8_t floor_level=0; // DungeonTables::floor_level of the floor: 1, 2... from FLOOR 1 up, -1, -2... below it; 0 is none
+    bool fake_walls=false;     // the Fake walls switch: the legend has a row for them
     bool operator==(const MapView&) const = default;
 };
 // The cells of `floor` that belong to the dungeon the party stands in, what a
@@ -90,8 +92,11 @@ CellSet dungeon_cells(const DungeonTables& tables, std::uint8_t floor, const Dun
 // ($C300-$C6FF). A cell neither seen nor found is unknown and its layout byte
 // is never read. reveal (the Automap option's REVEALED): the dungeon's cells
 // (dungeon_cells) count as seen and nothing else does; a fake wall still
-// shows as a wall until it is found.
+// shows as a wall until it is found. fake_walls (the Fake walls switch,
+// randomizer branch): a shown fake wall not yet found is its own kind,
+// hatched on the map, instead of a wall; once found it is floor as before.
 MapView build_view(const DungeonTables& tables, const FloorExploration& floor_state, std::uint8_t floor,
                    const DungeonLayout& layout, std::uint8_t cell, std::uint8_t facing,
-                   std::span<const std::uint8_t,dungeon::game_block_bytes> game_block, bool reveal=false);
+                   std::span<const std::uint8_t,dungeon::game_block_bytes> game_block, bool reveal=false,
+                   bool fake_walls=false);
 }

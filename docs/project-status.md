@@ -138,6 +138,9 @@ on both cartridges in the tests, one route each, without a stop.
   the Hovercraft when the party faces the sea with it in the bag, and gets
   off when it faces land, through the game's own placement searches; anything
   else opens the field menu.
+- **Fake walls (an Options switch).** The automap draws a fake wall it shows
+  hatched, with a FAKE legend row, until the party walks through it; then it
+  shows as floor, as without the switch.
 - **Options (off by default):** two flags after the ROM path, each a percentage
   of the original (100 is the original game): `--encounter-rate` 0, 25, 50, 100
   or 200 (how often random fights start, on the map and in dungeons; story and

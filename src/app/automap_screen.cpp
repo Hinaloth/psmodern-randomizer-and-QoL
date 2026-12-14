@@ -44,6 +44,12 @@ void draw(std::span<std::uint32_t> pixels,int x,int y,const IconPixels& icon,uns
         if(const auto value=icon[sy][sx])pixels[(y+row)*256+x+column]=value;
     }
 }
+// A fake wall not yet walked through (Fake walls switch): the wall colour
+// hatched with diagonal floor-coloured lines.
+void hatch(std::span<std::uint32_t> pixels,int x,int y) {
+    for(int row=0;row<8;++row)for(int column=0;column<8;++column)
+        if((row+column)%4==3)pixels[(y+row)*256+x+column]=colors::floor;
+}
 IconPixels door(game::MapKind kind) {
     auto icon=automap_icon(MapIcon::door);
     for(auto& row:icon)for(auto& value:row)if(value==colors::brown)value=door_body(kind);
@@ -66,7 +72,7 @@ std::uint32_t automap_background(game::MapKind kind) {
     using game::MapKind;
     switch(kind) {
         case MapKind::unknown: return colors::black;
-        case MapKind::wall: case MapKind::door: case MapKind::locked_door: case MapKind::magic_door: return colors::wall;
+        case MapKind::wall: case MapKind::door: case MapKind::locked_door: case MapKind::magic_door: case MapKind::fake_wall: return colors::wall;
         default: return colors::floor;
     }
 }
@@ -97,6 +103,7 @@ void render_automap(std::span<std::uint32_t> pixels,const RomFont& font,const ga
             case MapKind::stairs_down: draw(pixels,x,y,automap_icon(MapIcon::stairs_down)); break;
             case MapKind::door: case MapKind::locked_door: case MapKind::magic_door: draw(pixels,x,y,door(map.kind)); break;
             case MapKind::pitfall: draw(pixels,x,y,automap_icon(MapIcon::pitfall)); break;
+            case MapKind::fake_wall: hatch(pixels,x,y); break;
             default: break;
         }
     }
@@ -107,11 +114,18 @@ void render_automap(std::span<std::uint32_t> pixels,const RomFont& font,const ga
         {UiText::down,MapIcon::stairs_down,MapKind::stairs_down},{UiText::exit,MapIcon::exit,MapKind::floor},
         {UiText::door,MapIcon::door,MapKind::door},{UiText::locked,MapIcon::door,MapKind::locked_door},
         {UiText::magic,MapIcon::door,MapKind::magic_door},{UiText::pit,MapIcon::pitfall,MapKind::pitfall}};
+    const int step=view.fake_walls ? layout::legend_step_fake_walls : layout::legend_step;
     for(unsigned i=0;i<std::size(legend);++i) {
-        const int y=layout::legend_y+static_cast<int>(i)*layout::legend_step;
+        const int y=layout::legend_y+static_cast<int>(i)*step;
         fill(pixels,layout::legend_icon_x,y,automap_background(legend[i].kind));
         draw(pixels,layout::legend_icon_x,y,legend[i].icon==MapIcon::door ? door(legend[i].kind) : automap_icon(legend[i].icon));
         font.text(pixels,layout::legend_label_x,y,ui_text(legend[i].label,language),colors::white);
+    }
+    if(view.fake_walls) {
+        const int y=layout::legend_y+static_cast<int>(std::size(legend))*step;
+        fill(pixels,layout::legend_icon_x,y,colors::wall);
+        hatch(pixels,layout::legend_icon_x,y);
+        font.text(pixels,layout::legend_label_x,y,ui_text(UiText::fake_wall,language),colors::white);
     }
 }
 MenuAction MapScreen::update(const MenuInput& input) {

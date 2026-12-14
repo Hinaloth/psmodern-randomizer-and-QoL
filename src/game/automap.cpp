@@ -121,12 +121,14 @@ CellSet dungeon_cells(const DungeonTables& tables, std::uint8_t floor, const Dun
 
 MapView build_view(const DungeonTables& tables, const FloorExploration& floor_state, std::uint8_t floor,
                    const DungeonLayout& layout, std::uint8_t cell, std::uint8_t facing,
-                   std::span<const std::uint8_t,dungeon::game_block_bytes> game_block, bool reveal) {
+                   std::span<const std::uint8_t,dungeon::game_block_bytes> game_block, bool reveal,
+                   bool fake_walls) {
     const auto revealed=reveal ? dungeon_cells(tables,floor,layout,cell) : CellSet{};
     MapView view{};
     view.party_cell=cell;
     view.floor_level=static_cast<std::int8_t>(tables.floor_level(floor));
     view.party_ahead=tables.offset(facing,dungeon::ahead);
+    view.fake_walls=fake_walls;
     for (unsigned c=0;c<dungeon::cells_per_floor;++c) {
         // Revealed: this dungeon's part of the floor only, whatever was
         // explored in another dungeon sharing the floor.
@@ -153,7 +155,7 @@ MapView build_view(const DungeonTables& tables, const FloorExploration& floor_st
         case dungeon::CellKind::door: out.kind=MapKind::door; break;
         case dungeon::CellKind::locked_door: out.kind=MapKind::locked_door; break;
         case dungeon::CellKind::magic_door: out.kind=MapKind::magic_door; break;
-        case dungeon::CellKind::fake_wall: out.kind=found ? MapKind::floor : MapKind::wall; break;
+        case dungeon::CellKind::fake_wall: out.kind=found ? MapKind::floor : fake_walls ? MapKind::fake_wall : MapKind::wall; break;
         }
         // The exit lookup (01:68BC) leaves for the world map when the cell has
         // no record (01:68E9) or its first record's kind is below 80h

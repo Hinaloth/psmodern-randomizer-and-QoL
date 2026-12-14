@@ -79,8 +79,10 @@ public:
     // Remember cursor and Hover button, requested the same way.
     bool remember_cursor_preference() const { return remember_cursor_preference_; }
     bool hover_button_preference() const { return hover_button_preference_; }
+    bool fake_walls_preference() const { return fake_walls_preference_; }
     void request_remember_cursor(bool on) { remember_cursor_request_=on; }
     void request_hover_button(bool on) { hover_button_request_=on; }
+    void request_fake_walls(bool on) { fake_walls_request_=on; }
     // The profile's widescreen mode sits beside the automap switch.
     // The host sets the wanted value before choose(), which stores it with the
     // options and keeps it only when the write succeeded.
@@ -136,8 +138,8 @@ private:
     std::optional<bool> revealed_request_;
     bool door_keys_preference_=false;
     std::optional<bool> door_keys_request_;
-    bool remember_cursor_preference_=false,hover_button_preference_=false;
-    std::optional<bool> remember_cursor_request_,hover_button_request_;
+    bool remember_cursor_preference_=false,hover_button_preference_=false,fake_walls_preference_=false;
+    std::optional<bool> remember_cursor_request_,hover_button_request_,fake_walls_request_;
     WidescreenMode widescreen_preference_=WidescreenMode::off;
     std::optional<WidescreenMode> widescreen_request_;
     InterfaceMode interface_preference_=InterfaceMode::original;

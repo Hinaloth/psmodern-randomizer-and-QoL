@@ -96,12 +96,13 @@ controller `Y` while exploring):
   press when its key is in the bag, **Menu cursor** lets menus remember where
   you left their cursor, and **Hover button** boards the Hovercraft, once you
   have it, with just a button press when you face the sea, and gets off when
-  you face land.
+  you face land. **Fake walls** marks the game's hidden passages on the
+  automap with hatching until you walk through them.
 
 Options are sorted into pages so you can find them quicker:
 
 <p align="center">
-  <img src="docs/images/options-pages.png" alt="The Quality of life page on Hover button, the Gameplay page with the automap on Revealed, and the Picture and sound page in Portuguese">
+  <img src="docs/images/options-pages.png" alt="The Quality of life page on Fake walls, the Gameplay page with the automap on Revealed, and the Picture and sound page in Portuguese">
 </p>
 
 ## Item randomizer

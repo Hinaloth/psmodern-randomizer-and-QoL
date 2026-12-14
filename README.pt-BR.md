@@ -101,12 +101,14 @@ jogo (`Escape` ou botão `Y` no controle durante a exploração):
   mágica com um botão quando a chave está na bolsa, **Cursor dos menus** faz
   os menus lembrarem onde você deixou o cursor, e **Botão do Hovercraft**
   embarca no Hovercraft, depois que você o tiver, com só um botão quando você
-  está de frente para o mar, e desembarca de frente para a terra.
+  está de frente para o mar, e desembarca de frente para a terra. **Paredes
+  falsas** marca as passagens escondidas do jogo no automapa com hachuras até
+  você atravessá-las.
 
 As opções são organizadas em páginas para você encontrá-las mais rápido:
 
 <p align="center">
-  <img src="docs/images/options-pages.png" alt="A página Qualidade de vida em Botão do Hovercraft, a página Jogabilidade com o automapa em Revelado e a página Imagem e som em português">
+  <img src="docs/images/options-pages.png" alt="A página Qualidade de vida em Paredes falsas, a página Jogabilidade com o automapa em Revelado e a página Imagem e som em português">
 </p>
 
 ## Randomizador de itens

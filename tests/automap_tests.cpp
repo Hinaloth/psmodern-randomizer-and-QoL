@@ -169,9 +169,16 @@ void fake_walls() {
     Block block{};
     tracker.observe(before);
     check(game::build_view(t,tracker.exploration().floors[3],3,layout,0x55,1,block).cells[0x56].kind==MapKind::wall,"a fake wall shows as wall");
+    // Fake walls switch: hatched until walked through, then floor all the same.
+    const auto hinted=game::build_view(t,tracker.exploration().floors[3],3,layout,0x55,1,block,false,true);
+    check(hinted.cells[0x56].kind==MapKind::fake_wall && hinted.fake_walls,"with Fake walls on, a seen fake wall is its own kind");
+    check(hinted.cells[0x54].kind==game::build_view(t,tracker.exploration().floors[3],3,layout,0x55,1,block).cells[0x54].kind,
+          "Fake walls changes no other cell");
     tracker.observe(after);
     check(game::build_view(t,tracker.exploration().floors[3],3,layout,0x57,1,block).cells[0x56].kind==MapKind::floor,
           "a fake wall walked through shows as floor");
+    check(game::build_view(t,tracker.exploration().floors[3],3,layout,0x57,1,block,false,true).cells[0x56].kind==MapKind::floor,
+          "with Fake walls on, a fake wall walked through shows as floor");
     std::cout<<"Fake-wall rule: positive in every facing and across the wrap; every negative case refused.\n";
 }
 
@@ -405,6 +412,8 @@ void revealed() {
     check(view.cells[0x14].kind==MapKind::floor && view.cells[0x15].kind==MapKind::door && view.cells[0x17].kind==MapKind::floor,
           "revealed: the room and past its door");
     check(view.cells[0x18].kind==MapKind::wall && view.cells[0x19].kind==MapKind::floor,"revealed: a fake wall stays a wall, the cell past it shows");
+    check(game::build_view(t,none,4,layout,0x11,1,block,true,true).cells[0x18].kind==MapKind::fake_wall,
+          "revealed with Fake walls on: a fake wall not walked through is hatched");
     check(view.cells[0x1A].kind==MapKind::door && view.cells[0x1A].exit && view.cells[0x1B].kind==MapKind::unknown,
           "revealed: an exit shows, nothing past it");
     check(view.cells[0x21].kind==MapKind::locked_door && view.cells[0x31].kind==MapKind::floor,"revealed: through a locked door");

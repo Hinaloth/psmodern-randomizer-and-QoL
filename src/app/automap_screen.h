@@ -19,6 +19,8 @@ inline constexpr int title_x=24, title_y=16;
 inline constexpr int floor_label_x=168;
 inline constexpr int grid_x=24, grid_y=32, cell_size=8;
 inline constexpr int legend_icon_x=168, legend_label_x=180, legend_y=32, legend_step=14;
+// With the Fake walls switch the legend has an eleventh row, a pixel closer each.
+inline constexpr int legend_step_fake_walls=13;
 }
 // Colours as packed ARGB, Master System palette values (from the approved
 // mockup): unknown black, floor 000055, wall 00AAAA.

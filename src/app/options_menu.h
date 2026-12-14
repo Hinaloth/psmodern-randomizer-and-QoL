@@ -86,6 +86,7 @@ struct OptionsValues {
     // magic door when the bag holds its key; menus reopen where their cursor
     // was left; on the world map a button boards or leaves the Hovercraft.
     bool door_keys=false,remember_cursor=false,hover_button=false;
+    bool fake_walls=false;       // the automap hatches fake walls not yet walked through
     WidescreenMode widescreen=WidescreenMode::off;
     InterfaceMode interface_mode=InterfaceMode::original;
     bool crt=false;

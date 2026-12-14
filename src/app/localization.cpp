@@ -112,7 +112,9 @@ constexpr Translation catalog[]{
     // After a script's label on the Language screen's status line.
     {" MISSING."," AUSENTE."},
     {"Japanese needs both the US Rev-A and Japanese ROMs. Using the available cartridge language; your preference is retained.",
-     "O japones precisa das ROMs US Rev-A e japonesa. Usando o idioma do cartucho disponivel; sua preferencia foi mantida."}
+     "O japones precisa das ROMs US Rev-A e japonesa. Usando o idioma do cartucho disponivel; sua preferencia foi mantida."},
+    // The automap legend's fake wall row (Fake walls switch, randomizer branch).
+    {"FAKE","FALSA"}
 };
 static_assert(std::size(catalog)==std::size_t(UiText::count));
 }

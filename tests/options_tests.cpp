@@ -454,6 +454,19 @@ void navigation() {
 // 9 (Menu cursor, Hover button), written only when a record uses them.
 void quality_settings() {
  const std::string a(64,'a'),b(64,'b');
+ // Format 10: the fake walls switch after hover button, written only when a record has it on.
+ {
+  SettingsImage ten{{a,{},true,fill},SettingsRecord{b,{25,400},false,on},{}};
+  ten.committed.fake_walls=true;
+  const auto text=write_settings(ten);
+  check(text.starts_with("psmodern-options 10\ncommitted "+a+" 100 100 1 2 0 0 0 0 1\n") && parse_settings(text)==ten,"Fake walls writes format 10");
+  ten.committed.fake_walls=false;
+  check(!write_settings(ten).starts_with("psmodern-options 10\n"),"without Fake walls an older format returns");
+  refuses([&]{parse_settings("psmodern-options 10\ncommitted "+a+" 100 100 1 2 0 0 0 0\npending -\nbackup -\n");});
+  refuses([&]{parse_settings("psmodern-options 10\ncommitted "+a+" 100 100 1 2 0 0 0 0 2\npending -\nbackup -\n");});
+  refuses([&]{parse_settings("psmodern-options 9\ncommitted "+a+" 100 100 1 2 0 0 0 0 1\npending -\nbackup -\n");});
+  refuses([&]{parse_settings("psmodern-options 11\ncommitted "+a+" 100 100 1 2 0 0 0 0 1 0\npending -\nbackup -\n");});
+ }
  // Format 9: the menu cursor and hover button switches after door keys, written only when a record has one on.
  {
   SettingsImage nine{{a,{},true,fill},SettingsRecord{b,{25,400},false,on},{}};
@@ -495,6 +508,10 @@ void quality_settings() {
  Temporary t;Memory::CartridgeRam initial{};initial[8]=19;atomic_save(t.path/save_name(RomVersion::us_rev_a),initial);
  SaveStore store(t.path,RomVersion::us_rev_a);const auto sidecar=store.settings_path();
  store.load_preferences(store.load());
+  store.request_fake_walls(true);check(!store.fake_walls_preference(),"a requested Fake walls is not stored until applied");
+  check(!store.choose({0,200},true,initial) && store.fake_walls_preference() && read(sidecar).rfind("psmodern-options 10\n",0)==0,"Fake walls applied, format 10");
+  store.request_fake_walls(false);check(!store.choose({0,200},true,initial) && !store.fake_walls_preference() &&
+                                        read(sidecar).rfind("psmodern-options 10\n",0)!=0,"Fake walls off returns to an older format");
   store.request_remember_cursor(true);store.request_hover_button(true);
   check(!store.remember_cursor_preference() && !store.hover_button_preference(),"requested Menu cursor and Hover button wait for choose");
   check(!store.choose({0,200},true,initial) && store.remember_cursor_preference() && store.hover_button_preference() &&
@@ -512,7 +529,7 @@ void quality_settings() {
   check(!store.choose({0,200},initial) && store.revealed_map_preference(),"applying options alone keeps REVEALED");
 }
 // The randomizer branch: the automap's third value, and the Quality of life
-// page (Door keys, Menu cursor, Hover button), saved like the other values.
+// page (Door keys, Menu cursor, Hover button, Fake walls), saved like the other values.
 void quality_of_life() {
  MenuRig rig;
  rig.gameplay();
@@ -526,8 +543,9 @@ void quality_of_life() {
  rig.tap({.down=true});rig.tap({.accept=true});
  check(rig.menu.page()==OptionsPage::quality,"the fourth category opens Quality of life");
  rig.tap({.right=true});rig.tap({.down=true});rig.tap({.right=true});rig.tap({.down=true});rig.tap({.right=true});
- check(rig.menu.draft().door_keys && rig.menu.draft().remember_cursor && rig.menu.draft().hover_button && rig.menu.shared_changed(),
-       "the three switches are staged");
+ rig.tap({.down=true});rig.tap({.right=true});
+ check(rig.menu.draft().door_keys && rig.menu.draft().remember_cursor && rig.menu.draft().hover_button && rig.menu.draft().fake_walls &&
+       rig.menu.shared_changed(),"the four switches are staged");
  rig.tap({.down=true});
  check(rig.tap({.accept=true})==MenuAction::apply,"Quality of life has its Save");
  rig.menu.shared_saved();
@@ -575,6 +593,7 @@ void options_frames(const std::filesystem::path& output) {
   picture.tap({.down=true});picture.tap({.down=true});render(picture,"fm-unavailable");
   MenuRig quality({.door_keys=true,.hover_button=true});quality.tap({.down=true});quality.tap({.down=true});quality.tap({.down=true});
   quality.tap({.accept=true});quality.tap({.down=true});quality.tap({.down=true});render(quality,"quality-of-life");
+  quality.tap({.down=true});render(quality,"fake-walls");
   MenuRig revealed({.automap=true,.revealed_map=true});revealed.gameplay();revealed.tap({.down=true});revealed.tap({.down=true});
   render(revealed,"gameplay-revealed");
  }
