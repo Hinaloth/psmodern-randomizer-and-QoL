@@ -41,6 +41,10 @@ void paseo_locations(const Catalog& catalog) {
     for(const auto& l:catalog.locations()) if(paseo_side(l)) regions.insert(l.region_en);
     check(regions.count("Paseo") && regions.count("Maharu Cave") && regions.count("Paseo's Armory"),"Paseo's side holds Paseo, its shops and Maharu Cave");
     for(const auto& r:regions) check(r.find("Paseo")!=std::string::npos || r=="Maharu Cave","nothing else is on Paseo's side: "+r);
+    // The Passport office sells nothing once Luveno's ship is the party's.
+    bool office=false;
+    for(const auto& l:catalog.locations()) if(l.name=="Passport office") office=l.missable;
+    check(office,"the Passport office only holds what the ending does not need");
 }
 
 void settings_text() {

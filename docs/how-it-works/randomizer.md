@@ -122,6 +122,10 @@ because the object check stops at the first.
 (`01:4C9F`). A Letter found elsewhere makes that possible, so the Governor
 only ever holds items the ending does not need.
 
+**Maintainer decision (2026-12-14).** Palma's Passport office sells nothing
+once Luveno's ship is the party's (maintainer's play-test), so it too only
+ever holds items the ending does not need.
+
 ## Filling a seed
 
 **Maintainer decision.** The generator uses its own 64-bit random numbers and

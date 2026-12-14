@@ -241,7 +241,9 @@ Catalog::Catalog(std::span<const std::uint8_t> image) {
     const std::vector<Gift> gifts{
         {"Nekise's gift",laconian_pot,{0x4908,0x4910},Requirement::always(),false,{"Camineet","Camineet"}},
         {"the secret",road_pass,{0x2C6C},Requirement::always(),false,{"Scion's Second-Hand Shop","loja de usados de Scion"}},
-        {"Passport office",passport,{0x4B37},Requirement::all({road_pass}),false,{"Palma's Spaceport","espaçoporto de Palma"}},
+        // The office sells no Passport once Luveno's ship is the party's
+        // (maintainer's play-test, 2026-12-14).
+        {"Passport office",passport,{0x4B37},Requirement::all({road_pass}),true,{"Palma's Spaceport","espaçoporto de Palma"}},
         {"Myau's trade",alsulin,{0x4C5F},Requirement::all(gate::motavia_near|ItemSet{laconian_pot}),false,{"Paseo","Paseo"}},
         // The Governor skips the gift once the party has four members (01:4C9F),
         // which a letter found elsewhere makes possible.

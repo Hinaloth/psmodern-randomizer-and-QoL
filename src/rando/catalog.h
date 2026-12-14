@@ -42,7 +42,8 @@ struct Location {
     std::uint8_t floor=0, cell=0, shop=0, slot=0;
     bool fixed=false;                // a shop slot the shuffle never touches (FLASH, SECRETS)
     // A gift the story can skip for good (the Governor gives nothing once Noah
-    // has joined): it only ever holds an item the ending does not need.
+    // has joined, the Passport office sells nothing once Luveno's ship is the
+    // party's): it only ever holds an item the ending does not need.
     bool missable=false;
     // npc and join: the byte that records the event, and whether the event
     // has happened when it is zero (Eppi's elder clears his chest's flag)
