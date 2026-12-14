@@ -73,6 +73,11 @@ struct Placement {
 };
 // What a location gave in the original game.
 Content original_content(const Location& location);
+// Paseo's side of Motavia: Paseo, its shops and the passageway to its palace,
+// and Maharu Cave, which the commercial spaceport reaches. Taking Luveno's
+// ship before the Land Rover leaves them out of reach until the Land Rover,
+// so the Land Rover is never placed there (maintainer, 2026-12-14).
+bool paseo_side(const Location& location);
 // The text of a hint, in English or Portuguese.
 std::string hint_text(const Catalog& catalog, const Placement& placement, const Hint& hint, bool portuguese);
 

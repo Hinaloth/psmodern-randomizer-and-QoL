@@ -60,6 +60,7 @@ bool chest(const Location& l) { return l.kind==LocationKind::item_chest || l.kin
 bool delivered(const Location& l) { return l.kind==LocationKind::npc || l.kind==LocationKind::join; }
 bool nothing(const Content& c) { return !c.item && !c.money && !c.companion && !c.xp; }
 bool accepts(const Location& l, const Content& c) {
+    if(c.item==item::land_rover && paseo_side(l)) return false;
     // XP: a chest, whose done flag tells the session it has been opened.
     if(c.xp) return chest(l) && l.record!=0;
     if(c.companion) return chest(l) || l.kind==LocationKind::fight_reward || delivered(l);
@@ -98,6 +99,11 @@ ItemSet sweep(const Catalog& catalog, const Settings& settings, const std::vecto
     }
     return have;
 }
+}
+
+bool paseo_side(const Location& l) {
+    return l.region_en=="Paseo" || l.region_en.starts_with("Paseo's ") ||
+           l.region_en=="Passageway to Paseo's Palace" || l.region_en=="Maharu Cave";
 }
 
 Content original_content(const Location& l) {

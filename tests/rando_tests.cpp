@@ -35,6 +35,14 @@ void requirement_algebra() {
     check((Requirement::never()&a)==Requirement::never(),"never absorbs and");
     check((Requirement::never()|a)==a,"never is neutral for or");
 }
+void paseo_locations(const Catalog& catalog) {
+    // Paseo's side: Paseo, its shops, the passageway to its palace, Maharu Cave.
+    std::set<std::string> regions;
+    for(const auto& l:catalog.locations()) if(paseo_side(l)) regions.insert(l.region_en);
+    check(regions.count("Paseo") && regions.count("Maharu Cave") && regions.count("Paseo's Armory"),"Paseo's side holds Paseo, its shops and Maharu Cave");
+    for(const auto& r:regions) check(r.find("Paseo")!=std::string::npos || r=="Maharu Cave","nothing else is on Paseo's side: "+r);
+}
+
 void settings_text() {
     Settings s; s.seed=18446744073709551615ull; s.shops=ShopMode::off; s.money_chests=true;
     check(Settings::parse(s.text())==s && s.text()=="18446744073709551615-off-1","settings text round trip");
@@ -129,6 +137,7 @@ void with_cartridge(const Memory::Rom& image) {
     const Catalog catalog(image);
     const auto& locations=catalog.locations();
     xp_session(image,catalog);
+    paseo_locations(catalog);
     std::map<LocationKind,int> kinds;
     for(const auto& l:locations) {
         ++kinds[l.kind];
@@ -167,6 +176,8 @@ void with_cartridge(const Memory::Rom& image) {
             s.seed=static_cast<std::uint64_t>(n)*7919u+1u;
             const auto p=generate(catalog,s);
             check(beatable(catalog,p),"seed "+s.text()+" is beatable");
+            for(std::size_t i=0;i<locations.size();++i)
+                check(!(p.contents[i].item==item::land_rover && paseo_side(locations[i])),"seed "+s.text()+": no Land Rover on Paseo's side");
             if(s.xp_items) {
                 // XP as Item: the bundles, in chests only; what they replaced
                 // is everyday filler or small money, and nothing else changes
