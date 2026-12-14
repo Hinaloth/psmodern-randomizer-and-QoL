@@ -70,9 +70,10 @@ follows the maintainer's logic sheet. Among its rules:
 
 **Maintainer decision (2026-12-14).** Taking Luveno's ship before the Land
 Rover cuts Paseo's side of Motavia off (Paseo, its shops, the passageway to its
-palace, Maharu Cave) until the Land Rover. The logic cannot say "the Passport,
-but only before the ship", so the Land Rover is never placed on that side
-(`paseo_side`): an early ship then only delays it. What the Land Rover's own
+palace, Maharu Cave) until the Land Rover or the Hovercraft, which reaches it by
+water. The logic cannot say "the Passport, but only before the ship", so the
+Land Rover is never placed on that side (`paseo_side`): an early ship then only
+delays it. What the Land Rover's own
 location needs may still lie there; visiting Paseo before taking the ship
 avoids that.
 
