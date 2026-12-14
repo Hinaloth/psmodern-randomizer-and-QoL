@@ -199,6 +199,18 @@ Placement generate(const Catalog& catalog, const Settings& settings) {
             pool.push_back(c);
             decided[i]=false; p.shuffled[i]=true; p.contents[i]={};
         }
+        // What the logic counts is kept in a seed (unsellable, undroppable), so
+        // a second copy would hold a bag slot for good: a spare (the Passport
+        // of Paseo's Second-Hand Shop) becomes a Burger. The Laconian Pot keeps
+        // its two (maintainer, 2026-12-15).
+        {
+            ItemSet once;
+            for(auto& c:pool) {
+                if(c.companion || !catalog.kept_in_seeds(c.item) || c.item==item::laconian_pot) continue;
+                if(once.has(c.item)) c={item::burger,0,false};
+                else once.collect(c.item);
+            }
+        }
         // One copy of each progression item goes first; the rest is filler.
         // (Two of the Laconian Pot: the logic counts a second one.)
         std::vector<Content> progression, filler;

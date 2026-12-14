@@ -117,6 +117,13 @@ public:
     std::uint8_t name_end() const { return name_end_; }
     // Image offset of an item's 8-byte name entry.
     std::size_t item_name_entry(ItemId id) const { return item_names_+id*8u; }
+    // The item's sale price word (bank 3, by item & 3Fh; zero cannot be
+    // sold, 00:2CCF) and its property byte (01:7FAB; bit 2: cannot be dropped).
+    static std::size_t sale_price_entry(ItemId id);
+    static std::size_t property_entry(ItemId id);
+    // In a seed, every item the logic counts is kept: unsellable and
+    // undroppable, since its one copy may lie anywhere (maintainer, 2026-12-15).
+    bool kept_in_seeds(ItemId id) const { return id>=item::first && id<=item::last && progression_.has(id); }
     // Scion's secret: the shop lists item 40h (SECRETS), whose name no one
     // else shows; the third purchase gives this gift location's item.
     std::optional<std::size_t> secret_gift() const { return secret_gift_; }

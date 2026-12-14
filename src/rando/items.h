@@ -17,7 +17,7 @@ namespace item {
 inline constexpr ItemId first=0x01, last=0x40;
 inline constexpr ItemId mirror_shield=0x1F;
 inline constexpr ItemId land_rover=0x21, hovercraft=0x22, ice_digger=0x23;
-inline constexpr ItemId flute=0x26, flash=0x27;
+inline constexpr ItemId cola=0x24, burger=0x25, flute=0x26, flash=0x27;
 inline constexpr ItemId alsulin=0x2B, polymaterial=0x2C, dungeon_key=0x2D;
 inline constexpr ItemId torch=0x2F, prism=0x30, nuts=0x31, hapsby=0x32;
 inline constexpr ItemId road_pass=0x33, passport=0x34, compass=0x35, cake=0x36, letter=0x37;

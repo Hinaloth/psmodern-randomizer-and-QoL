@@ -35,12 +35,24 @@ void requirement_algebra() {
     check((Requirement::never()&a)==Requirement::never(),"never absorbs and");
     check((Requirement::never()|a)==a,"never is neutral for or");
 }
-void paseo_locations(const Catalog& catalog) {
+void paseo_locations(const Memory::Rom& image, const Catalog& catalog) {
     // Paseo's side: Paseo, its shops, the passageway to its palace, Maharu Cave.
     std::set<std::string> regions;
     for(const auto& l:catalog.locations()) if(paseo_side(l)) regions.insert(l.region_en);
     check(regions.count("Paseo") && regions.count("Maharu Cave") && regions.count("Paseo's Armory"),"Paseo's side holds Paseo, its shops and Maharu Cave");
     for(const auto& r:regions) check(r.find("Paseo")!=std::string::npos || r=="Maharu Cave","nothing else is on Paseo's side: "+r);
+    // In a seed what the logic counts can be neither sold nor dropped.
+    {
+        Settings s; s.seed=7;
+        const auto image_p=patched_session_image(image,catalog,generate(catalog,s));
+        for(const auto id:{item::cake,item::passport,item::gas_shield,item::polymaterial,item::laconian_sword,item::crystal,item::ice_digger}) {
+            check(catalog.kept_in_seeds(id),"the logic counts item "+std::to_string(id));
+            const auto at=Catalog::sale_price_entry(id);
+            check(((*image_p)[at]|(*image_p)[at+1])==0 && ((*image_p)[Catalog::property_entry(id)]&4),
+                  "a seed keeps item "+std::to_string(id)+": no sale price, cannot be dropped");
+        }
+        check(!catalog.kept_in_seeds(0x24),"everyday items stay as they are");
+    }
     // The Passport office sells nothing once Luveno's ship is the party's.
     bool office=false;
     for(const auto& l:catalog.locations()) if(l.name=="Passport office") office=l.missable;
@@ -77,6 +89,17 @@ void settings_text() {
 std::map<std::pair<ItemId,std::uint16_t>,int> contents_of(const Placement& p) {
     std::map<std::pair<ItemId,std::uint16_t>,int> m;
     for(std::size_t i=0;i<p.contents.size();++i) if(p.shuffled[i] && !p.contents[i].xp) ++m[{p.contents[i].item,p.contents[i].money}];
+    return m;
+}
+// The original contents a seed shuffles: a spare copy of a kept item (the
+// Passport of Paseo's Second-Hand Shop) is a Burger, the Laconian Pot keeps two.
+std::map<std::pair<ItemId,std::uint16_t>,int> pool_of(const Catalog& catalog, Placement o) {
+    auto m=contents_of(o);
+    for(auto& [k,n]:m)
+        if(k.first && !k.second && n>1 && catalog.kept_in_seeds(k.first) && k.first!=item::laconian_pot) {
+            m[{item::burger,0}]+=n-1;
+            n=1;
+        }
     return m;
 }
 bool everyday(ItemId it) { return it==0x24 || it==0x25 || it==item::flash || it==0x28 || it==0x29; }
@@ -141,7 +164,7 @@ void with_cartridge(const Memory::Rom& image) {
     const Catalog catalog(image);
     const auto& locations=catalog.locations();
     xp_session(image,catalog);
-    paseo_locations(catalog);
+    paseo_locations(image,catalog);
     std::map<LocationKind,int> kinds;
     for(const auto& l:locations) {
         ++kinds[l.kind];
@@ -195,7 +218,7 @@ void with_cartridge(const Memory::Rom& image) {
                 check(bundles==std::map<std::uint16_t,int>{{50,8},{500,5},{1000,3},{5000,2},{10000,1}},"seed "+s.text()+" holds the XP bundles");
                 auto have=contents_of(p);
                 auto o=original_placement(catalog); o.shuffled=p.shuffled;
-                auto expected=contents_of(o);
+                auto expected=pool_of(catalog,o);
                 int empties=0;
                 for(std::size_t i=0;i<locations.size();++i) empties+=p.shuffled[i] && locations[i].empty_chest;
                 if(s.empty_chests==EmptyChests::filled) expected[{0,0}]-=empties;
@@ -211,7 +234,7 @@ void with_cartridge(const Memory::Rom& image) {
                 }
                 check(added-removed==(s.empty_chests==EmptyChests::filled ? empties : 0)-19,"seed "+s.text()+": nineteen fillers became XP");
             } else if(s.empty_chests!=EmptyChests::filled)
-                check(contents_of(p)==contents_of([&]{ auto o=original_placement(catalog); o.shuffled=p.shuffled; return o; }()),
+                check(contents_of(p)==pool_of(catalog,[&]{ auto o=original_placement(catalog); o.shuffled=p.shuffled; return o; }()),
                       "seed "+s.text()+" moves the original contents without adding or losing any");
             else {
                 // Filled: the original contents, and one everyday item for each empty chest.
@@ -219,7 +242,7 @@ void with_cartridge(const Memory::Rom& image) {
                 auto o=original_placement(catalog); o.shuffled=p.shuffled;
                 int empties=0;
                 for(std::size_t i=0;i<locations.size();++i) empties+=p.shuffled[i] && locations[i].empty_chest;
-                auto expected=contents_of(o);
+                auto expected=pool_of(catalog,o);
                 expected[{0,0}]-=empties;                        // (companions count as {0,0} too)
                 for(const auto& [content,count]:expected) have[content]-=count;
                 int extras=0;
@@ -424,7 +447,8 @@ void with_cartridge(const Memory::Rom& image) {
                 }
             {
                 // A shop does not sell a second copy of an item the game never
-                // lets go (bit 2 of 01:7FAB); a second Laconian Pot is sold.
+                // lets go (bit 2 of 01:7FAB), and in a seed what the logic counts;
+                // a second Laconian Pot is sold.
                 FakeRam bag;
                 auto hold=[&](std::initializer_list<ItemId> items) {
                     bag.bytes={}; unsigned k=0;
@@ -437,10 +461,13 @@ void with_cartridge(const Memory::Rom& image) {
                 const auto refused=session.refused_purchase(bag,item::land_rover,false);
                 check(refused && *refused=="You already have "+catalog.item_name(item::land_rover)+".","a second Land Rover is refused, named");
                 check(session.refused_purchase(bag,item::land_rover,true)->rfind("Você já tem ",0)==0,"in Portuguese too");
-                for(const auto kept:{item::dungeon_key,item::road_pass,item::compass,item::mirror_shield,item::miracle_key}) {
+                // In a seed what the logic counts is kept too (the Passport, the
+                // Cake, the Gas Shield, the Laconian Sword...).
+                for(const auto kept:{item::dungeon_key,item::road_pass,item::compass,item::mirror_shield,item::miracle_key,
+                                     item::passport,item::cake,item::gas_shield,item::laconian_sword}) {
                     hold({kept}); check(session.refused_purchase(bag,kept,false).has_value(),catalog.item_name(kept)+" is never sold twice");
                 }
-                for(const auto free:{item::passport,item::flash,ItemId{0x24},item::cake,item::gas_shield,item::laconian_sword}) {
+                for(const auto free:{item::flash,ItemId{0x24},ItemId{0x25}}) {
                     hold({free,free}); check(!session.refused_purchase(bag,free,false),catalog.item_name(free)+" can be thrown away: sold again");
                 }
                 // A gift the game pays out gets a note naming it; none for the
@@ -455,10 +482,11 @@ void with_cartridge(const Memory::Rom& image) {
                 check(!session.refused_purchase(bag,item::laconian_pot,false),"a second Laconian Pot is sold");
                 hold({item::laconian_pot,item::laconian_pot});
                 check(session.refused_purchase(bag,item::laconian_pot,false).has_value(),"a third is not");
-                // Every item the game will not let go has the mark the drop routine tests.
+                // Every item the game will not let go has the mark the drop routine
+                // tests, and in a seed so does what the logic counts.
                 for(ItemId id=item::first;id<=item::last;++id) {
                     hold({id});
-                    const bool kept=image[0x7FAB+id]!=0xFF && (image[0x7FAB+id]&0x04);
+                    const bool kept=(image[0x7FAB+id]!=0xFF && (image[0x7FAB+id]&0x04)) || catalog.kept_in_seeds(id);
                     check(session.refused_purchase(bag,id,false).has_value()==(kept && id!=item::laconian_pot),
                           "item "+std::to_string(id)+" follows the cartridge's mark");
                 }

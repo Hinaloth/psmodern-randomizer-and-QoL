@@ -98,6 +98,10 @@ std::optional<Place> entrance_place(unsigned area, unsigned floor, unsigned cell
     return std::nullopt;
 }
 
+}
+std::size_t Catalog::sale_price_entry(ItemId id) { return sale_prices+2u*(id&0x3Fu); }
+std::size_t Catalog::property_entry(ItemId id) { return item_properties+id; }
+namespace {
 const char* shop_town(unsigned shop);
 const char* shop_town_pt(unsigned shop) { return shop==10 ? "espaçoporto de Palma" : shop_town(shop); }
 const char* shop_town(unsigned shop) {

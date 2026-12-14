@@ -123,6 +123,16 @@ because the object check stops at the first.
 (`01:4C9F`). A Letter found elsewhere makes that possible, so the Governor
 only ever holds items the ending does not need.
 
+**Maintainer decision (2026-12-15).** In a seed, every item the logic counts
+is kept: the patch sets its sale price to zero (bank 3, the word `00:2CCF` reads)
+and its "cannot drop" bit (bit 2 of `01:7FAB`). The original lets the Cake, the
+Passport, the Gas Shield, the Polymaterial, the Laconian Sword, Axe and Shield,
+and the Crystal be dropped or sold (the Ice Digger sold), and a seed has one
+copy of each, wherever it lies. The shops then refuse a second copy while the
+party carries one (`refused_purchase`). A spare copy would hold a bag slot for
+good, so the second Passport (Paseo's Second-Hand Shop) becomes a Burger when
+that slot is shuffled; the Laconian Pot keeps its two.
+
 **Maintainer decision (2026-12-14).** Palma's Passport office sells nothing
 once Luveno's ship is the party's (maintainer's play-test), so it too only
 ever holds items the ending does not need.

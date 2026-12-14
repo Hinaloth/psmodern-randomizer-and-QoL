@@ -35,7 +35,8 @@ Session::Session(Catalog catalog, const Placement& placement, std::span<const st
             }
     }
     for(ItemId id=item::first;id<=item::last;++id)
-        if(properties+id<image.size() && image[properties+id]!=0xFF && (image[properties+id]&0x04)) kept_.add(id);
+        if((properties+id<image.size() && image[properties+id]!=0xFF && (image[properties+id]&0x04)) ||
+           (placement_.seeded && catalog_.kept_in_seeds(id))) kept_.add(id);
     const auto& locations=catalog_.locations();
     for(std::size_t i=0;i<locations.size();++i)
         if(locations[i].kind==LocationKind::npc || locations[i].kind==LocationKind::join) delivered_.push_back(i);

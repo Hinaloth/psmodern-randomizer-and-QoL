@@ -20,6 +20,13 @@ Memory::Rom patch(const Memory::Rom& image, const Catalog& catalog, const Placem
     Memory::Rom out=image;
     auto word=[&](std::size_t at,std::uint16_t value) { out[at]=static_cast<std::uint8_t>(value); out[at+1]=static_cast<std::uint8_t>(value>>8); };
     if(placement.seeded) {
+        // What the logic counts can be neither sold nor dropped: a price of
+        // zero, and the "cannot drop" bit.
+        for(ItemId id=item::first;id<=item::last;++id)
+            if(catalog.kept_in_seeds(id)) {
+                word(Catalog::sale_price_entry(id),0);
+                out[Catalog::property_entry(id)]=static_cast<std::uint8_t>(out[Catalog::property_entry(id)]|0x04u);
+            }
         // The joins write a scratch record and a marker; the session joins
         // the companions in order. Events that asked the party size ask their
         // join's marker.
