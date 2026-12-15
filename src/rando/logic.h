@@ -31,11 +31,23 @@ inline constexpr ItemSet myau{companion_1};
 inline constexpr ItemSet odin{companion_2};
 inline constexpr ItemSet noah{companion_3};
 // Palma beyond the first towns: Gothic, Loar, Abion, Bortevo and their
-// passages ("Roadpass, Lutz" in the sheet).
-inline constexpr ItemSet palma_east{road_pass,companion_3};
-// Dr. Luveno's ship: freed from his hideout (locked doors), flown by Hapsby.
-// It reaches the rest of Motavia (Uzo, Casba, Sopia) and Dezoris.
-inline constexpr ItemSet spaceship{road_pass,companion_3,dungeon_key,hapsby};
+// passages ("Roadpass, Lutz" in the sheet). The way there is the manhole in
+// location 5, which opens only once $C506 is set (01:7938), and only Noah's
+// recruitment in Maharu Cave sets it (01:5197), taking the Governor's Letter:
+// the event, not Noah in the party (with Progressive Companions he can come
+// from anywhere). The event needs the Road Pass, the Passport and the Letter.
+// The Hovercraft reaches the same lands by water (maintainer's play-test,
+// 2026-12-15); with the Road Pass besides, to be safe.
+inline constexpr ItemSet manhole{road_pass,passport,letter};
+inline constexpr ItemSet by_water{road_pass,hovercraft};
+// Palma's east, with `also` on either way.
+inline Requirement palma_east(ItemSet also={}) {
+    return Requirement::all(manhole|also)|Requirement::all(by_water|also);
+}
+// Dr. Luveno's ship: freed from his hideout (locked doors) on Palma's east,
+// flown by Hapsby. It reaches the rest of Motavia (Uzo, Casba, Sopia) and
+// Dezoris.
+inline Requirement spaceship(ItemSet also={}) { return palma_east(ItemSet{dungeon_key,hapsby}|also); }
 // Paseo and the near part of Motavia, by the commercial spaceport.
 inline constexpr ItemSet motavia_near{road_pass,passport};
 // A magic door: the Miracle Key, or Noah's spell.

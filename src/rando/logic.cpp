@@ -17,38 +17,38 @@ Requirement entrance(unsigned area, unsigned floor, unsigned cell) {
     switch(area) {
     case 0:                                                // Palma
         switch(floor) {
-        case 0: return cell==0xDC ? Requirement::always() : need(palma_east);  // Odin's cave; the Gothic passage
-        case 1: return need(palma_east);                                        // Dr. Luveno's hideout
-        case 4: return need(palma_east);                                        // Medusa's tower
+        case 0: return cell==0xDC ? Requirement::always() : palma_east();  // Odin's cave; the Gothic passage
+        case 1: return palma_east();                                        // Dr. Luveno's hideout
+        case 4: return palma_east();                                        // Medusa's tower
         // Baya Malay: Noah's and Myau's spells (sheet), the hovercraft over the
         // lava (walkthroughs).
-        case 11: return need(palma_east+noah+myau+ItemSet{hovercraft});
+        case 11: return palma_east(noah+myau+ItemSet{hovercraft});
         case 19: return Requirement::always();                                  // Iala and Naula caves (doors: the key)
-        case 20: return need(palma_east+ItemSet{hovercraft});
-        case 22: return need(palma_east);                                       // the passage to Abion
+        case 20: return palma_east(ItemSet{hovercraft});
+        case 22: return palma_east();                                       // the passage to Abion
         case 23: return need(ItemSet{road_pass,hovercraft});                    // the lost island's tower
         }
         break;
     case 1:                                                // Motavia
         switch(floor) {
         case 30: return need(motavia_near);                                     // Maharu Cave
-        case 36: case 39: return need(spaceship);                               // Tajim's Cave and Casba Cave
+        case 36: case 39: return spaceship();                               // Tajim's Cave and Casba Cave
         }
         break;
     case 2:                                                // Dezoris
         switch(floor) {
-        case 42: return need(spaceship+myau);                                   // Fort Guaron
-        case 43: case 47: case 48: case 49: case 50: case 52: return need(spaceship);
-        case 58: return need(spaceship+ItemSet{ice_digger});                    // AeroPrism Cave
+        case 42: return spaceship(myau);                                   // Fort Guaron
+        case 43: case 47: case 48: case 49: case 50: case 52: return spaceship();
+        case 58: return spaceship(ItemSet{ice_digger});                    // AeroPrism Cave
         }
         break;
     case 4: if(floor==2) return Requirement::always(); break;                   // Camineet's small dungeon
-    case 5: if(floor==0 || floor==2 || floor==21) return need(palma_east); break;  // Gothic and Abion's side
+    case 5: if(floor==0 || floor==2 || floor==21) return palma_east(); break;  // Gothic and Abion's side
     case 6: if(floor==21) return need(ItemSet{road_pass,hovercraft}); break;   // Drasgow
     case 7: if(floor==33) return need(motavia_near);                            // the passage to Paseo's palace
-            if(floor==39) return need(spaceship); break;                        // Casba
-    case 8: case 9: if(floor==40) return need(spaceship); break;               // Skure
-    case 10: if(floor==57) return need(spaceship+noah+myau+ItemSet{hovercraft,miracle_key}); break;
+            if(floor==39) return spaceship(); break;                        // Casba
+    case 8: case 9: if(floor==40) return spaceship(); break;               // Skure
+    case 10: if(floor==57) return spaceship(noah+myau+ItemSet{hovercraft,miracle_key}); break;
     }
     throw std::invalid_argument("The randomizer logic has no gate for the entrance of area "+std::to_string(area)+
                                 " to floor "+std::to_string(floor)+".");
@@ -58,10 +58,10 @@ Requirement shop(unsigned index) {
     case 1: case 2: case 3: case 4: case 5: case 6: case 7: case 8: return Requirement::always();   // Camineet, Parolit, Scion
     case 10: return need(ItemSet{road_pass});                                    // the spaceport
     case 14: return gate::eppi();                                                // Eppi
-    case 15: case 16: case 17: case 18: case 19: return need(palma_east);       // Gothic, Loar, Abion
+    case 15: case 16: case 17: case 18: case 19: return palma_east();       // Gothic, Loar, Abion
     case 11: case 12: return need(motavia_near);                                 // Paseo
     case 20: case 21: case 22: case 23:                                          // Uzo, Casba
-    case 24: case 25: case 26: case 27: case 28: return need(spaceship);        // Skure, Twintown
+    case 24: case 25: case 26: case 27: case 28: return spaceship();        // Skure, Twintown
     }
     throw std::invalid_argument("The randomizer logic has no gate for shop "+std::to_string(index)+".");
 }
