@@ -517,7 +517,8 @@ folder** and **Back**.
   Escaper or Transer) in each. A trap stays with its chest.
 - **XP as Item:** experience bundles replace some of the everyday items and
   small sums in chests: one of 10,000, two of 5,000, three of 1,000, five of
-  500 and eight of 50. Such a chest says you found EXP; a note then says how
+  500 and eight of 50; *Max* adds four more of 10,000 (65,900 in all, enough
+  for level 30 from the bundles alone). Such a chest says you found EXP; a note then says how
   much you received. Everyone in the party gets the whole amount, and levels
   come at once (a note names each). A companion who has not joined yet keeps
   the experience and joins at the level it is worth.
@@ -562,7 +563,7 @@ shops sell and `off` leaves them as they are; `1` also shuffles the money in
 the dungeon chests. Further fields turn on the other settings, in the
 screen's order: `-<companions>-<npc checks>` (`1` or `0` each), then
 `-<cheap key items>` (`1` or `0`), then `-<empty chests>` (`shuffled` or
-`filled`), and `-xp` last for XP as Item, written after every other field
+`filled`), and `-xp` last for XP as Item (`-xpmax` for Max), written after every other field
 (with `vanilla` for empty chests left as they are). A seed alone means
 `<seed>-stock-0`. The spoiler's first line and the seed's folder show the
 exact form, for example `4101710790-stock-1-1-1-1-shuffled-xp`.

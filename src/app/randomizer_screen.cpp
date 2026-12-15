@@ -18,7 +18,7 @@ void RandomizerScreen::open(const rando::Settings& initial, bool show_folder) {
     shops_=initial.shops; money_=initial.money_chests;
     companions_=initial.companions; npc_=initial.npc_checks; cheap_=initial.cheap_key_items;
     empty_=initial.empty_chests;
-    xp_=initial.xp_items;
+    xp_=!initial.xp_items ? 0 : initial.xp_max ? 2 : 1;
 }
 
 rando::Settings RandomizerScreen::settings() const {
@@ -27,7 +27,7 @@ rando::Settings RandomizerScreen::settings() const {
     s.shops=shops_; s.money_chests=money_;
     s.companions=companions_; s.npc_checks=npc_; s.cheap_key_items=cheap_;
     s.empty_chests=empty_;
-    s.xp_items=xp_;
+    s.xp_items=xp_!=0; s.xp_max=xp_==2;
     return s;
 }
 
@@ -74,7 +74,7 @@ RandomizerScreen::Result RandomizerScreen::update(const MenuInput& input) {
         case npc: npc_=!npc_; break;
         case cheap: cheap_=!cheap_; break;
         case empty: step_empty(input.right); break;
-        case xp: xp_=!xp_; break;
+        case xp: xp_=(xp_+(input.right ? 1 : 2))%3; break;
         default: break;
         }
         return Result::none;
@@ -88,7 +88,7 @@ RandomizerScreen::Result RandomizerScreen::update(const MenuInput& input) {
     case npc: npc_=!npc_; return Result::none;
     case cheap: cheap_=!cheap_; return Result::none;
     case empty: step_empty(true); return Result::none;
-    case xp: xp_=!xp_; return Result::none;
+    case xp: xp_=(xp_+1)%3; return Result::none;
     case start:
         if (digits_.empty()) { missing_seed_=true; return Result::none; }
         visible_=false; return Result::start;
@@ -134,7 +134,7 @@ void RandomizerScreen::render(std::span<std::uint32_t> pixels, Language language
     values[empty]=s.empty_chests==rando::EmptyChests::vanilla ? (br ? "Originais" : "Vanilla") :
                   s.empty_chests==rando::EmptyChests::shuffled ? (br ? "Misturados" : "Shuffled") :
                                                                  (br ? "Preenchidos" : "Filled");
-    values[xp]=s.xp_items ? (br ? "Sim" : "On") : (br ? "Não" : "Off");
+    values[xp]=!s.xp_items ? (br ? "Não" : "Off") : s.xp_max ? (br ? "Máximo" : "Max") : (br ? "Sim" : "On");
     int y=24;
     for (unsigned row=0;row<row_count;++row) {
         if (row==folder && !show_folder_) continue;
@@ -156,7 +156,8 @@ void RandomizerScreen::render(std::span<std::uint32_t> pixels, Language language
         status=empty_==rando::EmptyChests::filled ? (br ? "Baús vazios ganham itens extras." : "Empty chests get extra items.") :
                empty_==rando::EmptyChests::shuffled ? (br ? "Baús vazios entram na mistura." : "Empty chests join the shuffle.") :
                                                       (br ? "Baús vazios continuam vazios." : "Empty chests stay empty.");
-    else if (selected_==xp) status=br ? "Pacotes de EXP nos baús." : "Bundles of XP in chests.";
+    else if (selected_==xp) status=xp_==2 ? (br ? "EXP nos baús até o nível 30." : "XP in chests, up to level 30.") :
+                                           (br ? "Pacotes de EXP nos baús." : "Bundles of XP in chests.");
     else if (selected_==seed) status=br ? "Digite números, ou Esquerda/Direita." : "Type digits, or Left/Right to step.";
     else if (save_exists) status=br ? "Esta semente já tem um save: Começar continua." : "This seed has a save: Start continues it.";
     else status=br ? "Toda semente pode ser terminada." : "Every seed can be finished.";

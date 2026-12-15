@@ -30,11 +30,15 @@ struct Settings {
     // 1,000; five of 500; eight of 50) take the place of everyday filler in
     // chests. The session gives each when its chest has been opened.
     bool xp_items=false;
+    // XP as Item set to Max (with xp_items): four more bundles of 10,000, for
+    // 65,900 in all, past the experience ceiling (65,535) and level 30.
+    bool xp_max=false;
     bool operator==(const Settings&) const = default;
     // "<seed>-<shops>-<money>", e.g. "12345-stock-0", followed by
     // "-<companions>-<npc checks>" when either is on, "-<cheap key items>"
     // after those when it is on, and "-shuffled" or "-filled" for the empty
-    // chests (with every field before it), then "-xp" for XP as Item (the
+    // chests (with every field before it), then "-xp" for XP as Item, or
+    // "-xpmax" set to Max (the
     // empty chests' field is written then, "vanilla" included): what a save
     // folder is named by.
     std::string text() const;

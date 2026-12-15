@@ -336,6 +336,11 @@ field, the empty chests' one included (`vanilla` too), and ends with `-xp`;
 a bundle's amount is a sixth number on its `placement.txt` line, written only
 when nonzero, so older files read as before. The spoiler names it `N XP`.
 
+**Maintainer decision (2026-12-15).** XP as Item has a third value, Max: four
+more bundles of 10,000 (twenty-three in all, 65,900), enough for every member
+to reach level 30 and the experience counter's ceiling (65,535) from the
+bundles alone. Its settings text ends with `-xpmax`.
+
 **ROM static.** Items 3Dh (M SYSTEM) and 3Fh are never given in the original.
 A chest holding experience is patched to hold 3Dh, renamed EXP in the seed's
 image (both languages; the retranslation's name too), so the chest's own

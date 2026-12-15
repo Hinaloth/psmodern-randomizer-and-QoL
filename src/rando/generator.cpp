@@ -121,7 +121,7 @@ std::string Settings::text() const {
         if(!(companions || npc_checks || cheap_key_items || empty)) t+="-0-0";
         if(!(cheap_key_items || empty)) t+="-0";
         t+=empty_chests==EmptyChests::shuffled ? "-shuffled" : empty_chests==EmptyChests::filled ? "-filled" : "-vanilla";
-        return t+"-xp";
+        return t+(xp_max ? "-xpmax" : "-xp");
     }
     if(empty) t+=empty_chests==EmptyChests::shuffled ? "-shuffled" : "-filled";
     return t;
@@ -134,13 +134,15 @@ std::optional<Settings> Settings::parse(const std::string& text) {
         if(dash==std::string::npos) break;
         at=dash+1;
     }
-    if(parts.size()==8) {                                  // "...-<empty>-xp"
-        if(parts[7]!="xp" || (parts[6]!="vanilla" && parts[6]!="shuffled" && parts[6]!="filled")) return std::nullopt;
+    if(parts.size()==8) {                                  // "...-<empty>-xp" or "-xpmax"
+        if((parts[7]!="xp" && parts[7]!="xpmax") || (parts[6]!="vanilla" && parts[6]!="shuffled" && parts[6]!="filled")) return std::nullopt;
+        const bool max=parts[7]=="xpmax";
         parts.pop_back();
         if(parts[6]=="vanilla") parts[6]="";
         auto s=parse_fields(parts);
         if(!s) return std::nullopt;
         s->xp_items=true;
+        s->xp_max=max;
         return s;
     }
     if(parts.size()==7 && parts[6].empty()) return std::nullopt;
@@ -241,7 +243,8 @@ Placement generate(const Catalog& catalog, const Settings& settings) {
         // XP as Item: bundles take the place of everyday filler (drinks,
         // food, Flash, Escaper, Transer and small money), chosen at random.
         if(settings.xp_items) {
-            static constexpr std::pair<std::uint16_t,unsigned> bundles[]{{10000,1},{5000,2},{1000,3},{500,5},{50,8}};
+            // Max: four more of 10,000 (65,900 in all).
+            const std::vector<std::pair<std::uint16_t,unsigned>> bundles{{10000,settings.xp_max ? 5u : 1u},{5000,2},{1000,3},{500,5},{50,8}};
             std::vector<std::size_t> everyday;
             for(std::size_t k=0;k<filler.size();++k) {
                 const auto& c=filler[k];
@@ -302,7 +305,7 @@ std::string spoiler(const Catalog& catalog, const Placement& placement) {
        <<". Cheap key items: "<<(placement.settings.cheap_key_items ? "on" : "off")
        <<". Empty chests: "<<(placement.settings.empty_chests==EmptyChests::vanilla ? "vanilla" :
                               placement.settings.empty_chests==EmptyChests::shuffled ? "shuffled" : "filled")
-       <<". XP as Item: "<<(placement.settings.xp_items ? "on" : "off")<<".\n";
+       <<". XP as Item: "<<(!placement.settings.xp_items ? "off" : placement.settings.xp_max ? "max" : "on")<<".\n";
     std::vector<bool> taken(locations.size(),false);
     ItemSet have;
     for(unsigned sphere=0;;++sphere) {

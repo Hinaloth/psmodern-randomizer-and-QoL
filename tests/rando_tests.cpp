@@ -89,6 +89,9 @@ void settings_text() {
     // XP as Item: every field written, the empty chests' included, then "-xp".
     s.empty_chests=EmptyChests::vanilla; s.xp_items=true;
     check(s.text()=="18446744073709551615-off-1-0-0-0-vanilla-xp" && Settings::parse(s.text())==s,"XP as Item adds -xp after every field");
+    s.xp_max=true;
+    check(s.text()=="18446744073709551615-off-1-0-0-0-vanilla-xpmax" && Settings::parse(s.text())==s,"Max writes -xpmax");
+    s.xp_max=false;
     s.empty_chests=EmptyChests::filled; s.cheap_key_items=true;
     check(s.text()=="18446744073709551615-off-1-0-0-1-filled-xp" && Settings::parse(s.text())==s,"with the others too");
     s.empty_chests=EmptyChests::vanilla; s.cheap_key_items=false; s.xp_items=false;
@@ -130,6 +133,15 @@ void xp_session(const Memory::Rom& image, const Catalog& catalog) {
     } ram;
     Settings s; s.seed=4242; s.xp_items=true;
     const auto p=generate(catalog,s);
+    // Standard: nineteen bundles, 25,900 in all; Max: twenty-three, 65,900.
+    for(const bool max:{false,true}) {
+        Settings m=s; m.xp_max=max;
+        const auto q=generate(catalog,m);
+        unsigned count=0,total=0;
+        for(const auto& c:q.contents) if(c.xp) { ++count; total+=c.xp; }
+        check(count==(max ? 23u : 19u) && total==(max ? 65900u : 25900u),
+              std::string(max ? "Max" : "XP as Item")+": "+std::to_string(count)+" bundles, "+std::to_string(total)+" XP");
+    }
     std::optional<std::size_t> big;
     for(std::size_t i=0;i<p.contents.size();++i) if(p.contents[i].xp==10000) big=i;
     check(big.has_value(),"the seed holds the 10,000 bundle");

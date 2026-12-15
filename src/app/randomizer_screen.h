@@ -48,6 +48,6 @@ private:
     rando::ShopMode shops_=rando::ShopMode::stock;
     bool money_=false, companions_=false, npc_=false, cheap_=false;
     rando::EmptyChests empty_=rando::EmptyChests::vanilla;
-    bool xp_=false;
+    unsigned xp_=0;                         // XP as Item: off, on, max
 };
 }

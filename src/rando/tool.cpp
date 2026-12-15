@@ -27,7 +27,7 @@ std::string requirement_text(const rando::Catalog& c, const rando::Requirement& 
 int main(int argc, char** argv) {
     try {
         if(argc<2) {
-            std::cerr<<"usage: psmodern_rando <rom> [--seed N] [--shops stock|off] [--money-chests] [--companions] [--npc-checks] [--cheap-key-items] [--empty-chests vanilla|shuffled|filled] [--xp-items] [--catalog] [--entrances]\n";
+            std::cerr<<"usage: psmodern_rando <rom> [--seed N] [--shops stock|off] [--money-chests] [--companions] [--npc-checks] [--cheap-key-items] [--empty-chests vanilla|shuffled|filled] [--xp-items] [--xp-max] [--catalog] [--entrances]\n";
             return 2;
         }
         rando::Settings settings;
@@ -41,6 +41,7 @@ int main(int argc, char** argv) {
             else if(a=="--npc-checks") settings.npc_checks=true;
             else if(a=="--cheap-key-items") settings.cheap_key_items=true;
             else if(a=="--xp-items") settings.xp_items=true;
+            else if(a=="--xp-max") settings.xp_items=settings.xp_max=true;
             else if(a=="--empty-chests" && i+1<argc) {
                 const std::string mode=argv[++i];
                 if(mode=="vanilla") settings.empty_chests=rando::EmptyChests::vanilla;

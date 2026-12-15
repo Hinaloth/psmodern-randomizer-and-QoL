@@ -193,11 +193,15 @@ void randomizer_entry_and_screen() {
     act(press(&MenuInput::up));
     check(screen.selected()==R::xp,"up from START reaches XP as Item");
     act(press(&MenuInput::accept));
-    check(screen.settings().xp_items,"accept turns XP as Item on");
+    check(screen.settings().xp_items && !screen.settings().xp_max,"accept turns XP as Item on");
     act(press(&MenuInput::right));
-    check(!screen.settings().xp_items,"either direction toggles it");
+    check(screen.settings().xp_items && screen.settings().xp_max,"right steps it to Max");
+    act(press(&MenuInput::right));
+    check(!screen.settings().xp_items && !screen.settings().xp_max,"then Off");
     act(press(&MenuInput::left));
-    check(screen.settings().xp_items,"and back on");
+    check(screen.settings().xp_max,"left goes back to Max");
+    act(press(&MenuInput::left));
+    check(screen.settings().xp_items && !screen.settings().xp_max,"and to On");
     act(press(&MenuInput::up));
     check(screen.selected()==R::empty,"then empty chests");
     act(press(&MenuInput::accept));
