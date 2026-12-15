@@ -3,6 +3,7 @@
 #include "rando/logic.h"
 #include "game/dungeon.h"
 #include "game/dungeon_tables.h"
+#include <array>
 #include <cstdio>
 #include <map>
 #include <set>
@@ -231,7 +232,17 @@ Catalog::Catalog(std::span<const std::uint8_t> image) {
     // Story gifts. Each lists every `ld a,n` of its handler that names the item
     // it gives, so a check for the item already carried follows the new item.
     struct Gift { const char* name; ItemId item; std::vector<std::uint16_t> sites; Requirement requirement; bool missable=false;
-                  Place place{"",""}; };
+                  Place place{"",""}; std::vector<std::uint16_t> checks{}; bool spent_first=false; };
+    // Each check is a `call 282E` (the party carries the item?) that comes
+    // before the give; the location keeps its return address.
+    auto carry_checks=[&](const Gift& g, Location& l) {
+        for(const auto call:g.checks) {
+            if(call+2u>=image.size() || image[call]!=0xCD || image[call+1]!=0x2E || image[call+2]!=0x28)
+                throw std::invalid_argument(std::string("The image has no carry check for ")+g.name+".");
+            l.carry_checks.push_back(static_cast<std::uint16_t>(call+3u));
+        }
+        l.spent_first=g.spent_first;
+    };
     auto exit_at=[&](std::uint8_t floor,std::uint8_t cell,const char* what) {
         const auto e=tables.exit_at(floor,cell);
         if(!e || e->kind!=0xFF) throw std::invalid_argument(std::string("The image has no scene exit for ")+what+".");
@@ -244,26 +255,27 @@ Catalog::Catalog(std::span<const std::uint8_t> image) {
     };
     const std::vector<Gift> gifts{
         {"Nekise's gift",laconian_pot,{0x4908,0x4910},Requirement::always(),false,{"Camineet","Camineet"}},
-        {"the secret",road_pass,{0x2C6C},Requirement::always(),false,{"Scion's Second-Hand Shop","loja de usados de Scion"}},
+        {"the secret",road_pass,{0x2C6C},Requirement::always(),false,{"Scion's Second-Hand Shop","loja de usados de Scion"},{0x2C71}},
         // The office sells no Passport once Luveno's ship is the party's
         // (maintainer's play-test, 2026-12-14).
-        {"Passport office",passport,{0x4B37},Requirement::all({road_pass}),true,{"Palma's Spaceport","espaçoporto de Palma"}},
+        {"Passport office",passport,{0x4B37},Requirement::all({road_pass}),true,{"Palma's Spaceport","espaçoporto de Palma"},{0x4B3C}},
         {"Myau's trade",alsulin,{0x4C5F},Requirement::all(gate::motavia_near|ItemSet{laconian_pot}),false,{"Paseo","Paseo"}},
         // The Governor skips the gift once the party has four members (01:4C9F),
         // which a letter found elsewhere makes possible.
-        {"Governor's letter",letter,{0x4CA6,0x4CC0,0x4CC9},Requirement::all(gate::motavia_near|ItemSet{cake}),true,{"Paseo","Paseo"}},
-        {"Gas shield seller",gas_shield,{0x4FCC},exit_at(21,0x3E,"the gas shield"),false,{"Drasgow","Drasgow"}},
-        {"Cake seller",cake,{0x514B},exit_at(16,0x65,"the cake"),false,{"Naula Cave","caverna Naula"}},
-        {"Damor's crystal",crystal,{0x532B},exit_at(15,0xC5,"the crystal"),false,{"Baya Malay","Baya Malay"}},
+        {"Governor's letter",letter,{0x4CA6,0x4CC0,0x4CC9},Requirement::all(gate::motavia_near|ItemSet{cake}),true,{"Paseo","Paseo"},{0x4CA8}},
+        {"Gas shield seller",gas_shield,{0x4FCC},exit_at(21,0x3E,"the gas shield"),false,{"Drasgow","Drasgow"},{0x4FD1}},
+        {"Cake seller",cake,{0x514B},exit_at(16,0x65,"the cake"),false,{"Naula Cave","caverna Naula"},{0x5150}},
+        {"Damor's crystal",crystal,{0x532B},exit_at(15,0xC5,"the crystal"),false,{"Baya Malay","Baya Malay"},{0x5330}},
         {"Torch trade",torch,{0x541C},exit_at(46,0x3D,"the torch")&ItemSet{amber_eye},false,{"Corona Tower","Torre Corona"}},
-        {"Tajim's reward",frad_mantle,{0x543C,0x54C8},event_at(34,0x24,"Tajima")&gate::noah,false,{"Tajim's Cave","caverna de Tajim"}},
-        {"Dr. Mad's reward",laconian_pot,{0x4A29,0x4A36},event_at(21,0xC8,"Dr. Mad")&gate::myau,false,{"Abion","Abion"}},
-        {"Hapsby",hapsby,{0x5546},Requirement::all(gate::palma_east|ItemSet{polymaterial}),false,{"Bortevo","Bortevo"}},
+        {"Tajim's reward",frad_mantle,{0x543C,0x54C8},event_at(34,0x24,"Tajima")&gate::noah,false,{"Tajim's Cave","caverna de Tajim"},{0x5441}},
+        {"Dr. Mad's reward",laconian_pot,{0x4A29,0x4A36},event_at(21,0xC8,"Dr. Mad")&gate::myau,false,{"Abion","Abion"},{0x4A2B}},
+        {"Hapsby",hapsby,{0x5546},Requirement::all(gate::palma_east|ItemSet{polymaterial}),false,{"Bortevo","Bortevo"},{0x554B}},
         // Bortevo's hovercraft: Casba's villager tells of it (sheet), Hapsby repairs it (01:556C).
-        {"Hovercraft",hovercraft,{0x5576},Requirement::all(gate::spaceship|ItemSet{hapsby}),false,{"Bortevo","Bortevo"}},
+        {"Hovercraft",hovercraft,{0x5576},Requirement::all(gate::spaceship|ItemSet{hapsby}),false,{"Bortevo","Bortevo"},{0x557B}},
         // The Laerma tree on Dezoris: the Ice Digger's passage, the torch, and a
-        // Laconian Pot besides the one Myau's trade took (sheet).
-        {"Laerma nuts",nuts,{0x257D},Requirement::all(gate::spaceship|ItemSet{ice_digger,torch,second_laconian_pot}),false,{"Dezoris","Dezoris"}},
+        // Laconian Pot besides the one Myau's trade took (sheet). The tree takes
+        // the torch (00:2571) before it asks whether the party carries the nuts.
+        {"Laerma nuts",nuts,{0x257D},Requirement::all(gate::spaceship|ItemSet{ice_digger,torch,second_laconian_pot}),false,{"Dezoris","Dezoris"},{0x2582},true},
     };
     for(std::size_t n=0;n<gifts.size();++n) {
         const auto& g=gifts[n];
@@ -272,6 +284,7 @@ Catalog::Catalog(std::span<const std::uint8_t> image) {
         l.original_item=g.item; l.requirement=g.requirement; l.missable=g.missable;
         l.region_en=g.place.en; l.region_pt=g.place.pt;
         for(const auto site:g.sites) { expect_item_load(image,site,g.item,g.name); l.item_operands.push_back(site+1u); }
+        carry_checks(g,l);
         if(g.sites.front()==0x2C6C) secret_gift_=locations_.size();
         // The gifts given inside a dungeon: where.
         static const std::map<std::string,std::pair<std::uint8_t,std::uint8_t>> inside{
@@ -287,17 +300,28 @@ Catalog::Catalog(std::span<const std::uint8_t> image) {
     }
     // The two buried items (search, 00:2839): the flute in location 7 once the
     // villager has told of it, the shield in location 1 once Sopia's leader has.
+    // Both reach the shared tail's carry check (00:28B4); each asks for its
+    // location number (C309) with a `cp n` (00:2873, 00:2894).
     const std::vector<Gift> searches{
-        {"Buried flute",flute,{0x2890},Requirement::all(gate::spaceship),false,{"Gothic","Gothic"}},          // Uzo's villager, then Gothic
-        {"Buried shield",mirror_shield,{0x28AC},Requirement::all(gate::spaceship|ItemSet{gas_shield,hovercraft}),false,{"Motavia","Motavia"}},  // Sopia, the lake's island
+        {"Buried flute",flute,{0x2890},Requirement::all(gate::spaceship),false,{"Gothic","Gothic"},{0x28B4}},          // Uzo's villager, then Gothic
+        {"Buried shield",mirror_shield,{0x28AC},Requirement::all(gate::spaceship|ItemSet{gas_shield,hovercraft}),false,{"Motavia","Motavia"},{0x28B4}},  // Sopia, the lake's island
     };
+    const std::array<std::uint16_t,2> search_areas{0x2873,0x2894};
     for(std::size_t n=0;n<searches.size();++n) {
         const auto& g=searches[n];
         Location l;
         l.id=static_cast<std::uint16_t>(0x2100+n); l.kind=LocationKind::search; l.name=g.name;
         l.original_item=g.item; l.requirement=g.requirement;
         l.region_en=g.place.en; l.region_pt=g.place.pt;
-        for(const auto site:g.sites) { expect_item_load(image,site,g.item,g.name); l.item_operands.push_back(site+1u); }
+        carry_checks(g,l);
+        for(const auto site:g.sites) {
+            expect_item_load(image,site,g.item,g.name);
+            l.item_operands.push_back(site+1u);
+            // `ld a,FFh; ld (nn),a` just before: the story byte is spent first.
+            l.spent_first=l.spent_first || (site>=5 && image[site-5]==ld_a_n && image[site-4]==0xFF && image[site-3]==0x32);
+        }
+        if(image[search_areas[n]]!=0xFE) throw std::invalid_argument(std::string("The image has no location test for ")+g.name+".");
+        l.area=image[search_areas[n]+1];
         locations_.push_back(std::move(l));
     }
 

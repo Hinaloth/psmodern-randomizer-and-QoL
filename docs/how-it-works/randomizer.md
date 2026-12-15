@@ -133,6 +133,22 @@ party carries one (`refused_purchase`). A spare copy would hold a bag slot for
 good, so the second Passport (Paseo's Second-Hand Shop) becomes a Burger when
 that slot is shuffled; the Laconian Pot keeps its two.
 
+**ROM static.** A gift or buried item asks `00:282E` whether the party
+already carries its item before giving it; carried, the game gives nothing.
+Most spots spend nothing first and can be tried again, though the cake seller,
+the gas shield seller and the Passport office take the money before they ask.
+Two are done for good first. The buried flute's spot is shut until Uzo's
+villager tells of it (story byte `$C507` set to 1), and its search marks it
+searched (`FFh`, `00:288A`) before the check. Laerma's tree asks for the
+Laconian Pot, which stays in the bag, and takes the torch used on it
+(`00:2571`) before the check. The catalog keeps every such check's return
+address (`carry_checks`; the two searches share `00:28B7` and tell themselves
+apart by the location number in `$C309`) and marks those two spots
+(`spent_first`). In a seed the host answers "not carried" at those two spots,
+so the item comes even when the party has one already
+(`Session::give_anyway`): the flute's spot still opens once, after the
+villager, and gives whatever it holds that one time.
+
 **Maintainer decision (2026-12-14).** Palma's Passport office sells nothing
 once Luveno's ship is the party's (maintainer's play-test), so it too only
 ever holds items the ending does not need.

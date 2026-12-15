@@ -45,6 +45,18 @@ struct Location {
     // has joined, the Passport office sells nothing once Luveno's ship is the
     // party's): it only ever holds an item the ending does not need.
     bool missable=false;
+    // Gifts and buried items: the return addresses of the `call 282E` that
+    // asks, before the item is given, whether the party carries it already
+    // (carried, the game gives nothing). Searches share one (00:28B7) and tell
+    // themselves apart by `area`, the location number (C309) they ask for.
+    std::vector<std::uint16_t> carry_checks;
+    std::uint8_t area=0;
+    // A gift or buried item that is done for good before that check: the
+    // flute's search marks itself searched (its story byte, 00:288A), Laerma's
+    // tree takes the torch used on it (00:2571; the Laconian Pot it asks for
+    // stays). Carried, the item would be lost for good, so in a seed the game
+    // gives it anyway (Session::give_anyway()).
+    bool spent_first=false;
     // npc and join: the byte that records the event, and whether the event
     // has happened when it is zero (Eppi's elder clears his chest's flag)
     // rather than nonzero.

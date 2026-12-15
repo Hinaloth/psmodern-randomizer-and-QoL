@@ -73,6 +73,12 @@ inline constexpr std::uint16_t shop_choice=0x2BE6;
 inline constexpr std::uint8_t leave_list=0x10;                       // button 1, bit 4 of C
 inline constexpr std::uint16_t chest_found=0x293F;
 inline constexpr std::uint16_t show_message=0x31CF, add_item=0x279F, close_dialogue=0x3464;
+// 00:282E: Z when one of the bag's 24 bytes is A (the party carries it).
+inline constexpr std::uint16_t carry_check=0x282E;
+// The location number a search asks for (00:2870).
+inline constexpr std::uint16_t area=0xC309;
+// Whether one of the bag's bytes is `item`, as 00:282E asks.
+bool carries(const Ram& ram, ItemId item);
 }
 
 // A routine of the game the host calls at the exploration wait, after
@@ -118,6 +124,13 @@ public:
     // A shop sale about to happen: the notice to show instead, when the party
     // already carries `item` and the game never lets it go.
     std::optional<std::string> refused_purchase(const Ram& ram, ItemId item, bool portuguese) const;
+    // The carry check (00:282E) a gift or buried item asks before it gives,
+    // returning to `back`, with `item` the placed item: true when the game
+    // should hear "not carried" and give the item anyway. In a seed, at a spot
+    // already done for good (Location::spent_first: the flute's spot searched,
+    // the tree's torch taken) and when the party carries the item; nothing
+    // repeats, the spot being done.
+    bool give_anyway(const Ram& ram, std::uint16_t back, ItemId item) const;
     const Settings& settings() const { return placement_.settings; }
     std::string companion_name(unsigned index, bool portuguese) const;
     // The companions' names as the game shows them now (the cartridge's, or

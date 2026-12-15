@@ -53,6 +53,20 @@ void paseo_locations(const Memory::Rom& image, const Catalog& catalog) {
         }
         check(!catalog.kept_in_seeds(0x24),"everyday items stay as they are");
     }
+    // The flute's search marks itself searched, Laerma's tree takes the
+    // torch, before its carry check; every gift that asks first keeps the
+    // check's return, and the searches their location numbers.
+    const std::map<std::string,std::uint16_t> asks{{"the secret",0x2C74},{"Passport office",0x4B3F},{"Governor's letter",0x4CAB},
+        {"Gas shield seller",0x4FD4},{"Cake seller",0x5153},{"Damor's crystal",0x5333},{"Tajim's reward",0x5444},
+        {"Dr. Mad's reward",0x4A2E},{"Hapsby",0x554E},{"Hovercraft",0x557E},{"Laerma nuts",0x2585},
+        {"Buried flute",0x28B7},{"Buried shield",0x28B7}};
+    for(const auto& l:catalog.locations()) {
+        if(l.kind!=LocationKind::search && l.kind!=LocationKind::gift) continue;
+        check(l.spent_first==(l.name=="Buried flute" || l.name=="Laerma nuts"),l.name+": something spent before the carry check, or not");
+        const auto at=asks.find(l.name);
+        check(at==asks.end() ? l.carry_checks.empty() : l.carry_checks==std::vector<std::uint16_t>{at->second},l.name+": its carry check");
+        if(l.kind==LocationKind::search) check(l.area==(l.name=="Buried flute" ? 7 : 1),l.name+": its location number");
+    }
     // The Passport office sells nothing once Luveno's ship is the party's.
     bool office=false;
     for(const auto& l:catalog.locations()) if(l.name=="Passport office") office=l.missable;
@@ -469,6 +483,27 @@ void with_cartridge(const Memory::Rom& image) {
                 }
                 for(const auto free:{item::flash,ItemId{0x24},ItemId{0x25}}) {
                     hold({free,free}); check(!session.refused_purchase(bag,free,false),catalog.item_name(free)+" can be thrown away: sold again");
+                }
+                // Where a spot is already done for good (the flute's spot
+                // searched, Laerma's torch taken), a carried item is given anyway; anywhere
+                // else, or not carried, the game asks as it always does.
+                {
+                    auto q=p;
+                    for(std::size_t i=0;i<catalog.locations().size();++i)
+                        if(catalog.locations()[i].kind==LocationKind::search || catalog.locations()[i].kind==LocationKind::gift) q.shuffled[i]=true;
+                    const Session given(catalog,q,image);
+                    hold({0x25});
+                    bag.poke(party::area,7);
+                    check(given.give_anyway(bag,0x28B7,0x25),"the flute's spot gives a carried item");
+                    check(!given.give_anyway(bag,0x28B7,0x24),"an item not carried: the game asks as always");
+                    bag.poke(party::area,1);
+                    check(!given.give_anyway(bag,0x28B7,0x25),"the shield's spot asks as always");
+                    check(given.give_anyway(bag,0x2585,0x25),"Laerma's tree gives a carried item");
+                    check(!given.give_anyway(bag,0x554E,0x25) && !given.give_anyway(bag,0x5153,0x25),"Hapsby's spot and the cake seller ask as always");
+                    hold({item::laconian_pot});
+                    check(given.give_anyway(bag,0x2585,item::laconian_pot),"a second Laconian Pot comes from the tree");
+                    const Session plain(catalog,original_placement(catalog),image);
+                    check(!plain.give_anyway(bag,0x2585,item::laconian_pot),"no seed: the cartridge's own rules");
                 }
                 // A gift the game pays out gets a note naming it; none for the
                 // companion placeholder (its join has its own) or a full bag.

@@ -51,6 +51,25 @@ std::optional<std::string> Session::refused_purchase(const Ram& ram, ItemId item
     return (portuguese ? "Você já tem " : "You already have ")+name(item,portuguese)+".";
 }
 
+bool party::carries(const Ram& ram, ItemId item) {
+    for(unsigned slot=0;slot<inventory_slots;++slot)
+        if(ram.peek(static_cast<std::uint16_t>(inventory+slot))==item) return true;
+    return false;
+}
+
+bool Session::give_anyway(const Ram& ram, std::uint16_t back, ItemId item) const {
+    if(!placement_.seeded) return false;
+    const auto& locations=catalog_.locations();
+    for(std::size_t i=0;i<locations.size();++i) {
+        const auto& l=locations[i];
+        if(!l.spent_first || !placement_.shuffled[i]) continue;
+        if(std::find(l.carry_checks.begin(),l.carry_checks.end(),back)==l.carry_checks.end()) continue;
+        if(l.kind==LocationKind::search && ram.peek(party::area)!=l.area) continue;
+        return party::carries(ram,item);
+    }
+    return false;
+}
+
 // XP as Item: the EXP placeholders leave the bag, opened XP chests pay, and
 // members whose experience has passed their next thresholds get those levels
 // (then the game's refresh). True when something happened.

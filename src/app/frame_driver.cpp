@@ -797,6 +797,24 @@ FrameOutput FrameDriver::run(const FrameInput& input,bool last_in_batch) {
             memory.write(0xc204,rando_pads_[0]);memory.write(0xc205,rando_pads_[1]);
             rando_call_=false;
         }
+        // A gift or buried item asks 00:282E whether the party carries its item
+        // before giving it. Where the spot is already done for good (the flute's
+        // spot marked searched, Laerma's torch taken), the seed answers "not carried" so
+        // the item comes anyway: the routine returns at once with Z clear and
+        // HL, B as its search leaves them.
+        if (rando_ && pc==rando::party::carry_check && mapping==Memory::Mapping{Memory::Kind::rom,0} && !machine_->depth() &&
+            !rando_call_ && !menu_active_) {
+            const auto back=static_cast<std::uint16_t>(machine_->peek(sp)|(machine_->peek(static_cast<std::uint16_t>(sp+1))<<8));
+            const MachineRam ram(*machine_);
+            if (rando_->give_anyway(ram,back,cpu.af.uint8_values.at_1)) {
+                top_level("randomizer gives anyway");
+                cpu.af.uint8_values.at_0=static_cast<std::uint8_t>(cpu.af.uint8_values.at_0&~0x40);
+                cpu.hl.uint16_value=static_cast<std::uint16_t>(rando::party::inventory+rando::party::inventory_slots);
+                cpu.bc.uint8_values.at_1=0;
+                cpu.sp.uint16_value=static_cast<std::uint16_t>(sp+2);
+                return back;
+            }
+        }
         // Milestone 26: a story gift or a dungeon seller adds its item with
         // 00:279F after the person's own words, which name the original item.
         // In a seed a note names the item that arrives (C2C4, what 00:279F
