@@ -338,6 +338,8 @@ Format 9 is format 8 with two more tokens, Menu cursor and Hover button (`0` or
 `1` each); it is written only when a retained record has one of them on.
 Format 10 is format 9 with a Fake walls token (`0` or `1`) after Hover button;
 it is written only when a retained record has the Fake walls switch on.
+Format 11 is format 10 with a Pitfalls token (`0` or `1`) after Fake walls;
+it is written only when a retained record has the Pitfalls switch on.
 Format 7 is format 6 with `2` allowed in the automap field (REVEALED); it is
 written only when a retained record selects REVEALED, so turning it back to
 ON or OFF returns the file to the older formats.

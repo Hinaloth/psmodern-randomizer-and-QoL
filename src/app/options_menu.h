@@ -87,6 +87,7 @@ struct OptionsValues {
     // was left; on the world map a button boards or leaves the Hovercraft.
     bool door_keys=false,remember_cursor=false,hover_button=false;
     bool fake_walls=false;       // the automap hatches fake walls not yet walked through
+    bool pitfalls=false;         // the automap shows pitfalls not yet fallen through
     WidescreenMode widescreen=WidescreenMode::off;
     InterfaceMode interface_mode=InterfaceMode::original;
     bool crt=false;

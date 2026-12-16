@@ -446,6 +446,7 @@ int play(const SessionRoms& session,Display* launcher_display,const std::optiona
                             driver.request_remember_cursor(draft.remember_cursor);
                             driver.request_hover_button(draft.hover_button);
                             driver.request_fake_walls(draft.fake_walls);
+                            driver.request_pitfalls(draft.pitfalls);
                             if(const auto error=driver.choose_options(draft.rates,draft.automap,draft.widescreen,draft.interface_mode)) {
                                 report_save(error);menu.failed();
                             } else {
@@ -516,7 +517,7 @@ int play(const SessionRoms& session,Display* launcher_display,const std::optiona
                     else {
                         menu.open({.rates=driver.chosen_options(),.automap=driver.automap_option(),.revealed_map=driver.revealed_map_option(),
                                     .door_keys=driver.door_keys_option(),.remember_cursor=driver.remember_cursor_option(),
-                                    .hover_button=driver.hover_button_option(),.fake_walls=driver.fake_walls_option(),.widescreen=driver.widescreen_option(),
+                                    .hover_button=driver.hover_button_option(),.fake_walls=driver.fake_walls_option(),.pitfalls=driver.pitfalls_option(),.widescreen=driver.widescreen_option(),
                                     .interface_mode=driver.interface_preference(),.crt=display.crt_enabled,.sound=sound_preference},
                                    driver.options_pending(),preference);
                     }

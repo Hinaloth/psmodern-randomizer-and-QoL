@@ -32,7 +32,7 @@ SettingsImage parse_settings(std::string_view text) {
     std::istringstream input{std::string(text)};std::string line;
     if(!std::getline(input,line) || (line!="psmodern-options 1" && line!="psmodern-options 2" && line!="psmodern-options 3" &&
         line!="psmodern-options 4" && line!="psmodern-options 5" && line!="psmodern-options 6" && line!="psmodern-options 7" &&
-        line!="psmodern-options 8" && line!="psmodern-options 9" && line!="psmodern-options 10"))
+        line!="psmodern-options 8" && line!="psmodern-options 9" && line!="psmodern-options 10" && line!="psmodern-options 11"))
         throw std::runtime_error("Unsupported settings format or version.");
     const int version=std::stoi(line.substr(line.find(' ')+1));
     auto record=[&](std::string_view name,bool optional)->std::optional<SettingsRecord> {
@@ -83,6 +83,12 @@ SettingsImage parse_settings(std::string_view text) {
                 throw std::runtime_error("Invalid settings fake walls token.");
             result.fake_walls=token=="1";
         }
+        if(version>=11) {
+            std::string token;
+            if(!(row>>token) || (token!="0" && token!="1"))
+                throw std::runtime_error("Invalid settings pitfalls token.");
+            result.pitfalls=token=="1";
+        }
         if(row>>extra)throw std::runtime_error("Trailing settings record data.");
         auto percent=[](const std::string& text) {
             unsigned value=0;
@@ -114,7 +120,9 @@ std::string write_settings(const SettingsImage& image) {
     const bool nine=later(image.committed) || later(image.pending) || later(image.backup);
     auto walls=[](const std::optional<SettingsRecord>& r) { return r && r->fake_walls; };
     const bool ten=walls(image.committed) || walls(image.pending) || walls(image.backup);
-    const int version=ten ? 10 : nine ? 9 : keys ? 8 : reveal ? 7 : enhanced ? 6 : widest==WidescreenMode::fill ? 5 : uses_wide_canvas(widest) ? 3 : 2;
+    auto pits=[](const std::optional<SettingsRecord>& r) { return r && r->pitfalls; };
+    const bool eleven=pits(image.committed) || pits(image.pending) || pits(image.backup);
+    const int version=eleven ? 11 : ten ? 10 : nine ? 9 : keys ? 8 : reveal ? 7 : enhanced ? 6 : widest==WidescreenMode::fill ? 5 : uses_wide_canvas(widest) ? 3 : 2;
     std::string result="psmodern-options "+std::to_string(version)+"\n";
     auto record=[&](std::string_view name,const std::optional<SettingsRecord>& value) {
         result+=name;result+=' ';
@@ -126,6 +134,7 @@ std::string write_settings(const SettingsImage& image) {
         if(version>=8)result+=value->door_keys ? " 1" : " 0";
         if(version>=9) {result+=value->remember_cursor ? " 1" : " 0";result+=value->hover_button ? " 1" : " 0";}
         if(version>=10)result+=value->fake_walls ? " 1" : " 0";
+        if(version>=11)result+=value->pitfalls ? " 1" : " 0";
         result+='\n';
     };
     record("committed",image.committed);record("pending",image.pending);record("backup",image.backup);return result;

@@ -122,7 +122,7 @@ CellSet dungeon_cells(const DungeonTables& tables, std::uint8_t floor, const Dun
 MapView build_view(const DungeonTables& tables, const FloorExploration& floor_state, std::uint8_t floor,
                    const DungeonLayout& layout, std::uint8_t cell, std::uint8_t facing,
                    std::span<const std::uint8_t,dungeon::game_block_bytes> game_block, bool reveal,
-                   bool fake_walls) {
+                   bool fake_walls, bool pitfalls) {
     const auto revealed=reveal ? dungeon_cells(tables,floor,layout,cell) : CellSet{};
     MapView view{};
     view.party_cell=cell;
@@ -143,7 +143,7 @@ MapView build_view(const DungeonTables& tables, const FloorExploration& floor_st
             if (chest_record(record)) {   // any shown cell: seen (or found, in a stored exploration)
                 const auto flag=static_cast<std::size_t>(record->flag-dungeon::game_block);
                 out.kind=flag<game_block.size() && game_block[flag]==0xFF ? MapKind::opened_chest : MapKind::chest;
-            } else if (found && !record) out.kind=MapKind::pitfall;
+            } else if ((found || pitfalls) && !record) out.kind=MapKind::pitfall;
             else out.kind=MapKind::floor;
             continue;
         }

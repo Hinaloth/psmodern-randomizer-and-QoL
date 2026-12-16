@@ -169,6 +169,8 @@ public:
     void request_hover_button(bool on) { store_.request_hover_button(on); }
     bool fake_walls_option() const { return store_.fake_walls_preference(); }
     void request_fake_walls(bool on) { store_.request_fake_walls(on); }
+    bool pitfalls_option() const { return store_.pitfalls_preference(); }
+    void request_pitfalls(bool on) { store_.request_pitfalls(on); }
     const game::Exploration* exploration() const { return tracker_ ? &tracker_->exploration() : nullptr; }
     const game::DungeonTables* dungeon_tables() const { return tables_.get(); }
     // The view built once when a map hold began, until the next one.

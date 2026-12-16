@@ -218,6 +218,16 @@ void pits_and_chests() {
     check(view_after(layout,2,{{0x45,3}},block).cells[0x44].kind==MapKind::floor,"a pit seen ahead shows as floor");
     check(found_after(2,{{0x44,0}})==cells({0x44}),"a pit stood on is found");
     check(view_after(layout,2,{{0x44,0}},block).cells[0x44].kind==MapKind::pitfall,"a pit stood on shows as a pitfall");
+    // Pitfalls switch: a pit seen ahead shows as one before the fall; a chest
+    // (a record) is still no pit.
+    {
+        game::ExplorationTracker tracker(t);
+        tracker.observe({2,0x45,3,layout});
+        const auto shown=game::build_view(t,tracker.exploration().floors[2],2,layout,0,0,block,false,false,true);
+        check(shown.cells[0x44].kind==MapKind::pitfall,"with Pitfalls on, a pit seen ahead shows as a pitfall");
+        check(game::build_view(t,tracker.exploration().floors[2],2,layout,0,0,block).cells[0x44].kind==MapKind::floor,
+              "without it, as floor");
+    }
     check(!found_after(2,{{0x46,0}}).test(0x46),"a chest stood on is not a pit");
     check(found_after(3,{{0x44,0}})==cells({0x44}) && found_after(3,{{0x48,0}})==cells({0x48}) && found_after(3,{{0x46,0}}).none(),
           "records belong to their own floor: on floor 3 only 46h has one; 44h and 48h are pits there");

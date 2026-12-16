@@ -465,7 +465,19 @@ void quality_settings() {
   refuses([&]{parse_settings("psmodern-options 10\ncommitted "+a+" 100 100 1 2 0 0 0 0\npending -\nbackup -\n");});
   refuses([&]{parse_settings("psmodern-options 10\ncommitted "+a+" 100 100 1 2 0 0 0 0 2\npending -\nbackup -\n");});
   refuses([&]{parse_settings("psmodern-options 9\ncommitted "+a+" 100 100 1 2 0 0 0 0 1\npending -\nbackup -\n");});
-  refuses([&]{parse_settings("psmodern-options 11\ncommitted "+a+" 100 100 1 2 0 0 0 0 1 0\npending -\nbackup -\n");});
+  refuses([&]{parse_settings("psmodern-options 12\ncommitted "+a+" 100 100 1 2 0 0 0 0 1 0\npending -\nbackup -\n");});
+ }
+ // Format 11: the pitfalls switch after fake walls, written only when a record has it on.
+ {
+  SettingsImage eleven{{a,{},true,fill},SettingsRecord{b,{25,400},false,on},{}};
+  eleven.pending->pitfalls=true;
+  const auto text=write_settings(eleven);
+  check(text.starts_with("psmodern-options 11\ncommitted "+a+" 100 100 1 2 0 0 0 0 0 0\npending "+b+" 25 400 0 1 0 0 0 0 0 1\n") &&
+        parse_settings(text)==eleven,"Pitfalls writes format 11");
+  eleven.pending->pitfalls=false;
+  check(!write_settings(eleven).starts_with("psmodern-options 11\n"),"without Pitfalls an older format returns");
+  refuses([&]{parse_settings("psmodern-options 11\ncommitted "+a+" 100 100 1 2 0 0 0 0 0\npending -\nbackup -\n");});
+  refuses([&]{parse_settings("psmodern-options 11\ncommitted "+a+" 100 100 1 2 0 0 0 0 0 2\npending -\nbackup -\n");});
  }
  // Format 9: the menu cursor and hover button switches after door keys, written only when a record has one on.
  {
@@ -512,6 +524,11 @@ void quality_settings() {
   check(!store.choose({0,200},true,initial) && store.fake_walls_preference() && read(sidecar).rfind("psmodern-options 10\n",0)==0,"Fake walls applied, format 10");
   store.request_fake_walls(false);check(!store.choose({0,200},true,initial) && !store.fake_walls_preference() &&
                                         read(sidecar).rfind("psmodern-options 10\n",0)!=0,"Fake walls off returns to an older format");
+  store.request_pitfalls(true);check(!store.pitfalls_preference(),"a requested Pitfalls is not stored until applied");
+  check(!store.choose({0,200},true,initial) && store.pitfalls_preference() && read(sidecar).rfind("psmodern-options 11\n",0)==0,"Pitfalls applied, format 11");
+  store.load_preferences(store.load());check(store.pitfalls_preference(),"Pitfalls read back");
+  store.request_pitfalls(false);check(!store.choose({0,200},true,initial) && !store.pitfalls_preference() &&
+                                      read(sidecar).rfind("psmodern-options 11\n",0)!=0,"Pitfalls off returns to an older format");
   store.request_remember_cursor(true);store.request_hover_button(true);
   check(!store.remember_cursor_preference() && !store.hover_button_preference(),"requested Menu cursor and Hover button wait for choose");
   check(!store.choose({0,200},true,initial) && store.remember_cursor_preference() && store.hover_button_preference() &&
@@ -546,6 +563,7 @@ void quality_of_life() {
  rig.tap({.down=true});rig.tap({.right=true});
  check(rig.menu.draft().door_keys && rig.menu.draft().remember_cursor && rig.menu.draft().hover_button && rig.menu.draft().fake_walls &&
        rig.menu.shared_changed(),"the four switches are staged");
+ rig.tap({.down=true});rig.tap({.right=true});check(rig.menu.draft().pitfalls,"Pitfalls is the fifth");
  rig.tap({.down=true});
  check(rig.tap({.accept=true})==MenuAction::apply,"Quality of life has its Save");
  rig.menu.shared_saved();
@@ -594,6 +612,7 @@ void options_frames(const std::filesystem::path& output) {
   MenuRig quality({.door_keys=true,.hover_button=true});quality.tap({.down=true});quality.tap({.down=true});quality.tap({.down=true});
   quality.tap({.accept=true});quality.tap({.down=true});quality.tap({.down=true});render(quality,"quality-of-life");
   quality.tap({.down=true});render(quality,"fake-walls");
+  quality.tap({.down=true});render(quality,"pitfalls");
   MenuRig revealed({.automap=true,.revealed_map=true});revealed.gameplay();revealed.tap({.down=true});revealed.tap({.down=true});
   render(revealed,"gameplay-revealed");
  }

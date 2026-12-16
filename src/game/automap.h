@@ -95,8 +95,11 @@ CellSet dungeon_cells(const DungeonTables& tables, std::uint8_t floor, const Dun
 // shows as a wall until it is found. fake_walls (the Fake walls switch,
 // randomizer branch): a shown fake wall not yet found is its own kind,
 // hatched on the map, instead of a wall; once found it is floor as before.
+// pitfalls (the Pitfalls switch, randomizer branch): a shown pitfall is one
+// before the party falls through it (seen, or any of the dungeon's with
+// reveal), instead of floor.
 MapView build_view(const DungeonTables& tables, const FloorExploration& floor_state, std::uint8_t floor,
                    const DungeonLayout& layout, std::uint8_t cell, std::uint8_t facing,
                    std::span<const std::uint8_t,dungeon::game_block_bytes> game_block, bool reveal=false,
-                   bool fake_walls=false);
+                   bool fake_walls=false, bool pitfalls=false);
 }

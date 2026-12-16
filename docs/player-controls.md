@@ -105,9 +105,9 @@ Recording mode disables Options. The scene and music continue behind the window.
 | **Picture and sound** | [Widescreen](#options-widescreen), [Picture filter](#crt-tv) and [Music and effects](#sound) |
 | **Gameplay** | Random encounters (0, 25, 50, 100, 200%), experience and meseta (100, 200, 400%), [Automap](#automap) (Off, On, Revealed) and [Game windows](#enhanced-interface) |
 | **Controls** | Key and button [remapping](#opening-the-controls-screen) |
-| **Quality of life** | Door keys, Menu cursor, Hover button and Fake walls (below) |
+| **Quality of life** | Door keys, Menu cursor, Hover button, Fake walls and Pitfalls (below) |
 
-**Quality of life** (on the randomizer branch) holds four switches, all off
+**Quality of life** (on the randomizer branch) holds five switches, all off
 by default, which leave the game as the original when off:
 
 | Option | Values | What it does |
@@ -116,6 +116,7 @@ by default, which leave the game as the original when off:
 | Menu cursor | Original, Remembered | The field menu, the item, magic and member lists and the battle commands open where you left their cursor, for the rest of the session (each battle command and spell list per character). Shops, inns and yes/no questions still open at the top. Original is the original game. |
 | Hover button | Off, On | On a world map, button 1 or 2 while facing the sea with the Hovercraft in the bag boards it; aboard, facing land, it gets off. It works where the item would, on the side you face; anywhere else the button opens the field menu as usual. Off is the original game. |
 | Fake walls | Off, On | The automap draws a fake wall it shows (one you have seen, or any on the floor with Revealed) hatched, and adds a FAKE row to its legend; once you walk through it, it shows as an open passage. Off draws it as a wall until you walk through it. |
+| Pitfalls | Off, On | The automap draws a pitfall it shows (one you have seen, or any on the floor with Revealed) as a pit before you fall through it. Off draws it as floor until you fall through it, as the original map knowledge would. |
 
 The automap's **Revealed** value, on the Gameplay page, shows each dungeon
 floor whole instead of only the explored parts.

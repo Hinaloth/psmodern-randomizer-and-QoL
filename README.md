@@ -97,12 +97,13 @@ controller `Y` while exploring):
   you left their cursor, and **Hover button** boards the Hovercraft, once you
   have it, with just a button press when you face the sea, and gets off when
   you face land. **Fake walls** marks the game's hidden passages on the
-  automap with hatching until you walk through them.
+  automap with hatching until you walk through them, and **Pitfalls** shows
+  pitfalls before you fall in (with Revealed, every one in the dungeon).
 
 Options are sorted into pages so you can find them quicker:
 
 <p align="center">
-  <img src="docs/images/options-pages.png" alt="The Quality of life page on Fake walls, the Gameplay page with the automap on Revealed, and the Picture and sound page in Portuguese">
+  <img src="docs/images/options-pages.png" alt="The Quality of life page on Pitfalls, the Gameplay page with the automap on Revealed, and the Picture and sound page in Portuguese">
 </p>
 
 ## Item randomizer
