@@ -28,8 +28,11 @@ to limit disk writes. The original empty linker flag was restored, so a new
 build may relink. The private citation checker reported the same 13 existing
 issues on unchanged files. No Android or macOS build this milestone.
 
-The latest release remains 1.10.2. No release or issue replies requested.
-Wait for the maintainer to choose the next task.
+The maintainer authorized the 1.11.0 release and two follow-ups to neohyuga.
+Issues [#20](https://github.com/carbiecarbie/psmodern/issues/20#issuecomment-7880632064) and [#21](https://github.com/carbiecarbie/psmodern/issues/21#issuecomment-7880632188) remain open for feedback. Quick
+and the color presets are outside this release. The US ending replay on the
+fork showed six shortened dialogue waits with Quick. Next, compare a specific
+battle or save example if the contributor provides one. No new work approved.
 
 ## Scope received on 2026-12-20
 
@@ -71,7 +74,7 @@ code changes still apply. The open decisions below remain with the maintainer.
 A read-only audit of the Enhanced interface's window lifecycle (2026-12-10)
 confirmed four defects and one text defect on both cartridges. The maintainer
 authorized the fixes, their commit and push to `main` (`c4d2f6f`) and a
-release: they ship in PSModern 1.10.2 (see the release baseline below).
+release: they ship in PSModern 1.10.2 (see the project history).
 Original mode is untouched.
 
 What changed:
@@ -193,25 +196,30 @@ and a successful Brazilian ROM import in a separate profile. Renders are in
 
 ## Release baseline
 
-[PSModern 1.10.2](https://github.com/carbiecarbie/psmodern/releases/tag/v1.10.2)
-is published (2026-12-10). The tag points to
-`e372ddaeae172aa62fb86b2f1438b36383aee15f`. It ships Windows x64, Android
-ARM64 and ARMv7 (`versionCode 11002`), and universal macOS. The fast suite
-passed 208/208 locally on the release commit (reusing the complete 485/485
-run on the code of `c4d2f6f`), and Windows and macOS CI passed on the tag
-commit. The exact Windows ZIP passed a clean-profile smoke check from a path
-with accents with `PATH` restricted to `System32`. No interactive maintainer
-play-test was held: the maintainer asked for the release directly. The
-Android APK has the official signer
-(`30d98c6879947a5f9b45f80e892bea3c3eb56527ce85a1e715c588bdfd29edfe`),
-`versionCode 11002`, both ARM ABIs, and zero Z80/oracle symbols. The universal
-macOS package came from the first run of the Package macOS workflow, which
-tests the extracted package. All three public downloads matched their local
-SHA-256 values.
+[PSModern 1.11.0](https://github.com/carbiecarbie/psmodern/releases/tag/v1.11.0)
+was published on 2026-12-20 from `c9934394a89b59d21e3c4cbffa4e41fd3a83ccc3`.
+Only version references changed after milestone closure. The UCRT64 background
+runner rebuilt build-rel and ran `ctest --test-dir build-rel -L '^fast$' -j 16 --output-on-failure --no-tests=error`.
+Its process completed with exit 0, 208/208 passed, no failures or skips.
+The previous 485/485 and 378/378 results apply. The linker flag used for the
+local tests was restored. Windows and Android used clean exports of the tag
+commit. [Windows and macOS CI](https://github.com/carbiecarbie/psmodern/actions/runs/50580508806)
+and [Package macOS](https://github.com/carbiecarbie/psmodern/actions/runs/50581096920)
+passed. Both workflow results were checked before publication.
 
-Packages and verification logs are in `../release-1.10.2/` and the notes
-are in `../releases/release-notes-1.10.2.md`. RecompLauncher catalog approval
-is tracked separately.
+The extracted Windows ZIP passed automated version, setup, US and BR
+startup, save creation and normal exit checks with isolated profiles in
+an accented path and PATH limited to System32. The signed Android APK
+(`versionCode 11100`) passed both ARM checks and matches the 1.10.2
+certificate. The extracted macOS app passed architecture, signature and
+version checks. The maintainer played the milestone build on Windows.
+The release packages had no separate human play-test. All three public
+downloads matched local and GitHub SHA-256 digests.
+
+Packages and logs are in `../release-1.11.0/` (fast.exit, ctest-fast.log,
+exact-zip.log, package-android.log and published-verification.json).
+Notes are in `../releases/release-notes-1.11.0.md`. RecompLauncher catalog
+approval is tracked separately.
 
 ## Issue 15 (open)
 

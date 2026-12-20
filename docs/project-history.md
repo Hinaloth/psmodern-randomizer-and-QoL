@@ -613,3 +613,15 @@ slot's last save time without changing the cartridge save. The maintainer
 accepted the Windows play-test. All 485 normal and 378 playthrough checks passed.
 Closing commit: **Close milestone 26 with battle reward rates and save times**.
 [Milestone 26 results](milestone-26-plan.md)
+
+## Release 1.11.0 - Battle rewards and save times (2026-12-20)
+
+Tag `v1.11.0` points to `c993439`. This release ships milestone 26 on
+Windows x64, Android ARM64 and ARMv7 (signed APK, `versionCode 11100`)
+and universal macOS. The 208 fast tests passed on the release commit.
+The full 485 tests and 378 playthrough tests passed on the same game code
+at milestone closure. Windows and macOS CI passed. Startup checks on the
+extracted Windows ZIP covered setup and both cartridges. The Android signer
+matched 1.10.2. Both macOS slices passed the extracted package checks.
+All three public downloads matched the local SHA-256 hashes.
+[GitHub release](https://github.com/carbiecarbie/psmodern/releases/tag/v1.11.0)

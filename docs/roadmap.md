@@ -5,7 +5,7 @@ with the maintainer on 2026-11-13; milestones 10 to 14 renumbered on
 2026-11-14.** It orders the stages of
 [design](design.md) section 8 and names what each needs; it starts nothing.
 The maintainer starts each milestone explicitly, and each gets its own plan.
-It was last revised when milestone 26 closed on 2026-12-20.
+Last revised for release 1.11.0 on 2026-12-20.
 
 ## Done so far
 
@@ -70,6 +70,8 @@ Release 1.10.1 fixes stuck Enhanced windows and overlapping chest menus (issue #
 Windows, Android and macOS (2026-12-08).
 Release 1.10.2 fixes Enhanced windows and dialogue defects found in a lifecycle
 audit on Windows, Android and macOS (2026-12-10).
+Release 1.11.0 ships independent battle reward rates and Enhanced save times
+on Windows, Android and macOS (2026-12-20).
 
 ## Next milestones
 
