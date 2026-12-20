@@ -625,3 +625,12 @@ extracted Windows ZIP covered setup and both cartridges. The Android signer
 matched 1.10.2. Both macOS slices passed the extracted package checks.
 All three public downloads matched the local SHA-256 hashes.
 [GitHub release](https://github.com/carbiecarbie/psmodern/releases/tag/v1.11.0)
+
+## Milestone 27 - Radar automap (2026-12-20)
+
+Radar shows the explored floor on request or beside the dungeon in
+widescreen. The Windows play-test led to a change in corridor outlines
+so unexplored edges no longer look like dead ends. The maintainer accepted
+the correction. All 485 normal and 378 playthrough tests passed.
+Closing commit: **Close milestone 27 with the Radar automap and live dungeon panel**.
+[Milestone 27 results](milestone-27-plan.md)

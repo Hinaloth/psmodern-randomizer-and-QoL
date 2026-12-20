@@ -5,7 +5,7 @@ with the maintainer on 2026-11-13; milestones 10 to 14 renumbered on
 2026-11-14.** It orders the stages of
 [design](design.md) section 8 and names what each needs; it starts nothing.
 The maintainer starts each milestone explicitly, and each gets its own plan.
-Last revised for release 1.11.0 on 2026-12-20.
+Last revised for milestone 27 on 2026-12-20.
 
 ## Done so far
 
@@ -37,6 +37,7 @@ Last revised for release 1.11.0 on 2026-12-20.
 | [24](milestone-24-plan.md) | RPG-style Options, setup, start screen and SMS Power! installer, with a shared language picker and explicit Apply and Save actions |
 | [25](milestone-25-plan.md) | Original Japanese game text and kana in Enhanced windows on US Rev-A, read from the player's Japanese cartridge dump |
 | [26](milestone-26-plan.md) | Independent battle EXP and meseta rates and last save times in Enhanced windows |
+| [27](milestone-27-plan.md) | Radar dungeon map with an optional live side panel and open edges at unexplored cells |
 
 Releases: 0.1.0 (start screen, 2026-11-11), 0.2.0 (adds the automap,
 2026-11-12), 0.3.0 (adds the changeable controls, 2026-11-13), 0.4.0
@@ -75,7 +76,7 @@ on Windows, Android and macOS (2026-12-20).
 
 ## Next milestones
 
-Milestones 1 through 17 and 19 through 26 are complete. Milestone 18 was withdrawn.
+Milestones 1 through 17 and 19 through 27 are complete. Milestone 18 was withdrawn.
 
 Candidates left by milestone 23, none decided:
 

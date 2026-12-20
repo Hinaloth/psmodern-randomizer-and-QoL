@@ -57,7 +57,8 @@ jogo (`Escape` ou botão `Y` no controle durante a exploração):
   história não mudam.
 - **Automapa de masmorras:** aperte `M` (ou `X` no controle) dentro de uma
   masmorra para ver os trechos já explorados do andar atual, salvo junto com
-  cada partida.
+  cada partida. Escolha Lateral em Jogabilidade para acompanhar o andar
+  enquanto caminha em tela larga.
 - **Tela larga (Widescreen):** amplia o mapa-múndi, as cidades e o voo da nave
   para até `344x192` usando os próprios mapas e tiles do cartucho (no Windows e
   no macOS mostra de 320 a 344 colunas, conforme o formato da sua tela, então

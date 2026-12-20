@@ -236,6 +236,25 @@ void FrameDriver::commit_language() noexcept {
         prepared_language_.reset();
     }
 }
+game::MapView FrameDriver::current_map() const {
+    namespace dungeon=game::dungeon;
+    const auto floor=machine_->peek(dungeon::floor);
+    game::DungeonLayout layout{};
+    for(unsigned i=0;i<layout.size();++i)layout[i]=machine_->peek(static_cast<std::uint16_t>(dungeon::layout+i));
+    std::array<std::uint8_t,dungeon::game_block_bytes> block{};
+    for(unsigned i=0;i<block.size();++i)block[i]=machine_->peek(static_cast<std::uint16_t>(dungeon::game_block+i));
+    return game::build_view(*tables_,tracker_->exploration().floors[floor],floor,layout,
+        machine_->peek(dungeon::position),static_cast<std::uint8_t>(machine_->peek(dungeon::facing)&3),block);
+}
+
+std::optional<game::MapView> FrameDriver::side_map() const {
+    namespace dungeon=game::dungeon;
+    if(automap_.value!=AutomapMode::side || !tracker_ || !walk_floor_ || menu_active_ ||
+       machine_->peek(dungeon::game_mode)!=dungeon::dungeon_mode ||
+       *walk_floor_>=dungeon::floor_count || machine_->peek(dungeon::floor)!=*walk_floor_ || machine_->peek(0xc212))return {};
+    return current_map();
+}
+
 // Passive: reads the machine with peek at native instructions of bank 0 and
 // never writes machine state.
 void FrameDriver::track(std::uint16_t pc) {
@@ -245,6 +264,11 @@ void FrameDriver::track(std::uint16_t pc) {
         for(unsigned i=0;i<bytes.size();++i)bytes[i]=machine_->peek(static_cast<std::uint16_t>(dungeon::game_block+i));
         return bytes;
     };
+    // Keep the panel through the animation waits between samples. A
+    // native window or a scene dispatch ends that walk until a fresh sample.
+    if(walk_floor_ && (pc==0x0085 || pc==0x1be1 || game::retro_window_entry(pc) ||
+       (pc==0x00af && machine_->peek(dungeon::game_mode)!=dungeon::dungeon_mode)))
+        walk_floor_.reset();
     if(pc==dungeon::sample.address) {
         // 00:0F48 lies in the dungeon pass (00:0F3C), which the main loop
         // dispatches on the mode's low five bits; only a mode of exactly 0Bh
@@ -254,6 +278,7 @@ void FrameDriver::track(std::uint16_t pc) {
             static_cast<std::uint8_t>(machine_->peek(dungeon::facing)&3),{}};
         for(unsigned i=0;i<sample.layout.size();++i)sample.layout[i]=machine_->peek(static_cast<std::uint16_t>(dungeon::layout+i));
         tracker_->observe(sample);
+        walk_floor_=sample.floor;
         log({MapEvent::Kind::sample,machine_->cycles(),sample.floor,sample.cell,sample.facing});
     } else if(pc==dungeon::after_save.address) {
         // 00:1D2B just wrote the used flag through HL. Hash the actual
@@ -287,10 +312,10 @@ std::optional<std::string> FrameDriver::choose_options(const game::Options& opti
     if(auto error=store_.choose(options,machine_->memory().cartridge_ram()))return error;
     chosen_=options;return {};
 }
-std::optional<std::string> FrameDriver::choose_options(const game::Options& options,bool automap,WidescreenMode widescreen) {
+std::optional<std::string> FrameDriver::choose_options(const game::Options& options,AutomapMode automap,WidescreenMode widescreen) {
     return choose_options(options,automap,widescreen,store_.interface_preference());
 }
-std::optional<std::string> FrameDriver::choose_options(const game::Options& options,bool automap,WidescreenMode widescreen,
+std::optional<std::string> FrameDriver::choose_options(const game::Options& options,AutomapMode automap,WidescreenMode widescreen,
                                                       InterfaceMode interface_preference) {
     if(options_restricted())return "Settings cannot change while recording.";
     // Enhanced chosen in an Options hold: its storage exists before the save.
@@ -299,7 +324,7 @@ std::optional<std::string> FrameDriver::choose_options(const game::Options& opti
     if(auto error=store_.choose(options,automap,widescreen,interface_preference,machine_->memory().cartridge_ram()))return error;
     chosen_=options;automap_=automap;return {};
 }
-std::optional<std::string> FrameDriver::choose_options(const game::Options& options,bool automap) {
+std::optional<std::string> FrameDriver::choose_options(const game::Options& options,AutomapMode automap) {
     if(options_restricted())return "Settings cannot change while recording.";
     if(auto error=store_.choose(options,automap,machine_->memory().cartridge_ram()))return error;
     chosen_=options;automap_=automap;return {};
@@ -449,6 +474,9 @@ FrameOutput FrameDriver::run(const FrameInput& input,bool last_in_batch) {
             if (memory.mapping(sp).kind==Memory::Kind::ram &&
                 memory.mapping(static_cast<std::uint16_t>(sp+1)).kind==Memory::Kind::ram) {
                 const auto ret=static_cast<std::uint16_t>(machine_->peek(sp)|(machine_->peek(static_cast<std::uint16_t>(sp+1))<<8));
+                // The first drop wait (01:6640) precedes the floor change.
+                // Stop showing the old floor as soon as the fall begins.
+                if(ret==0x6643)walk_floor_.reset();
                 walking_update_=false;
                 if (menu_request_ && ret!=*menu_request_) menu_request_.reset();
                 if(ret==0x0b14 || ret==0x0f48) { exploration_wait_=ret;exploration_sp_=sp; }
@@ -613,14 +641,7 @@ FrameOutput FrameDriver::run(const FrameInput& input,bool last_in_batch) {
                 if(requested_purpose_==HostMenu::map) {
                     // Built once from the state at the wait, before the native
                     // field menu runs (it changes nothing the view reads).
-                    namespace dungeon=game::dungeon;
-                    const auto floor=machine_->peek(dungeon::floor);
-                    game::DungeonLayout layout{};
-                    for(unsigned i=0;i<layout.size();++i)layout[i]=machine_->peek(static_cast<std::uint16_t>(dungeon::layout+i));
-                    std::array<std::uint8_t,dungeon::game_block_bytes> block{};
-                    for(unsigned i=0;i<block.size();++i)block[i]=machine_->peek(static_cast<std::uint16_t>(dungeon::game_block+i));
-                    map_view_=game::build_view(*tables_,tracker_->exploration().floors[floor],floor,layout,
-                        machine_->peek(dungeon::position),static_cast<std::uint8_t>(machine_->peek(dungeon::facing)&3),block);
+                    map_view_=current_map();
                 }
                 memory.write(lo,pc&0xff);memory.write(hi,pc>>8);cpu.sp.uint16_value=lo;
                 menu_active_=true;menu_closing_=menu_cancel_seen_=false;menu_purpose_=requested_purpose_;
@@ -754,7 +775,7 @@ std::optional<std::string> FrameDriver::power_cycle() {
     reset_retro();
     retro_shown_={};
     machine_=std::make_unique<Machine>(rom_,machine_->memory().cartridge_ram());
-    walking_update_=false;exploration_wait_.reset();menu_request_.reset();menu_active_=menu_closing_=menu_cancel_seen_=false;
+    walk_floor_.reset();walking_update_=false;exploration_wait_.reset();menu_request_.reset();menu_active_=menu_closing_=menu_cancel_seen_=false;
     tempo_audio_.reset();audio_failed_=tempo_consumed_tick_=false;sound_request_.reset();speed_=1;
     reset_fm();
     if(tracker_) { tracker_->reset();log({MapEvent::Kind::reset,0}); }

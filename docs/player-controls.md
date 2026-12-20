@@ -150,11 +150,22 @@ windows. Both interfaces use the same saved games.
 
 ## Automap
 
-With Automap on, press Map (`M` or controller `X`) while walking in a dungeon
-to view the current floor. The header shows the floor number (`FLOOR 1` /
-`ANDAR 1` is the lowest floor with an exit to the outside, `FLOOR 2` above it,
-`FLOOR B1` below it). `M`, `X`, `Escape`, or `B` closes the map while the game
+Choose **Gameplay > Automap**. **Off** is the default. **Button** gives
+you the full map. **Side** adds a live map while walking with Widescreen
+set to Sharp pixels or Fill screen. You can keep moving while you check your direction and up to
+two symbols below the grid. The small key gives stairs priority. Open
+the full map for all ten symbols. With Original width or touch controls
+over the picture, Side keeps the button available and the panel returns
+when there is room.
+
+In either active mode, press Map (`M` or controller `X`) while walking in a dungeon
+to view the current floor. The header shows the floor number (`Floor 1` /
+`Andar 1` is the lowest floor with an exit to the outside, `Floor 2` above it,
+`Floor B1` below it). `M`, `X`, `Escape`, or `B` closes the map while the game
 waits and music keeps playing.
+
+A bright outline marks a known wall. An open edge against the dotted
+area means the next cell is still unknown. It could be a wall or a passage.
 
 The map shows only explored areas: corridors, walls, doors (plain, locked, and
 magic), stairs, exits to the outside, and chests (opened or closed). A pitfall
@@ -262,10 +273,11 @@ The settings file stores these as OFF, ON and FILL. Original is the default.
   past the edge of a town shows what the game has there; the world maps wrap
   around. In space the sides repeat the stars: those at the right of the
   middle are the same as those at the left. Battles, dialogue, shops,
-  houses, dungeons and the other screens keep their 256 pixels, centred between black bars. Fades and
+  houses and other screens keep their 256 pixels centered between black
+  bars. The dungeon moves left while the side map is visible. Fades and
   the moments around a transfer between maps may show black bars for a moment.
   Menus and screens of PSModern itself (Options, Controls, Language, the
-  dungeon map, the speed mark) stay 256 pixels wide in the middle. The start
+  full dungeon map) stay 256 pixels wide in the middle. The start
   screen is always 256 pixels wide.
 - **The window.** Switching between OFF and either wide mode snaps a normal
   window to the new picture shape at its current whole-number scale, stepping
@@ -487,6 +499,12 @@ or an invalid date leaves the space blank. Copy the .times file with the
 save to keep the dates. A slot matches by number and game data, so replacing
 only the name or restoring identical data in the same slot may keep its date.
 A clock or date-file failure does not prevent saving the game.
+
+**Going back to 1.11.0 or earlier.** Side requires options format 8,
+even if only a backup row uses it. Older versions load the game with
+default preferences and can replace the options file on Apply. Back up
+the shared folder before switching versions. An older On setting opens
+as Button in the new version.
 
 **Going back to 1.10.2.** Keep a copy of the shared folder before downgrading.
 Fixed meseta or EXP at 150% or 300% requires options format 7. Even after

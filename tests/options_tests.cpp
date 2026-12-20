@@ -53,7 +53,17 @@ void codec(){
   SettingsImage split{{a,{25,200,800},true,on,InterfaceMode::enhanced},SettingsRecord{b,{50,400},false},std::nullopt};
   const auto written=write_settings(split);
   check(written=="psmodern-options 7\ncommitted "+a+" 25 200 1 1 1 800\npending "+b+" 50 400 0 0 0 0\nbackup -\n","format 7 records");
-  check(parse_settings(written)==split,"format 7 round trip");
+  check(parse_settings(written)==split && parse_settings(written).committed.automap.value==AutomapMode::button,"legacy On");
+  for(int row=0;row<3;++row) {
+   auto radar=split;radar.backup=SettingsRecord{c,{}};
+   (row==0 ? radar.committed : row==1 ? *radar.pending : *radar.backup).automap=AutomapMode::side;
+   const auto bytes=write_settings(radar);
+   check(bytes.starts_with("psmodern-options 8\n") && parse_settings(bytes)==radar,"Side in any row");
+  }
+  for(auto token:{"7 2","8 3","8 02"}) {
+   std::string bad=token;
+   refuses([&]{parse_settings("psmodern-options "+bad.substr(0,1)+"\ncommitted "+a+" 25 200 "+bad.substr(2)+" 1 1 800\npending -\nbackup -\n");});
+  }
   check(parse_settings("psmodern-options 6\ncommitted "+a+" 25 300 1 1 1\npending -\nbackup -\n").committed.options.meseta_percent==
         game::meseta_follows_experience,"format 6 meseta follows experience");
   split.committed.options.meseta_percent=game::meseta_follows_experience;
@@ -61,7 +71,7 @@ void codec(){
   refuses([&]{parse_settings("psmodern-options 7\ncommitted "+a+" 25 200 1 1 1 300\npending -\nbackup -\n");});
   refuses([&]{parse_settings("psmodern-options 7\ncommitted "+a+" 25 200 1 1 1\npending -\nbackup -\n");});
   refuses([&]{parse_settings("psmodern-options 7\ncommitted "+a+" 25 200 1 1 1 800 0\npending -\nbackup -\n");});
-  refuses([&]{parse_settings("psmodern-options 8\ncommitted "+a+" 25 200 1 1 1 800\npending -\nbackup -\n");});
+  refuses([&]{parse_settings("psmodern-options 9\ncommitted "+a+" 25 200 1 1 1 800\npending -\nbackup -\n");});
   refuses([&]{parse_settings("psmodern-options 8\ncommitted "+a+" 25 200 1 1 1 800 2\npending -\nbackup -\n");});
   for(auto rate:{game::Options{100,150},game::Options{100,300},game::Options{100,100,100}}) {
    split.backup=SettingsRecord{c,{},false};
@@ -248,6 +258,12 @@ void persistence(){
  }
  {
   SaveStore store(t.path,RomVersion::us_rev_a);check(store.load_preferences(store.load())==game::Options{0,200} && store.automap_preference() && store.widescreen_preference()==on,"automap and widescreen switches survive restart");
+  check(!store.choose({0,200},AutomapMode::side,store.load()),"apply Side");
+ }
+ {
+  SaveStore store(t.path,RomVersion::us_rev_a);
+  check(store.load_preferences(store.load())==game::Options{0,200} &&
+        store.automap_preference().value==AutomapMode::side,"Side survives restart");
   store.request_widescreen(off);
   check(!store.choose({0,200},false,store.load()) && !store.automap_preference(),"automap off applied");
  }
@@ -400,8 +416,9 @@ void widescreen_driver(){
   check(!driver.choose_options({},false,on),"apply ON before testing rollback");
   const auto previous=read(driver.store().settings_path());
   fail=true;
-  check(driver.choose_options({50,400},true,fill).has_value(),"failed FILL Apply reports a write error");
-  check(driver.widescreen_option()==on && driver.chosen_options()==game::Options{} &&
+  check(driver.choose_options({50,400},AutomapMode::side,fill).has_value(),"failed FILL Apply reports a write error");
+  check(!driver.automap_option() && !driver.store().automap_preference() &&
+        driver.widescreen_option()==on && driver.chosen_options()==game::Options{} &&
         read(driver.store().settings_path())==previous,"failed FILL Apply preserves ON on disk and in the driver");
   fail=false;
   check(!driver.choose_options({},false) && driver.widescreen_option()==on,"failed FILL Apply restores the previous request");
@@ -490,6 +507,9 @@ void navigation() {
  // Encounters 200; Experience 150 then 200; Meseta 800; automap; windows.
  rig.tap({.right=true});rig.tap({.down=true});rig.tap({.right=true});rig.tap({.right=true});
  rig.tap({.down=true});rig.tap({.left=true});rig.tap({.down=true});rig.tap({.right=true});
+ check(rig.menu.draft().automap.value==AutomapMode::button,"Off to Button");
+ rig.tap({.right=true});rig.tap({.right=true});check(!rig.menu.draft().automap,"Side wraps to Off");
+ rig.tap({.left=true});check(rig.menu.draft().automap.value==AutomapMode::side,"Off back to Side");
  rig.tap({.down=true});rig.tap({.right=true});
  check(rig.menu.draft().rates==game::Options{200,200,800} && rig.menu.draft().automap &&
        rig.menu.draft().interface_mode==InterfaceMode::enhanced,"all gameplay changes are staged");

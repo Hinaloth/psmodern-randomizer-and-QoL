@@ -327,9 +327,15 @@ the companion atomically after SRAM, under the same lock. A failure goes
 to the log and retries at the next save or explicit flush. A crash can
 lose dates. Recording skips time tracking. See [Saves](player-controls.md#saves).
 
+**Settings format 8.** The row layout stays the same as in format 7.
+The automap token accepts 2 (Side) in addition to 0 (Off) and 1 (Button,
+previously On). Only a committed, pending or backup row with Side requires
+format 8. Version 1.11.0 rejects the whole companion in that case. Keep a
+copy of the shared folder before a downgrade.
+
 **Settings format 7.** Each populated row extends format 6 with a battle
 meseta percentage. Zero links it to EXP, as in versions 1–6. An independent
-rate (including 100) or EXP of 150 or 300 in any row requires format 7.
+rate (including 100) or EXP of 150 or 300 in any row requires at least format 7.
 Older releases through 1.10.2 reject the entire companion and use defaults.
 The following writer rules apply only when every retained row is compatible.
 
@@ -429,12 +435,14 @@ the host runs and cancels the game's own field menu, which clears the two
 bytes the field menu always clears, as that original action does, so opening
 the map is not invisible to the game. The `MapView` is built once when the hold begins and
 drawn over the captured picture (`src/app/automap_screen.cpp`), with the floor
-label (`FLOOR 2`, `FLOOR B1`) in the title row beside `MAP`, from
+label (`Floor 2`, `Floor B1`) in the title row, from
 `DungeonTables::floor_level`, which counts inside each stack of floors joined
 by stairs ([dungeons](how-it-works/dungeons.md#floors-in-stacks-and-the-maps-floor-label)); the Map, Options or Button 2
-binding closes it. The Options window has a third row, AUTOMAP OFF or ON,
-and the window title adds the Map binding (`Map: M / X` by default)
-while the option is on.
+binding closes it. Gameplay offers Off, Button and Side. Both active
+modes show the binding in the title bar. Side uses the same view builder,
+without the hold. The panel occupies 64 to 88 columns to the right of
+the intact picture. The host composes the visible crop before CRT and
+scaling. The panel yields to overlapping touch controls and native windows.
 
 **Tests.** `automap_unit` and `automap_store_unit` (ROM-free) cover the model
 and the file; `rom_<version>_automap_view` the real tables, and
@@ -452,7 +460,7 @@ dungeon departure forgets the fake-wall sample, and the mode test at
 `00:0F48` refuses mode `$2B`); `rom_<version>_automap_passivity_<recording>`
 (`first-dungeon` and `deep-dungeon` of each version, US `boss`, the three
 US dungeon recordings and US `field-menu`), in which four drivers play the recording on four
-threads: recording mode, the option off, the option on but never opened, and
+threads: recording mode, the option off, Side drawing without a hold, and
 the original (the test-side oracle machine) with a tracker; their machines must be equal after every frame
 and at the end, and the three trackers must log the same events (samples with
 their values and cycles, stage, Continue, reset, leave) and hold the same

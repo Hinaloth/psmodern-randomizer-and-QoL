@@ -171,7 +171,7 @@ std::string_view help(Setting row,Language language,bool script,SoundAvailabilit
     case Setting::encounters:return localized(language,"100% is the cartridge rate.\n0% turns off random encounters.","100% é a frequência do cartucho.\n0% desliga os encontros aleatórios.");
     case Setting::rewards:return localized(language,"Experience per fight.\n100% is the cartridge rate.","Experiência por combate.\n100% é o valor do cartucho.");
     case Setting::meseta:return localized(language,"Battle money. Choose a fixed rate\nor match experience.","Dinheiro por combate. Taxa fixa\nou igual à experiência.");
-    case Setting::map:return localized(language,"Shows explored parts of a dungeon.\nOpen it using the Map button.","Mostra as partes já exploradas.\nAbra com o botão do mapa na masmorra.");
+    case Setting::map:return localized(language,"Map opens the dungeon map.\nSide adds a panel in widescreen.","Use Mapa para ver a masmorra.\nLateral inclui painel em tela larga.");
     case Setting::widescreen:return localized(language,"Shows more of towns and maps.\nFill reaches the edges with smoothing.","Amplia a vista em cidades e no mapa.\nPreencher suaviza a imagem até a borda.");
     case Setting::windows:
         return script ? localized(language,"The selected language uses Enhanced\nwhile it is active.","O idioma selecionado requer\nas janelas Aprimoradas.")
@@ -194,7 +194,8 @@ std::string value(Setting row,const OptionsValues& draft,Language language,bool 
         if(draft.rates.meseta_percent==game::meseta_follows_experience)
             return std::string(localized(language,"Same as EXP","Igual à EXP"))+" ("+std::to_string(draft.rates.experience_percent)+"%)";
         return std::to_string(draft.rates.meseta_percent)+"%";
-    case Setting::map:return std::string(on_off(draft.automap));
+    case Setting::map:return std::string(draft.automap.value==AutomapMode::side ? localized(language,"Side","Lateral") :
+        draft.automap ? localized(language,"Button","Botão") : on_off(false));
     case Setting::widescreen:
         switch(draft.widescreen) {
         case WidescreenMode::off:return "Original";
@@ -333,7 +334,7 @@ MenuAction OptionsMenu::update(const MenuInput& input,double now) {
     case Setting::encounters:change_rate(draft_.rates.encounter_percent,game::encounter_percent_choices,next);break;
     case Setting::rewards:change_rate(draft_.rates.experience_percent,game::experience_percent_choices,next);break;
     case Setting::meseta:change_meseta(draft_.rates.meseta_percent,next);break;
-    case Setting::map:draft_.automap=!draft_.automap;break;
+    case Setting::map:draft_.automap=static_cast<AutomapMode::Value>(cycle(draft_.automap.value,3,next));break;
     case Setting::widescreen:draft_.widescreen=static_cast<WidescreenMode>(cycle(unsigned(draft_.widescreen),3,next));break;
     case Setting::windows:
         if(!uses_enhanced_text(language_))draft_.interface_mode=draft_.interface_mode==InterfaceMode::original ? InterfaceMode::enhanced : InterfaceMode::original;

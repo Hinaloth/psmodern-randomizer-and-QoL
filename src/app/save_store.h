@@ -62,13 +62,13 @@ public:
     // Apply: stores the routine options and the automap switch (the form
     // without the switch keeps the stored one).
     std::optional<std::string> choose(const game::Options& options,const Memory::CartridgeRam& image);
-    std::optional<std::string> choose(const game::Options& options,bool automap,const Memory::CartridgeRam& image);
-    std::optional<std::string> choose(const game::Options& options,bool automap,WidescreenMode widescreen,
+    std::optional<std::string> choose(const game::Options& options,AutomapMode automap,const Memory::CartridgeRam& image);
+    std::optional<std::string> choose(const game::Options& options,AutomapMode automap,WidescreenMode widescreen,
                                       InterfaceMode interface_preference,const Memory::CartridgeRam& image);
     InterfaceMode interface_preference() const { return interface_preference_; }
     const std::optional<std::string>& durability_warning() const { return durability_warning_; }
     const game::Options& preferences() const { return preferences_; }
-    bool automap_preference() const { return automap_preference_; }
+    AutomapMode automap_preference() const { return automap_preference_; }
     // The profile's widescreen mode sits beside the automap switch.
     // The host sets the wanted value before choose(), which stores it with the
     // options and keeps it only when the write succeeded.
@@ -124,7 +124,7 @@ private:
     SettingsWriter settings_writer_,automap_writer_;
     SettingsImage settings_;
     game::Options preferences_;
-    bool automap_preference_=false;
+    AutomapMode automap_preference_=false;
     WidescreenMode widescreen_preference_=WidescreenMode::off;
     std::optional<WidescreenMode> widescreen_request_;
     InterfaceMode interface_preference_=InterfaceMode::original;

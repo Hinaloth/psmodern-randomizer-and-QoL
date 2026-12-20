@@ -53,6 +53,7 @@ controller `Y` while exploring):
   easy mode. Story and fixed fights never change.
 - **Dungeon automap:** press `M` (or controller `X`) inside a dungeon to view
   the parts of the current floor you have explored, saved alongside each slot.
+  Choose Side in Gameplay to keep the floor in view while walking in widescreen.
 - **Widescreen:** widens the world map, towns, and spaceship flights to
   up to `344x192` using the cartridge's own map data and tiles (on Windows and
   macOS it shows 320 to 344 columns to suit the shape of your screen, so 16:10

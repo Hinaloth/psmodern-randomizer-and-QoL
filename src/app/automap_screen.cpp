@@ -1,117 +1,221 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/automap_screen.h"
-#include "app/localization.h"
+#include "app/retro_font.h"
+#include <algorithm>
 #include <stdexcept>
-#include <string_view>
+#include <vector>
 
 namespace psmodern::app {
 namespace {
-namespace colors=automap_colors;
-// New 8x8 drawings made for PSModern, transcribed from the approved mockup
-// (m7-plan/map-mockup.html). They are the one named exception to "No new
-// art", recorded in docs/design.md (Non-goals, maintainer decision
-// 2026-11-11); no other new art may be added under it.
-// Letters: Y yellow, O orange, B brown, W white, G grey, K black, E green,
-// '.' transparent.
-constexpr std::array<std::string_view,8> drawings[]{
-    {"...YY...","..YYYY..",".YYYYYY.","YYYYYYYY","...YY...","...YY...","...YY...","........"},   // party, pointing up
-    {"........",".BBBBBB.","BOOOOOOB","BBBWWBBB","BOOWWOOB","BOOOOOOB","BBBBBBBB","........"},   // chest
-    {"........",".BBBBBB.","B......B","BBBBBBBB","B......B","B......B","BBBBBBBB","........"},   // opened chest
-    {"......WW","......WW","....WWWW","....WWWW","..WWWWWW","..WWWWWW","WWWWWWWW","WWWWWWWW"},   // stairs up
-    {"GGGGGGGG","GGGGGGGG","..GGGGGG","..GGGGGG","....GGGG","....GGGG","......GG","......GG"},   // stairs down
-    {"..EEEE..",".EKKKKE.","EKKKKKKE","EKKKKKKE","EKKKKKKE","EKKKKKKE","EKKKKKKE","EKKKKKKE"},   // exit
-    {"..BBBB..","..BBBB..","..BBBB..","..BBOB..","..BBBB..","..BBBB..","..BBBB..","..BBBB.."},   // door (one drawing, three colours)
-    {"........","..GGGG..",".GKKKKG.","GKKKKKKG","GKKKKKKG",".GKKKKG.","..GGGG..","........"}};  // pitfall
-std::uint32_t color(char letter) {
-    switch(letter) {
-        case 'Y': return colors::yellow;  case 'O': return colors::orange; case 'B': return colors::brown;
-        case 'W': return colors::white;   case 'G': return colors::grey;   case 'K': return colors::black;
-        case 'E': return colors::green;   default: return 0;
+using Color=std::uint32_t;
+constexpr Color navy=0xff081829,ink=0xffc1e6fc,cyan=0xff50e4f6,line=0xff235371,
+    gold=0xffffd54a,blue=0xff52e5fa,pink=0xffff8cb5;
+enum Symbol { party,chest,empty,up,down,exit_gate,door,locked,magic,pit,none };
+struct Mark {
+    std::string_view en,pt,large,medium,small;
+    Color color=ink;
+};
+// Approved masks in legend order. Each row is stored left to right.
+constexpr Mark marks[]{
+    {"You","Você","...yy......YY.....yYYY....YYYY...yYYYYY..YYYsYY.YYs..sYY........",
+     "..y...yYY..YYY.YYsYYY...Y",".yy..YY.YYYYY..Y",gold},
+    {"Chest","Baú",".yyyyyy.yoooooosYoooooosbbbbbbbbYobWWbosYooYYoossbbbbbbs........",
+     ".YYY.ooooobbWbbooYoobbbbb","YYYYoWWobYYboooo"},
+    {"Empty","Baú vazio",".LLLLLL.lkkkkkklllllllll........lDDDDDDllkkkkkkl.llllll.........",
+     ".lll.l...lllllll...llllll","lllll..ll..lllll"},
+    {"Up","Subir","..C......CCC....CCCCC.WW..C...Wc..C.WWW.....Wcc...WWW...WWWcc...",
+     ".C..WCCC.W.C.WW.CW..WWW..",".CC.C..C....CCCC",blue},
+    {"Down","Descer",".....P.......P..WW.PPPPPpW..PPP..WWW.P...ppW.......WWW.....ppWWW",
+     "...P.W..P.W.PPPWW.P..WWW.","PPPP....P..P.PP.",pink},
+    {"Exit","Saída","..GGGG...GggggG.GgDDDDgGGDDDGDDGGDDDDGDGGDGGGGGGGDDDDGDGGDDDGDDG",
+     ".GGG.G...GG.G.GG...GG...G",".GG.G..GG..GG..G"},
+    {"Door","Porta","..BBBB...BoobbB..BoobbB..BoobbB..BooYbB..BoobbB..BoobbB..BBBBBB.",
+     ".BBB..BoB..BYB..BoB..BBB.",".BB..Bo..BY..BB."},
+    {"Locked","Trancada","..LLLL...LWkkWL..LWkkWL..LLLLLL..LWDDWL..LLDDLL..LLkDLL..llllll.",
+     ".LLL..L.L.LLWLLLLDLLlllll",".LL.L..LLLLLLDLL"},
+    {"Magic","Mágica","...V......VWV....VVWVV..VWVVVWV.vVWVWVv..vVWVv....vVv......v....",
+     "..V...VWV.VVWVV.vVv...v..",".VV.VWWVvVVv.vv."},
+    {"Pit","Buraco","..........llll...lDDDDl.lDDDDDDllDDDDDDl.LDDDDL...LLLL..........",
+     ".lll.lDDDllDDDllDDDl.LLL.",".ll.lDDllDDl.LL."}
+};
+static_assert([] {
+    for(auto m:marks)if(m.large.size()!=64 || m.medium.size()!=25 || m.small.size()!=16)return false;
+    return true;
+}());
+
+Color pigment(char code) {
+    constexpr std::string_view keys="WYyskLlobCcPpGgVvDB";
+    constexpr Color palette[]{0xfffffbff,gold,0xfffff6a3,0xffd79032,0xff171322,0xffc5bdd4,0xff887d9e,
+        0xffffa047,0xff9f502b,blue,0xff2890c0,pink,0xffbe548a,0xff66efb0,0xff2a9f81,0xffd99aff,
+        0xff8b51da,0xff080611,0xffd59d6b};
+    return palette[keys.find(code)];
+}
+
+Symbol symbol(game::MapCell cell) {
+    using Kind=game::MapKind;
+    if(cell.exit)return exit_gate;
+    switch(cell.kind) {
+    case Kind::chest:return chest;
+    case Kind::opened_chest:return empty;
+    case Kind::stairs_up:return up;
+    case Kind::stairs_down:return down;
+    case Kind::door:return door;
+    case Kind::locked_door:return locked;
+    case Kind::magic_door:return magic;
+    case Kind::pitfall:return pit;
+    default:return none;
     }
 }
-// The door drawing's body colour by kind; the knob stays orange.
-std::uint32_t door_body(game::MapKind kind) {
-    return kind==game::MapKind::locked_door ? colors::grey : kind==game::MapKind::magic_door ? colors::magic : colors::brown;
-}
-void fill(std::span<std::uint32_t> pixels,int x,int y,std::uint32_t value) {
-    for(int row=0;row<8;++row)for(int column=0;column<8;++column)pixels[(y+row)*256+x+column]=value;
-}
-// Quarter turns clockwise: 0 up, 1 right, 2 down, 3 left.
-void draw(std::span<std::uint32_t> pixels,int x,int y,const IconPixels& icon,unsigned turns=0) {
-    for(int row=0;row<8;++row)for(int column=0;column<8;++column) {
-        int sx=column,sy=row;
-        if(turns==1){sx=row;sy=7-column;} else if(turns==2){sx=7-column;sy=7-row;} else if(turns==3){sx=7-row;sy=column;}
-        if(const auto value=icon[sy][sx])pixels[(y+row)*256+x+column]=value;
+
+struct Radar {
+    std::span<Color> pixels;
+    const game::MapView& view;
+    bool pt;
+    std::array<bool,none> seen{};
+
+    void rect(int x,int y,int w,int h,Color color) {
+        for(int j=0;j<h;++j)std::fill_n(pixels.data()+(y+j)*256+x,w,color);
     }
-}
-IconPixels door(game::MapKind kind) {
-    auto icon=automap_icon(MapIcon::door);
-    for(auto& row:icon)for(auto& value:row)if(value==colors::brown)value=door_body(kind);
-    return icon;
-}
-unsigned turns(std::int8_t ahead) {
-    switch(ahead) {
-        case -16: return 0; case 1: return 1; case 16: return 2; case -1: return 3;
-        default: throw std::invalid_argument("The party must face one of the four directions.");
-    }
-}
-}
-IconPixels automap_icon(MapIcon icon) {
-    IconPixels result{};
-    const auto& drawing=drawings[static_cast<unsigned>(icon)];
-    for(unsigned row=0;row<8;++row)for(unsigned column=0;column<8;++column)result[row][column]=color(drawing[row][column]);
-    return result;
-}
-std::uint32_t automap_background(game::MapKind kind) {
-    using game::MapKind;
-    switch(kind) {
-        case MapKind::unknown: return colors::black;
-        case MapKind::wall: case MapKind::door: case MapKind::locked_door: case MapKind::magic_door: return colors::wall;
-        default: return colors::floor;
-    }
-}
-std::string floor_label_text(int level,Language language) {
-    if(level>0)return std::string(ui_text(UiText::floor,language))+std::to_string(level);
-    if(level<0)return std::string(ui_text(UiText::floor,language))+"B"+std::to_string(-level);
-    return {};
-}
-void render_automap(std::span<std::uint32_t> pixels,const RomFont& font,const game::MapView& view,Language language) {
-    namespace layout=automap_layout;
-    using game::MapKind;
-    if(pixels.size()!=256*192)throw std::invalid_argument("Expected a 256 by 192 overlay.");
-    // No cursor: -1 matches no tile row.
-    font.window(pixels,layout::window_x,layout::window_y,layout::window_width,layout::window_height,-1);
-    font.text(pixels,layout::title_x,layout::title_y,ui_text(UiText::map,language),colors::white);
-    font.text(pixels,layout::floor_label_x,layout::title_y,floor_label_text(view.floor_level,language),colors::white);
-    const auto party_turns=turns(view.party_ahead);
-    for(unsigned cell=0;cell<view.cells.size();++cell) {
-        const auto& map=view.cells[cell];
-        const int x=layout::grid_x+static_cast<int>(cell%16)*layout::cell_size,y=layout::grid_y+static_cast<int>(cell/16)*layout::cell_size;
-        fill(pixels,x,y,automap_background(map.kind));
-        if(cell==view.party_cell) { draw(pixels,x,y,automap_icon(MapIcon::party),party_turns); continue; }
-        if(map.exit) { draw(pixels,x,y,automap_icon(MapIcon::exit)); continue; }
-        switch(map.kind) {
-            case MapKind::chest: draw(pixels,x,y,automap_icon(MapIcon::chest)); break;
-            case MapKind::opened_chest: draw(pixels,x,y,automap_icon(MapIcon::opened_chest)); break;
-            case MapKind::stairs_up: draw(pixels,x,y,automap_icon(MapIcon::stairs_up)); break;
-            case MapKind::stairs_down: draw(pixels,x,y,automap_icon(MapIcon::stairs_down)); break;
-            case MapKind::door: case MapKind::locked_door: case MapKind::magic_door: draw(pixels,x,y,door(map.kind)); break;
-            case MapKind::pitfall: draw(pixels,x,y,automap_icon(MapIcon::pitfall)); break;
-            default: break;
+    void corners(int x,int y,int w,int h,int n,Color color) {
+        for(int i:{0,1})for(int j:{0,1}) {
+            rect(x+i*(w-n),y+j*(h-1),n,1,color);
+            rect(x+i*(w-1),y+j*(h-n),1,n,color);
         }
     }
-    struct Row { UiText label; MapIcon icon; MapKind kind; };
-    static constexpr Row legend[]{
-        {UiText::you,MapIcon::party,MapKind::floor},{UiText::chest,MapIcon::chest,MapKind::chest},
-        {UiText::empty,MapIcon::opened_chest,MapKind::opened_chest},{UiText::up,MapIcon::stairs_up,MapKind::stairs_up},
-        {UiText::down,MapIcon::stairs_down,MapKind::stairs_down},{UiText::exit,MapIcon::exit,MapKind::floor},
-        {UiText::door,MapIcon::door,MapKind::door},{UiText::locked,MapIcon::door,MapKind::locked_door},
-        {UiText::magic,MapIcon::door,MapKind::magic_door},{UiText::pit,MapIcon::pitfall,MapKind::pitfall}};
-    for(unsigned i=0;i<std::size(legend);++i) {
-        const int y=layout::legend_y+static_cast<int>(i)*layout::legend_step;
-        fill(pixels,layout::legend_icon_x,y,automap_background(legend[i].kind));
-        draw(pixels,layout::legend_icon_x,y,legend[i].icon==MapIcon::door ? door(legend[i].kind) : automap_icon(legend[i].icon));
-        font.text(pixels,layout::legend_label_x,y,ui_text(legend[i].label,language),colors::white);
+    void icon(Symbol id,int x,int y,int size=8,int facing=-16) {
+        const auto& m=marks[id];
+        const auto mask=size==8 ? m.large : size==5 ? m.medium : m.small;
+        for(int j=0;j<size;++j)for(int i=0;i<size;++i) {
+            int u=i,v=j;
+            if(facing==1){u=j;v=size-1-i;}
+            if(facing==16){u=size-1-i;v=size-1-j;}
+            if(facing==-1){u=size-1-j;v=i;}
+            const char c=mask[v*size+u];
+            if(c!='.')pixels[(y+j)*256+x+i]=pigment(c);
+        }
+    }
+    void grid(int left,int top,int size) {
+        using Kind=game::MapKind;
+        auto terrain=[&](int x,int y) {
+            if(x<0 || y<0 || x>=16 || y>=16)return Kind::unknown;
+            const auto cell=view.cells[y*16+x];
+            return cell.exit ? Kind::floor : cell.kind;
+        };
+        for(int n=0;n<256;++n) {
+            const int i=n%16,j=n/16,x=left+i*size,y=top+j*size;
+            const auto kind=terrain(i,j);
+            const auto id=n==view.party_cell ? party : symbol(view.cells[n]);
+            if(id!=none) {
+                seen[id]=true;
+                rect(x,y,size,size,id==party ? 0xff0a2733 : 0xff062038);
+                icon(id,x,y,size,id==party ? view.party_ahead : -16);
+            } else if(kind==Kind::unknown) {
+                rect(x,y,size,size,0xff06111e);
+                rect(x,y,1,1,0xff163650);
+            } else if(kind==Kind::wall) {
+                rect(x,y,size,size,0xff142d45);
+                if(terrain(i-1,j)==Kind::unknown)rect(x,y,1,size,0xff285272);
+                if(terrain(i,j-1)==Kind::unknown)rect(x,y,size,1,0xff285272);
+            } else {
+                rect(x,y,size,size,0xff104866);
+                // Only an observed wall closes a passage. Leave the edge
+                // open at the limit of sight without probing hidden cells.
+                constexpr Color light=0xff3ab0c9;
+                for(int d:{-1,1}) {
+                    if(terrain(i+d,j)==Kind::wall)rect(x+(d>0 ? size-1 : 0),y,1,size,light);
+                    if(terrain(i,j+d)==Kind::wall)rect(x,y+(d>0 ? size-1 : 0),size,1,light);
+                }
+                if(size>4)rect(x+size/2,y+size/2,1,1,0xff247099);
+            }
+        }
+        const int i=view.party_cell%16,j=view.party_cell/16;
+        for(int dx:{-1,1})for(int dy:{-1,1}) {
+            if(i+dx<0 || i+dx>=16 || j+dy<0 || j+dy>=16 ||
+               symbol(view.cells[(j+dy)*16+i+dx])!=none)continue;
+            const int x=left+i*size+(dx<0 ? -2 : size+1),y=top+j*size+(dy<0 ? -2 : size+1);
+            rect(x,y,1,1,gold);rect(x-dx,y,1,1,gold);rect(x,y-dy,1,1,gold);
+        }
+    }
+    void row(Symbol id,int x,int y,int gap,int limit) {
+        icon(id,x,y);
+        auto label=pt ? marks[id].pt : marks[id].en;
+        if(pt && retro::text_width(label)>limit) {
+            if(id==empty)label="Vazio";
+            if(id==locked)label="Tranc.";
+        }
+        retro::text(pixels,x+gap,y,label,marks[id].color);
+    }
+    void compass(int x,int y,int gap) {
+        const auto a=view.party_ahead;
+        icon(party,x,y,8,a);
+        retro::text(pixels,x+gap,y,pt ? (a==-16?"Norte":a==16?"Sul":a==1?"Leste":"Oeste") :
+            (a==-16?"North":a==16?"South":a==1?"East":"West"),gold);
+    }
+    std::string hint(std::string_view key,bool panel,int limit) const {
+        const std::string action=panel ? (pt?"Ampliar":"Expand") : (pt?"Fechar":"Close");
+        const auto label=std::string(key)+"   "+action;
+        return key.empty() || retro::text_width(label)>limit ? action : label;
+    }
+};
+}
+
+std::string floor_label_text(int level,Language language) {
+    if(!level)return {};
+    return std::string(language==Language::portuguese ? "Andar " : "Floor ")+
+        (level<0 ? "B" : "")+std::to_string(level<0 ? -level : level);
+}
+
+void render_automap(std::span<Color> pixels,const RomFont&,const game::MapView& view,Language language,std::string_view key) {
+    if(pixels.size()!=256*192)throw std::invalid_argument("Invalid map picture");
+    Radar r{pixels,view,language==Language::portuguese};
+    r.rect(6,6,244,180,navy);
+    r.rect(6,6,244,1,line);r.rect(6,185,244,1,line);
+    r.rect(6,6,1,180,line);r.rect(249,6,1,180,line);
+    r.corners(6,6,244,180,10,cyan);
+    r.rect(16,14,3,9,cyan);
+    retro::text(pixels,25,15,r.pt?"Mapa da masmorra":"Dungeon map",cyan);
+    retro::text(pixels,237,15,floor_label_text(view.floor_level,language),ink,retro::Align::right);
+    r.rect(16,27,223,1,line);r.rect(16,27,42,1,cyan);
+    r.grid(18,34,8);r.corners(16,32,132,132,6,cyan);
+    r.rect(154,33,1,130,line);
+    for(int i=0;i<none;++i) {
+        const int y=34+i*13+(i>=3?3:0)+(i>=6?3:0);
+        if(i==3 || i==6)r.rect(164,y-5,65,1,line);
+        r.row(Symbol(i),165,y,14,64);
+    }
+    r.rect(16,168,224,1,line);
+    r.compass(17,173,15);
+    retro::text(pixels,238,173,r.hint(key,false,120),cyan,retro::Align::right);
+}
+
+void render_side_map(std::span<Color> canvas,std::span<const Color> picture,const game::MapView& view,
+                     int columns,Language language,std::string_view key) {
+    if(canvas.size()!=wide_width*192 || picture.size()!=256*192 || columns<wide_min_columns || columns>wide_width)
+        throw std::invalid_argument("Invalid side map picture");
+    // The proportional font draws on a 256-wide surface.
+    const int width=columns-256,mid=width/2,size=width>=84 ? 5 : 4;
+    thread_local std::vector<Color> panel(256*192);
+    for(int y=0;y<192;++y)std::fill_n(panel.data()+y*256,width,navy);
+    Radar r{panel,view,language==Language::portuguese};
+    r.rect(0,0,1,192,line);r.rect(5,21,width-10,1,line);r.rect(5,21,width/4,1,cyan);
+    retro::text(panel,mid,9,floor_label_text(view.floor_level,language),cyan,retro::Align::center);
+    if(size==5)r.corners(mid-42,25,84,84,5,cyan);
+    r.grid(mid-8*size,67-8*size,size);
+    r.rect(7,113,width-14,1,line);
+    r.compass(mid-25,120,13);
+    int y=135;
+    for(auto id:{up,down,exit_gate,chest,empty,door,locked,magic,pit}) {
+        if(!r.seen[id])continue;
+        r.row(id,mid-25,y,13,width-mid+10);
+        y+=15;
+        if(y>150)break;
+    }
+    r.rect(7,164,width-14,1,line);
+    retro::text(panel,mid,174,r.hint(key,true,width-2),ink,retro::Align::center);
+    for(int j=0;j<192;++j) {
+        auto* start=canvas.data()+j*wide_width+(wide_width-columns)/2;
+        std::copy_n(picture.data()+j*256,256,start);
+        std::copy_n(panel.data()+j*256,width,start+256);
     }
 }
 MenuAction MapScreen::update(const MenuInput& input) {

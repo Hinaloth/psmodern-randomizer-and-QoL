@@ -233,12 +233,12 @@ std::optional<std::string> SaveStore::choose(const game::Options& options,const 
     catch(const std::exception& e) { return "Settings write failed; choices were not applied: "+std::string(e.what()); }
     return choose(options,automap_preference_,widescreen_preference_,interface_preference_,image);
 }
-std::optional<std::string> SaveStore::choose(const game::Options& options,bool automap,const Memory::CartridgeRam& image) {
+std::optional<std::string> SaveStore::choose(const game::Options& options,AutomapMode automap,const Memory::CartridgeRam& image) {
     try { ensure_lock();if(!settings_loaded_)load_preferences(load()); }
     catch(const std::exception& e) { return "Settings write failed; choices were not applied: "+std::string(e.what()); }
     return choose(options,automap,widescreen_request(),interface_preference_,image);
 }
-std::optional<std::string> SaveStore::choose(const game::Options& options,bool automap,WidescreenMode wide,
+std::optional<std::string> SaveStore::choose(const game::Options& options,AutomapMode automap,WidescreenMode wide,
                                             InterfaceMode interface_preference,const Memory::CartridgeRam& image) {
     game::validate(options);
     try {

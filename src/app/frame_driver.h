@@ -105,12 +105,12 @@ public:
     // Recording mode (or the test-only driver without routines).
     bool options_restricted() const { return original_only_; }
     std::optional<std::string> choose_options(const game::Options& options);
-    std::optional<std::string> choose_options(const game::Options& options,bool automap);
+    std::optional<std::string> choose_options(const game::Options& options,AutomapMode automap);
     // Also stores the profile's widescreen mode (like the
     // automap, never a routine option and never pending); on a failed write the
     // stored switch is kept.
-    std::optional<std::string> choose_options(const game::Options& options,bool automap,WidescreenMode widescreen);
-    std::optional<std::string> choose_options(const game::Options& options,bool automap,WidescreenMode widescreen,
+    std::optional<std::string> choose_options(const game::Options& options,AutomapMode automap,WidescreenMode widescreen);
+    std::optional<std::string> choose_options(const game::Options& options,AutomapMode automap,WidescreenMode widescreen,
                                               InterfaceMode interface_preference);
     InterfaceMode interface_preference() const { return store_.interface_preference(); }
     InterfaceMode effective_interface() const { return effective_interface_; }
@@ -145,9 +145,10 @@ public:
     HostMenu menu_purpose() const { return menu_purpose_; }
     // Automap. Tracking runs for an identified image with routines on and not
     // recording, even with the option off; the option only gates the screen.
+    std::optional<game::MapView> side_map() const;
     bool automap_tracking() const { return bool(tracker_); }
     bool automap_enabled() const { return automap_ && tracker_; }
-    bool automap_option() const { return automap_; }
+    AutomapMode automap_option() const { return automap_; }
     const game::Exploration* exploration() const { return tracker_ ? &tracker_->exploration() : nullptr; }
     const game::DungeonTables* dungeon_tables() const { return tables_.get(); }
     // The view built once when a map hold began, until the next one.
@@ -227,7 +228,10 @@ private:
     std::unique_ptr<Machine> machine_;
     RoutineRegistry routines_;
     game::Options chosen_,effective_;
-    bool original_only_=false,automap_=false;
+    bool original_only_=false;
+    game::MapView current_map() const;
+    std::optional<std::uint8_t> walk_floor_;
+    AutomapMode automap_{};
     std::unique_ptr<game::DungeonTables> tables_;
     std::unique_ptr<game::ExplorationTracker> tracker_;
     std::optional<game::MapView> map_view_;

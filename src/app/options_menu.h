@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "app/automap_mode.h"
 #include "app/host.h"
 #include "game/options.h"
 #include "app/language_mapping.h"
@@ -80,7 +81,7 @@ enum class MenuAction { none,apply,close,controls,language };
 enum class SoundAvailability { available,no_rom,failed };
 struct OptionsValues {
     game::Options rates{};
-    bool automap=false;
+    AutomapMode automap={};
     WidescreenMode widescreen=WidescreenMode::off;
     InterfaceMode interface_mode=InterfaceMode::original;
     bool crt=false;

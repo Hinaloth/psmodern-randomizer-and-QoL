@@ -1,9 +1,10 @@
 # PSModern - Project Status
 
-**Milestone 26 was completed and accepted on 2026-12-20.** Players can
-choose battle meseta independently of experience. Enhanced shows the local
-date and time of the last save in each slot.
-[Milestone 26 results](milestone-26-plan.md)
+**Milestone 27 was completed and accepted on 2026-12-20.** The Radar
+automap can stay beside the dungeon while the party moves. A bright
+edge marks a known wall. An open edge facing the dotted area means
+the next cell is still unknown.
+[Milestone 27 results](milestone-27-plan.md)
 
 The latest published release, **1.11.0** (2026-12-20), ships milestone 26
 on Windows x64, Android ARM64 and ARMv7 (signed APK, `versionCode 11100`)
@@ -66,9 +67,10 @@ on both cartridges in the tests, one route each, without a stop.
   256 pixels in the centre and 44 more on each side, drawn with the
   cartridge's own tiles and colours (in space, from the starfield). Broken ice
   stays broken in the sides after a screen change (fixed in milestone 11).
-  Battles, dialogue, shops, houses, dungeons, scenes and the Options,
-  Controls, Language and automap screens stay at 256 pixels, centred between
-  black bars; the start screen stays 256. While the option is on, the window
+  Battles, dialogue, shops, houses, scenes and the Options, Controls,
+  Language and full map screens stay at 256 pixels, centred between black
+  bars. The 256-pixel dungeon view moves left when the live map is visible.
+  The start screen stays 256. While the option is on, the window
   keeps the wide size on every screen. ON scales the picture by whole steps;
   FILL (TOTAL in Portuguese, 1.4.0) scales it by a fraction to the largest
   size that keeps its proportion, with light smoothing. On Windows and macOS
@@ -114,9 +116,13 @@ on both cartridges in the tests, one route each, without a stop.
   files without modifying them. The parent folder holds `roms.txt`,
   `controls.txt`, `language.txt`, `sound.txt` and `crt.txt` (and on Windows
   `sound-rom.txt`), each written only when its own choice is saved.
-- **Automap:** with the option on, M or controller X while walking in a
-  dungeon opens a map of the current floor (the game waits, the music goes
-  on). It shows only what the party has seen; a pitfall appears once stood on,
+- **Automap:** Gameplay offers Off (default), Button and Side. In either
+  active mode, Map (M or controller X by default) opens the current floor
+  while the game waits and music continues. Side also shows the floor,
+  facing and a short key beside the dungeon during free exploration.
+  Without widescreen or when touch controls would overlap the panel,
+  Map still works and the Side preference stays saved.
+  The map shows only what the party has seen. A pitfall appears once stood on,
   a fake wall becomes floor once walked through, and bosses, guardians and
   scripted events are never marked. Exploration is recorded even with the
   option off and kept with each saved game. FLOOR 1 is the lowest floor with an
@@ -142,8 +148,9 @@ on both cartridges in the tests, one route each, without a stop.
   keeping all current preferences and dropping the retired switch. Format 5
   (FILL, 1.4.0) is written only while a record holds FILL; 1.3.2 and older
   refuse it and start with default options. Format 6 adds Enhanced.
-  Format 7 is required when any retained record has a fixed meseta rate
-  or EXP at 150 or 300 percent. Release 1.10.2 rejects format 7.
+  Fixed meseta or EXP at 150 or 300 percent requires at least format 7.
+  Release 1.10.2 rejects format 7. Side in any retained row requires
+  format 8, which 1.11.0 rejects. Older On settings load as Button.
   The optional `.sav.times` file stores the last save time for each slot.
   Enhanced shows a date only when the saved block matches that slot.
   Recording ignores the shortcuts and tracks neither maps nor save times
@@ -288,7 +295,9 @@ the [per-recording census](coverage.md).
   saves), and a forced engine failure falls back to PSG.
 - **Review and acceptance.** Independent reviews covered the timing mechanism,
   game routines, the Android host, the FM sound, the playthrough harness and
-  the SMS Power! script imports.
+  the SMS Power! script imports. Milestone 27 passed independent plan
+  and implementation reviews, 485 normal tests and 378 playthrough tests.
+  The maintainer accepted Radar after the Windows play-test.
   The maintainer passed the FM play-test on Windows and the S24. At milestone
   19 the Windows suite passed 438/438 with zero skips in 1,735 seconds, and
   the playthrough group passed 378 of 378 with no skip in 2,409.73 s; at
