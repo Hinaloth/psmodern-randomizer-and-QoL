@@ -40,12 +40,12 @@ const k::Guard add_money_memory{"the money variable and the stack are mapped mem
     return mapped(source) && mapped(source + 1u) && mapped(destination) && mapped(destination + 1u) &&
            mapped(sp) && mapped(sp + 1u);
 }};
-// The reward HL is stored at its work RAM address. With the experience
-// option on, the stored value is the scaled reward and HL keeps its own.
+// The reward HL is stored at its work RAM address. With the meseta option
+// on, the stored value is the scaled reward and HL keeps its own.
 template <class Z> k::Exit store_reward(Z &z, unsigned percent) {
     const auto at = battle_money_store.address;
     const auto h = z.r.h, l = z.r.l;
-    if (percent != experience_percent_choices.original) {
+    if (percent != meseta_percent_choices.original) {
         const auto value = std::min<unsigned long long>(0xffff, static_cast<unsigned long long>(z.hl()) * percent / 100);
         z.r.h = static_cast<std::uint8_t>(value >> 8);
         z.r.l = static_cast<std::uint8_t>(value);
@@ -61,7 +61,7 @@ void register_money_add(RoutineRegistry &registry) {
                    add_money_memory, [](auto &z) { return add_money(z); });
 }
 void register_battle_money_store(RoutineRegistry &registry, const Options &options) {
-    const auto percent = options.experience_percent;
+    const auto percent = meseta_rate(options);
     auto spec = k::segment(battle_setup_unit, {k::core_final_at(battle_money_store.address)});
     spec.single_instruction = true;
     k::add_segment(registry, battle_money_store, std::move(spec), [percent](auto &z) { return store_reward(z, percent); });

@@ -48,6 +48,33 @@ void codec(){
   check(parse_settings(write_settings(rates))==rates,"25 and 50 both round trip");
   refuses([&]{parse_settings("psmodern-options 2\ncommitted "+a+" 24 400 0\npending -\nbackup -\n");});
  }
+ // Format 7 also protects new EXP values; earlier formats read as "same as experience".
+ {
+  SettingsImage split{{a,{25,200,800},true,on,InterfaceMode::enhanced},SettingsRecord{b,{50,400},false},std::nullopt};
+  const auto written=write_settings(split);
+  check(written=="psmodern-options 7\ncommitted "+a+" 25 200 1 1 1 800\npending "+b+" 50 400 0 0 0 0\nbackup -\n","format 7 records");
+  check(parse_settings(written)==split,"format 7 round trip");
+  check(parse_settings("psmodern-options 6\ncommitted "+a+" 25 300 1 1 1\npending -\nbackup -\n").committed.options.meseta_percent==
+        game::meseta_follows_experience,"format 6 meseta follows experience");
+  split.committed.options.meseta_percent=game::meseta_follows_experience;
+  check(write_settings(split).starts_with("psmodern-options 6\n"),"no separate meseta keeps format 6");
+  refuses([&]{parse_settings("psmodern-options 7\ncommitted "+a+" 25 200 1 1 1 300\npending -\nbackup -\n");});
+  refuses([&]{parse_settings("psmodern-options 7\ncommitted "+a+" 25 200 1 1 1\npending -\nbackup -\n");});
+  refuses([&]{parse_settings("psmodern-options 7\ncommitted "+a+" 25 200 1 1 1 800 0\npending -\nbackup -\n");});
+  refuses([&]{parse_settings("psmodern-options 8\ncommitted "+a+" 25 200 1 1 1 800\npending -\nbackup -\n");});
+  refuses([&]{parse_settings("psmodern-options 8\ncommitted "+a+" 25 200 1 1 1 800 2\npending -\nbackup -\n");});
+  for(auto rate:{game::Options{100,150},game::Options{100,300},game::Options{100,100,100}}) {
+   split.backup=SettingsRecord{c,{},false};
+   for(auto* record:{&split.committed,&*split.pending,&*split.backup}) {
+    const auto old=record->options;
+    record->options=rate;
+    const auto text=write_settings(split);
+    check(text.starts_with("psmodern-options 7\n") && parse_settings(text)==split,"every incompatible row requires v7");
+    record->options=old;
+    check(write_settings(split).starts_with("psmodern-options 6\n"),"compatible again");
+   }
+  }
+ }
  // Format 2 is written while no record has widescreen on; the automap switch sits beside the options.
  check(text.rfind("psmodern-options 2\n",0)==0,"settings are written as format 2");
  {
@@ -421,6 +448,35 @@ void encounter_choices() {
  MenuRig saved({.rates={50,400}});saved.gameplay();saved.tap({.left=true});
  check(saved.menu.draft().rates==game::Options{25,400},"old preferences retain their meaning");
 }
+void reward_choices() {
+ MenuRig rig;
+ rig.gameplay();rig.tap({.down=true});
+ for(unsigned xp:{150u,200u,300u,400u,100u}) {
+  rig.tap({.right=true});
+  check(rig.menu.draft().rates==game::Options{100,xp} && game::meseta_rate(rig.menu.draft().rates)==xp,"linked reward");
+ }
+ rig.tap({.left=true});rig.tap({.down=true});
+ for(unsigned money:{100u,200u,400u,800u,0u}) {
+  rig.tap({.right=true});
+  check(rig.menu.draft().rates==game::Options{100,400,money},"independent reward");
+ }
+ rig.tap({.left=true});rig.tap({.cancel=true});
+ check(rig.menu.draft().rates==game::Options{},"cancel restores both rewards");
+ Temporary t;
+ {
+  FrameDriver d(program(),SaveStore(t.path,RomVersion::us_rev_a));
+  check(!d.choose_options({25,150,800}) && d.options_pending() && d.effective_options()==game::Options{},"rates queued");
+  check(!d.power_cycle() && d.effective_options()==game::Options{25,150,800},"apply on reset");
+ }
+ for(bool recording:{false,true}) {
+  game::OptionOverrides flags;flags.experience=300;
+  FrameDriver d(program(),SaveStore(t.path,RomVersion::us_rev_a),flags,recording);
+  check(d.effective_options()==(recording ? game::Options{} : game::Options{25,300,800}),"EXP override preserves fixed money");
+ }
+ game::OptionOverrides flags;flags.meseta=100;
+ FrameDriver d(program(),SaveStore(t.path,RomVersion::us_rev_a),flags);
+ check(d.effective_options()==game::Options{25,150,100},"explicit 100 overrides saved money only");
+}
 void navigation() {
  MenuRig rig;
  check(rig.tap({.accept=true})==MenuAction::language,"hub opens language picker");
@@ -431,10 +487,11 @@ void navigation() {
  check(rig.menu.page()==OptionsPage::home && rig.menu.selected()==3,"return keeps category focus");
  rig.tap({.up=true});rig.tap({.accept=true});
  check(rig.menu.page()==OptionsPage::gameplay,"category opens Gameplay");
- rig.tap({.right=true});rig.tap({.down=true});rig.tap({.right=true});
+ // Encounters 200; Experience 150 then 200; Meseta 800; automap; windows.
+ rig.tap({.right=true});rig.tap({.down=true});rig.tap({.right=true});rig.tap({.right=true});
+ rig.tap({.down=true});rig.tap({.left=true});rig.tap({.down=true});rig.tap({.right=true});
  rig.tap({.down=true});rig.tap({.right=true});
- rig.tap({.down=true});rig.tap({.right=true});
- check(rig.menu.draft().rates==game::Options{200,200} && rig.menu.draft().automap &&
+ check(rig.menu.draft().rates==game::Options{200,200,800} && rig.menu.draft().automap &&
        rig.menu.draft().interface_mode==InterfaceMode::enhanced,"all gameplay changes are staged");
  rig.tap({.down=true});
  check(rig.tap({.accept=true})==MenuAction::apply && rig.menu.shared_changed(),"only Save hands the draft to the owner");
@@ -442,7 +499,7 @@ void navigation() {
  rig.menu.shared_saved();rig.menu.saved(false);rig.menu.update({},rig.now++);
  check(rig.menu.page()==OptionsPage::home && rig.menu.selected()==2 && !rig.menu.shared_changed(),"save returns to the original category");
  rig.tap({.accept=true});rig.tap({.left=true});rig.tap({.cancel=true});
- check(rig.menu.draft().rates==game::Options{200,200} && !rig.menu.shared_changed(),"Back discards new edits only");
+ check(rig.menu.draft().rates==game::Options{200,200,800} && !rig.menu.shared_changed(),"Back discards new edits only");
  check(rig.tap({.cancel=true})==MenuAction::close,"Back at the hub returns to play");
  MenuRig translated({},LanguagePreference::sms_spanish);translated.gameplay();translated.tap({.up=true});translated.tap({.up=true});
  translated.tap({.right=true});check(translated.menu.draft().interface_mode==InterfaceMode::original,"the script lock preserves the stored interface mode");
@@ -487,6 +544,7 @@ void options_frames(const std::filesystem::path& output) {
   };
   MenuRig game({.rates={25,400},.automap=true});render(game,"options");
   game.gameplay();render(game,"gameplay");
+  game.tap({.down=true});game.tap({.down=true});render(game,"meseta");game.tap({.up=true});game.tap({.up=true});
   game.tap({.up=true});game.menu.failed();render(game,"save-failed");
   MenuRig picture({.widescreen=WidescreenMode::fill});picture.audiovisual();render(picture,"picture-sound");
   picture.tap({.down=true});picture.tap({.down=true});render(picture,"fm-unavailable");
@@ -534,7 +592,7 @@ void rom(const char* path,const char* output){
  }
  options_frames(output ? std::filesystem::path(output) : std::filesystem::path());
  Temporary temp;FrameDriver app(bytes,SaveStore(temp.path,identify_digest(sha1(*bytes))));
- check(!app.choose_options({50,400}),"real ROM Apply");app.machine().cpu().pc.uint16_value=0xaf;app.run({});check(app.effective_options()==game::Options{50,400},"real ROM dispatcher applies");
+ check(!app.choose_options({50,400,100}) && app.options_pending() && app.effective_options()==game::Options{},"real ROM Apply");app.machine().cpu().pc.uint16_value=0xaf;app.run({});check(app.effective_options()==game::Options{50,400,100},"real ROM dispatcher applies");
 }
 int crash_worker(const char* folder,std::string_view phase){
  const std::filesystem::path root(folder);const auto raw=root/save_name(RomVersion::us_rev_a);
@@ -558,6 +616,6 @@ int main(int argc,char**argv){
     try{
  if(argc==4 && std::string_view(argv[1])=="--crash-worker")return crash_worker(argv[2],argv[3]);
  if(argc>1){if(!std::filesystem::is_regular_file(argv[1]))return 77;scaffold.emplace(oracle::Scaffold::originals);rom(argv[1],argc>2?argv[2]:nullptr);}
- else{scaffold.emplace(oracle::Scaffold::authored);codec();interface_codec();interface_persistence();settings_durability();persistence();widescreen_rotation();failures();driver();widescreen_driver();encounter_choices();navigation();sound_row();}
+ else{scaffold.emplace(oracle::Scaffold::authored);codec();interface_codec();interface_persistence();settings_durability();persistence();widescreen_rotation();failures();driver();widescreen_driver();encounter_choices();reward_choices();navigation();sound_row();}
  std::cout<<"Options tests passed.\n";return 0;
  }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

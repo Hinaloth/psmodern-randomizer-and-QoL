@@ -149,9 +149,10 @@ the setup and money addition, including an empty reward and overflow. A
 recorded chest with its reward raised to 50,000 or 65,535 displayed all five
 digits in both versions, and the total stopped at 65,535.
 
-**Maintainer decision.** Battle money follows the experience rate: 100, 200
-or 400 percent. At 200 or 400, the game multiplies the prepared battle reward
-and limits it to 65,535 before the chest displays and adds it. Zero stays
+**Maintainer decision (2026-12-20).** Battle money follows the experience
+rate unless the player fixes it at 100, 200, 400 or 800 percent. For example,
+at 150% experience a fight worth 7 meseta pays 10 when linked (round down)
+or 28 at a fixed 400%. The game scales the prepared battle reward and limits it to 65,535 before the chest displays and adds it. Zero stays
 zero. The normal total still stops at 65,535. At 100 the original calculation,
 timing and side effects are unchanged. This setting does not multiply money
 from map chests or sales.
@@ -171,12 +172,10 @@ have joined.
 ## The experience-rate option
 
 **Maintainer decision.** Optional features are off by default and never change
-original mode ([design](../design.md)). **Maintainer decision (2026-11-11).**
-The option multiplies the experience gained. The command-line flag
-`--experience-rate` takes one of three whole percentages, 100, 200 or 400, and
-100, the default, plays the game as the cartridge does; 400 is the value for
-the recommended pace, that of the Switch release's easy mode (together with encounters at 25): with the option off the C++ runs the same instructions
-and no adjustment code runs.
+original mode ([design](../design.md)). **Maintainer decision (2026-12-20).**
+The experience rate (`--experience-rate`) can be 100, 150, 200, 300 or 400
+percent. The default is 100. Choosing 400 with linked meseta and 25 for
+encounters keeps the recommended pace of the Switch release's easy mode.
 
 **What it changes.** The reward is scaled once, rounded down, kept to at
 least 1 when the original reward is not zero, and at most 65,535. That one
@@ -187,7 +186,7 @@ game reuses it.
 
 **What it does not change.** The thresholds, the level table, the rule that
 a record gains one level per award, the top level, who receives the reward,
-the messages and the timing. The option acts at two single-instruction sites
+the messages and the timing. The rates act at two single-instruction sites
 for experience (`00:170D`, `00:1773`) and one for battle meseta (`01:60BC`),
 adding no extra cycles: it works inside interrupts and frame boundaries as well.
 

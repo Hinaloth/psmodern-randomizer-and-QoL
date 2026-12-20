@@ -241,9 +241,16 @@ void options() {
           "options default to the original");
     const auto& encounters=game::encounter_percent_choices; const auto& experience=game::experience_percent_choices;
     check(encounters.count==5 && encounters.values[0]==0 && encounters.values[1]==25 && encounters.values[2]==50 && encounters.values[3]==100 && encounters.values[4]==200 &&
-          experience.count==3 && experience.values[0]==100 && experience.values[1]==200 && experience.values[2]==400 &&
+          experience.count==5 && experience.values[0]==100 && experience.values[1]==150 && experience.values[2]==200 &&
+          experience.values[3]==300 && experience.values[4]==400 &&
           encounters.original==100 && experience.original==100,"allowed option values");
-    check(encounters.text()=="0, 25, 50, 100 or 200" && experience.text()=="100, 200 or 400","allowed values as text");
+    check(encounters.text()=="0, 25, 50, 100 or 200" && experience.text()=="100, 150, 200, 300 or 400","allowed values as text");
+    const auto& meseta=game::meseta_percent_choices;
+    check(meseta.text()=="100, 200, 400 or 800" && meseta.original==100 && Options{}.meseta_percent==game::meseta_follows_experience,
+          "meseta values and default");
+    check(game::meseta_rate(Options{50,400})==400 && game::meseta_rate(Options{50,400,800})==800 &&
+          game::meseta_rate(Options{100,150,100})==100 && game::meseta_rate(Options{})==100,"meseta follows experience unless set");
+    check(game::original_mode(Options{100,100,100}) && !game::original_mode(Options{100,100,800}),"effective original rates");
     check(game::switch_like_encounter_percent==25 && game::switch_like_experience_percent==400 &&
           encounters.contains(game::switch_like_encounter_percent) && experience.contains(game::switch_like_experience_percent),
           "the recommended values are allowed");
@@ -251,14 +258,16 @@ void options() {
         try { game::validate(o); } catch(const std::invalid_argument&) { return true; }
         return false;
     };
-    for(unsigned e:{0u,25u,50u,100u,200u}) for(unsigned x:{100u,200u,400u}) check(!refused(Options{e,x}),"every allowed combination is accepted");
+    for(unsigned e:{0u,25u,50u,100u,200u}) for(unsigned x:{100u,150u,200u,300u,400u}) for(unsigned m:{0u,100u,200u,400u,800u})
+        check(!refused(Options{e,x,m}),"every allowed combination is accepted");
     for(Options o:{Options{1,100},Options{24,100},Options{26,100},Options{49,100},Options{51,100},Options{99,100},Options{101,100},Options{150,100},Options{400,100},Options{401,100},Options{100,0},Options{100,25},
-                   Options{100,50},Options{100,99},Options{100,101},Options{100,300},Options{100,1000},Options{100,1001}})
+                   Options{100,50},Options{100,99},Options{100,101},Options{100,250},Options{100,1000},Options{100,1001},
+                   Options{100,100,1},Options{100,100,150},Options{100,100,300},Options{100,100,1600}})
         check(refused(o),"values that are not allowed are refused");
     try { game::validate(Options{400,100}); check(false,"encounter 400 validated"); }
     catch(const std::invalid_argument& e) { check(std::string(e.what()).find("must be one of 0, 25, 50, 100 or 200 percent, got 400")!=std::string::npos,"encounter message lists the values"); }
     try { game::validate(Options{100,1000}); check(false,"experience 1000 validated"); }
-    catch(const std::invalid_argument& e) { check(std::string(e.what()).find("must be one of 100, 200 or 400 percent, got 1000")!=std::string::npos,"experience message lists the values"); }
+    catch(const std::invalid_argument& e) { check(std::string(e.what()).find("must be one of 100, 150, 200, 300 or 400 percent, got 1000")!=std::string::npos,"experience message lists the values"); }
     RoutineRegistry r;
     try { (void)game::register_routines(r,"07fcf297be4f4c9d92cd3f119a7ac48467e06838",Options{100,0}); check(false,"invalid options registered"); }
     catch(const std::invalid_argument&) { check(r.empty(),"invalid options register nothing"); }

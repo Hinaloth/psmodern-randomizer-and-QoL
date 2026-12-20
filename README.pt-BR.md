@@ -49,7 +49,9 @@ cartucho original. Você ativa só o que quiser pelo menu **Opções** dentro do
 jogo (`Escape` ou botão `Y` no controle durante a exploração):
 
 - **Encontros e recompensas ajustáveis:** controle a frequência de batalhas
-  aleatórias (`0%` a `200%`) e o ganho de EXP / Meseta (`100%` a `400%`). Usar
+  aleatórias (`0%` a `200%`) e o ganho de EXP (`100%` a `400%`). Por padrão, as
+  mesetas de batalha acompanham a EXP. Você também pode escolher uma
+  taxa independente de `100%` a `800%`. Usar
   **25% de encontros** e **400% de EXP / Meseta** deixa o ritmo parecido com o
   modo fácil do relançamento SEGA AGES no Nintendo Switch. Lutas fixas e da
   história não mudam.
@@ -167,7 +169,10 @@ toque em **1**) na tela inicial ou use **Adicionar ROM**, **Idioma** e
 
 Os saves usam o formato `.sav` original do cartucho (compatível com emuladores
 de Master System), acompanhados de uma cópia `.bak` e pequenos arquivos
-auxiliares para opções e automapa. Todos os idiomas e plataformas usam o mesmo
+auxiliares para opções, automapa e horários. A nova interface mostra a data
+e a hora do último salvamento em cada espaço. Agradecemos a
+[neohyuga](https://github.com/neohyuga/psmodern) pelas contribuições para
+as recompensas de batalha e os horários dos saves. Todos os idiomas e plataformas usam o mesmo
 formato.
 
 Para transferir saves entre Windows, macOS e Android, feche o PSModern nos dois

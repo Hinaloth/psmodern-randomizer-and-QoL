@@ -1,6 +1,66 @@
 # Session handoff
 
-Last updated: 2026-12-12
+Last updated: 2026-12-20
+
+## Milestone 26 complete
+
+The maintainer accepted [milestone 26](milestone-26-plan.md) on 2026-12-20
+after the Windows play-test and authorized commit and push to main. Closing
+commit **Close milestone 26 with battle reward rates and save times** on top of `dbad627`.
+Both independent Tier A reviews are complete, including the fix for retrying
+a failed time write after the engine stops. The fixed Windows kit is in
+`../m26-playtest/`. Its executable matched the tested build. Slot 1's saved
+bytes matched the time record, the profile matched the save, and the options
+backup matched the initially empty profile.
+
+The UCRT64 background PowerShell runners in `../m26-evidence/` ran on the
+same build. Both processes were awaited and their exit files checked.
+
+- `ctest --test-dir build-rel -LE '^playthrough$' -j 16 --output-on-failure --no-tests=error`
+  returned 0, 485/485 passed in 258.19 s, no failures or skips.
+  Evidence: `build-rel/m26-complete.log` and `build-rel/m26-complete.exit`.
+- `ctest --test-dir build-rel -L '^playthrough$' -j 16 --output-on-failure --no-tests=error`
+  returned 0, 378/378 passed in 212.66 s, no failures or skips.
+  Evidence: `build-rel/playthrough.log` and `build-rel/m26-playthrough.exit`.
+
+The tested RelWithDebInfo executables were linked with `-Wl,--strip-debug`
+to limit disk writes. The original empty linker flag was restored, so a new
+build may relink. The private citation checker reported the same 13 existing
+issues on unchanged files. No Android or macOS build this milestone.
+
+The latest release remains 1.10.2. No release or issue replies requested.
+Wait for the maintainer to choose the next task.
+
+## Scope received on 2026-12-20
+
+The maintainer chose two parts of neohyuga's proposals on 2026-12-20.
+The starting point was main at `dbad627` with only this handoff edited.
+
+- Issue #20, neohyuga/psmodern `319d8ae` relative to `d0db8af`. Allow
+  independent battle EXP and meseta rates. Keep meseta tied to EXP by
+  default. Older readers reject 150% and 300% EXP even in a legacy file.
+- Issue #21, neohyuga/psmodern `83bd908`. Show the last save time per slot
+  in Enhanced. Keep the cartridge save unchanged. The fork never stages
+  the time in play. Test actual saves, identical slots, write retries
+  and invalid dates.
+
+Planning, implementation and save reviews covered only these two features.
+The Linux port, Quick pauses, palettes and minimap stayed out of scope.
+
+## Local build and archive state
+
+The disk cleanup kept the configured build directories, test inputs, logs,
+the main Windows executable and the milestone 23 to 25 play-test kits in
+place. Before running CTest, rebuild the selected tree with
+`cmake --build build-rel` or `cmake --build build-norom` from this repository.
+The next Android build will regenerate native intermediates.
+
+Some older play-test kits, probes and captures are archived locally. From
+the parent directory, run `python _arquivo-local-2026-12-15/restore.py m20-playtest-final`
+with the original folder or file name. Add `--list` to preview. This needs
+Python 3.11 or later and zstd. It leaves existing files untouched. Keep the
+archive directory together and private. Generated build outputs and Gradle
+caches are excluded from restoration.
 
 The agent instructions now allow selective delegation and specify the
 checks for documentation-only changes. Tier A reviews and validation for

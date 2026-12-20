@@ -475,7 +475,7 @@ int play(const SessionRoms& session,Display* launcher_display,const std::optiona
             const auto& b=controller.bindings();
             const auto speed_hint=hint(b,Action::speed),options_hint=hint(b,Action::options),map_hint=hint(b,Action::map);
             const auto current_title=base_title(b)+" - "+std::string(ui_text(UiText::encounters,language))+" "+std::to_string(effective.encounter_percent)+
-                "% - "+std::string(ui_text(UiText::experience_meseta,language))+" "+std::to_string(effective.experience_percent)+"%"+
+                "% - EXP "+std::to_string(effective.experience_percent)+"% - MESETA "+std::to_string(game::meseta_rate(effective))+"%"+
                 (driver.options_pending() ? " - "+std::string(ui_text(UiText::changes_waiting,language)) : "")+
                 " - "+std::string(ui_text(UiText::speed,language))+" "+std::to_string(clock.speed())+"X"+(speed_hint.empty() ? "" : " ("+speed_hint+")")+
                 (options_hint.empty() ? "" : " - "+std::string(ui_text(UiText::options,language))+": "+options_hint)+

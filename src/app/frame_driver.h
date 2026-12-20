@@ -263,6 +263,9 @@ private:
     const Memory::Rom* wide_rom_=nullptr;
     // The last frame end's memory while its cartridge RAM is not yet written.
     std::optional<Memory> unwritten_;
+    // An observation after the frame latch belongs to the next snapshot.
+    std::optional<std::pair<unsigned,SaveTime>> observed_save_;
+    void latch_save_time();
     std::optional<std::string> stopped_;
 };
 // The Options Language row and its tests: prepare everything the switch

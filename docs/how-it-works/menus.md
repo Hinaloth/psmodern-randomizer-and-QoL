@@ -467,6 +467,14 @@ the routine drops its own return address and the menu's with two pops before it 
 (`00:1D41`-`00:1D4C`). A slot that was in use shows a fourth message and closes the slot
 window and the dialogue (`00:1D35`-`00:1D3E`).
 
+**Maintainer decision (2026-12-20).** Enhanced shows the local date and
+time of the last save beside each slot. PSModern watches the moment just
+after the flag is set (`00:1D2D`). It reads the slot number from the flag
+address and remembers a fingerprint of that slot's 1,024 bytes. The date
+goes in a separate file once the cartridge data is on disk. Two identical
+games in different slots can have different dates. A slot with no matching
+entry stays blank in the date column, even when its name is known.
+
 **ROM run (Enhanced).** On the unused-slot path the cartridge closes neither the
 slot window nor the dialogue before it leaves for the name editor (mode 16); the
 field is rebuilt afterwards. Enhanced draws its own windows over the picture

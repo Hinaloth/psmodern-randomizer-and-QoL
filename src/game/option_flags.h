@@ -12,7 +12,7 @@
 namespace psmodern::game {
 class OptionFlags {
 public:
-    // If argv[i] is --encounter-rate or --experience-rate, reads its value
+    // If argv[i] is --encounter-rate, --experience-rate or --meseta-rate, reads its value
     // (argv[i+1], advancing i) and returns true. Any other argument returns
     // false and changes nothing. A bad flag throws std::runtime_error.
     bool take(int argc,const char* const* argv,int& i) {
@@ -21,6 +21,8 @@ public:
             return read(argc,argv,i,arg,encounter_given_,game::encounter_percent_choices,options.encounter_percent);
         if (arg=="--experience-rate")
             return read(argc,argv,i,arg,experience_given_,game::experience_percent_choices,options.experience_percent);
+        if (arg=="--meseta-rate")
+            return read(argc,argv,i,arg,meseta_given_,game::meseta_percent_choices,options.meseta_percent);
         return false;
     }
     // A flag given explicitly with the original value (100) is original mode:
@@ -38,17 +40,22 @@ public:
             refuse("--encounter-rate",options.encounter_percent,game::encounter_percent_choices.original);
         if (options.experience_percent!=game::experience_percent_choices.original)
             refuse("--experience-rate",options.experience_percent,game::experience_percent_choices.original);
+        if (options.meseta_percent!=game::meseta_follows_experience &&
+            options.meseta_percent!=game::meseta_percent_choices.original)
+            refuse("--meseta-rate",options.meseta_percent,game::meseta_percent_choices.original);
     }
     game::Options options;
     OptionOverrides overrides() const {
         OptionOverrides result;
         if(encounter_given_)result.encounter=options.encounter_percent;
         if(experience_given_)result.experience=options.experience_percent;
+        if(meseta_given_)result.meseta=options.meseta_percent;
         return result;
     }
     static std::string usage() {
         return "[--encounter-rate <percent: "+game::encounter_percent_choices.text()+">] [--experience-rate <percent: "+
-            game::experience_percent_choices.text()+">]";
+            game::experience_percent_choices.text()+">] [--meseta-rate <percent: "+
+            game::meseta_percent_choices.text()+">]";
     }
 private:
     static bool read(int argc,const char* const* argv,int& i,std::string_view flag,bool& given,
@@ -68,6 +75,6 @@ private:
         target=static_cast<unsigned>(value); given=true;
         return true;
     }
-    bool encounter_given_=false, experience_given_=false;
+    bool encounter_given_=false, experience_given_=false, meseta_given_=false;
 };
 }

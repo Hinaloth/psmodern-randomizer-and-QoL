@@ -31,7 +31,8 @@ SettingsImage parse_settings(std::string_view text) {
     if(text.empty() || text.size()>1024)throw std::runtime_error("Invalid settings file size.");
     std::istringstream input{std::string(text)};std::string line;
     if(!std::getline(input,line) || (line!="psmodern-options 1" && line!="psmodern-options 2" && line!="psmodern-options 3" &&
-        line!="psmodern-options 4" && line!="psmodern-options 5" && line!="psmodern-options 6"))
+        line!="psmodern-options 4" && line!="psmodern-options 5" && line!="psmodern-options 6" &&
+        line!="psmodern-options 7"))
         throw std::runtime_error("Unsupported settings format or version.");
     const int version=line.back()-'0';
     auto record=[&](std::string_view name,bool optional)->std::optional<SettingsRecord> {
@@ -63,6 +64,8 @@ SettingsImage parse_settings(std::string_view text) {
                 throw std::runtime_error("Invalid settings interface token.");
             result.interface_preference=token=="1" ? InterfaceMode::enhanced : InterfaceMode::original;
         }
+        std::string meseta="0";
+        if(version>=7 && !(row>>meseta))throw std::runtime_error("Invalid settings meseta percentage.");
         if(row>>extra)throw std::runtime_error("Trailing settings record data.");
         auto percent=[](const std::string& text) {
             unsigned value=0;
@@ -71,7 +74,7 @@ SettingsImage parse_settings(std::string_view text) {
                 throw std::runtime_error("Invalid settings percentage token.");
             return value;
         };
-        result.options={percent(encounter),percent(experience)};
+        result.options={percent(encounter),percent(experience),percent(meseta)};
         valid(result);return result;
     };
     SettingsImage result;result.committed=*record("committed",false);
@@ -86,7 +89,15 @@ std::string write_settings(const SettingsImage& image) {
     const bool enhanced=image.committed.interface_preference==InterfaceMode::enhanced ||
         (image.pending && image.pending->interface_preference==InterfaceMode::enhanced) ||
         (image.backup && image.backup->interface_preference==InterfaceMode::enhanced);
-    const int version=enhanced ? 6 : widest==WidescreenMode::fill ? 5 : uses_wide_canvas(widest) ? 3 : 2;
+    // 1.10.2 validates every row, even one it will never select.
+    const auto needs_seven=[](const SettingsRecord& record) {
+        const auto& options=record.options;
+        const auto xp=options.experience_percent;
+        return options.meseta_percent!=game::meseta_follows_experience || (xp!=100 && xp!=200 && xp!=400);
+    };
+    const bool modern=needs_seven(image.committed) || (image.pending && needs_seven(*image.pending)) ||
+        (image.backup && needs_seven(*image.backup));
+    const int version=modern ? 7 : enhanced ? 6 : widest==WidescreenMode::fill ? 5 : uses_wide_canvas(widest) ? 3 : 2;
     std::string result="psmodern-options "+std::to_string(version)+"\n";
     auto record=[&](std::string_view name,const std::optional<SettingsRecord>& value) {
         result+=name;result+=' ';
@@ -94,7 +105,8 @@ std::string write_settings(const SettingsImage& image) {
         valid(*value);result+=value->digest+" "+std::to_string(value->options.encounter_percent)+" "+
             std::to_string(value->options.experience_percent)+" "+(value->automap ? "1" : "0");
         if(version>=3)result+=" "+std::to_string(static_cast<int>(value->widescreen));
-        if(version==6)result+=value->interface_preference==InterfaceMode::enhanced ? " 1" : " 0";
+        if(version>=6)result+=value->interface_preference==InterfaceMode::enhanced ? " 1" : " 0";
+        if(version>=7)result+=" "+std::to_string(value->options.meseta_percent);
         result+='\n';
     };
     record("committed",image.committed);record("pending",image.pending);record("backup",image.backup);return result;

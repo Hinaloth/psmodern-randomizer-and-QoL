@@ -11,6 +11,7 @@
 #include "app/automap_store.h"
 #include <stdexcept>
 #include <algorithm>
+#include <ctime>
 
 namespace psmodern::app {
 namespace {
@@ -255,6 +256,13 @@ void FrameDriver::track(std::uint16_t pc) {
         tracker_->observe(sample);
         log({MapEvent::Kind::sample,machine_->cycles(),sample.floor,sample.cell,sample.facing});
     } else if(pc==dungeon::after_save.address) {
+        // 00:1D2B just wrote the used flag through HL. Hash the actual
+        // slot, including when it is identical to another saved game.
+        const auto flag=machine_->cpu().hl.uint16_value;
+        if(flag>=0x8201 && flag<=0x8205) {
+            const unsigned slot=flag-0x8200;
+            observed_save_.emplace(slot,SaveTime{saved_block_digest(machine_->memory().cartridge_ram(),slot),std::time(nullptr)});
+        }
         auto digest=automap_digest(block());
         store_.stage_automap(digest,tracker_->exploration());
         log({MapEvent::Kind::stage,machine_->cycles(),0,0,0,std::move(digest)});
@@ -485,7 +493,11 @@ FrameOutput FrameDriver::run(const FrameInput& input,bool last_in_batch) {
                     retro_windows_.clear_dialogue();
                     retro_text_.clear_dialogue();
                 }
-                if (game::retro_window_entry(pc)) retro_windows_.observe(*machine_,pc);
+                if (game::retro_window_entry(pc)) {
+                    retro_windows_.observe(*machine_,pc);
+                    if (tracker_ && (pc==0x39a5 || pc==0x39b1))
+                        retro_windows_.save_times=store_.slot_save_times(machine_->memory().cartridge_ram());
+                }
                 const retro::ScopedJapaneseFont japanese_font(japanese_ ? &japanese_data_->font : nullptr);
                 if (auto resume=retro_text_.observe(*machine_,pc,retro_windows_)) return resume;
             }
@@ -687,7 +699,8 @@ FrameOutput FrameDriver::run(const FrameInput& input,bool last_in_batch) {
         // The save file holds the cartridge RAM as it is at the frame end; a
         // write after it is the next frame's. The dirty flag is the host's
         // bookkeeping (like the sound queues taken above), not game state.
-        if(machine_->memory().cartridge_ram_dirty() || store_.flush_pending()) {
+        if(observed_save_ || machine_->memory().cartridge_ram_dirty() || store_.flush_pending()) {
+            latch_save_time();
             saved=machine_->memory();machine_->memory().clear_cartridge_ram_dirty();
         }
         if(frame_probe_)frame_probe_(*machine_);
@@ -708,10 +721,16 @@ FrameOutput FrameDriver::run(const FrameInput& input,bool last_in_batch) {
         save_error=store_.flush(*saved);
         // A frame-end image the store could not write yet (a failed write
         // waiting for its retry) is kept for a stop before the next one.
-        if(saved->cartridge_ram_dirty() || store_.flush_pending())unwritten_=std::move(saved);
+        if(saved->cartridge_ram_dirty() || store_.flush_pending() || store_.save_times_pending())
+            unwritten_=std::move(saved);
         else unwritten_.reset();
     }
     return {std::move(writes),std::move(samples),std::move(save_error),std::move(playback),std::move(audio_error),playback_period};
+}
+void FrameDriver::latch_save_time() {
+    if(!observed_save_)return;
+    store_.stage_save_time(observed_save_->first,std::move(observed_save_->second));
+    observed_save_.reset();
 }
 // The two exits save different points on purpose (review R3 L3). A normal
 // exit (or a power cycle) saves the machine as it is: the last frame end plus
@@ -720,13 +739,18 @@ FrameOutput FrameDriver::run(const FrameInput& input,bool last_in_batch) {
 // consistent point of the same run. A stop saves the image of the last frame
 // end instead, since the stopped frame did not complete.
 std::optional<std::string> FrameDriver::flush() {
-    if(!stopped_)return store_.flush(machine_->memory(),true);
+    if(!stopped_) {
+        latch_save_time();
+        return store_.flush(machine_->memory(),true);
+    }
     return unwritten_ ? store_.flush(*unwritten_,true) : std::nullopt;
 }
 std::optional<std::string> FrameDriver::power_cycle() {
     if(stopped_)throw std::logic_error("The game stopped; the session cannot continue.");
     if(menu_active_ || menu_request_)return "Power cycle is unavailable while a host menu is open.";
-    auto error=flush();unwritten_.reset();
+    auto error=flush();
+    if(store_.save_times_pending())unwritten_=machine_->memory();
+    else unwritten_.reset();
     reset_retro();
     retro_shown_={};
     machine_=std::make_unique<Machine>(rom_,machine_->memory().cartridge_ram());

@@ -327,6 +327,14 @@ void session(const Setup& s,const app::RomFont& font,const std::filesystem::path
     check(written.find(saved_digest) && *written.find(saved_digest)==*at_save && written==app::parse_automap(app::read_text_file(b.store().automap_path(),app::automap_max_bytes,"automap")),
           "the saved game's record is on disk");
     check(app::used_slot_digests(c.machine().memory().cartridge_ram()).count(saved_digest)==1,"the record belongs to a used slot");
+    for(auto* driver:{&b,&c}) {
+        const auto& store=driver->store();
+        const auto times=app::parse_save_times(app::read_text_file(store.times_path(),app::save_times_max_bytes,"save times"));
+        const auto raw=store.load();
+        check(times[0].seconds>0 && times[0].digest==app::saved_block_digest(raw,1) &&
+              raw==driver->machine().memory().cartridge_ram(),"first-dungeon dates the saved slot on disk");
+        for(unsigned i=1;i<times.size();++i)check(times[i].digest.empty(),"only slot one was saved");
+    }
     check(refused_modes.size()>=2,"map refused in several non-dungeon modes");
     check(c.machine().peek(dungeon::game_mode)==dungeon::dungeon_mode,"first-dungeon ends in a dungeon");
     const auto passivity=timer.seconds();

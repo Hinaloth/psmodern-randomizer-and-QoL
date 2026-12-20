@@ -702,7 +702,7 @@ void first_save(const LoadedRom& rom,const std::filesystem::path& root,unsigned 
         bool slots=false, dialogue=false;
         void drawn(const retro::DrawCall& call) override {
             if (call.kind!=retro::DrawKind::box) return;
-            slots|=call.x==80 && call.y==4 && call.w==96 && call.h==66;
+            slots|=call.x==80 && call.y==4 && call.h==66;
             dialogue|=call.x==4 && call.w==248 && (call.y==136 || call.y==114);
         }
     } boxes;
@@ -746,6 +746,8 @@ void first_save(const LoadedRom& rom,const std::filesystem::path& root,unsigned 
     phase="return";
     while (m.peek(0xc202)!=field_mode) step();
     check(m.memory().cartridge_ram()[0x201]==1,"slot 1 was not marked as used");
+    const auto times=parse_save_times(read_text_file(driver.store().times_path(),save_times_max_bytes,"times"));
+    check(times[0].seconds>0 && times[0].digest==saved_block_digest(driver.store().load(),1),"first save dated after naming");
     for (unsigned n=0;n<240;++n) {
         step();
         check(!boxes.slots,"the save slot window stayed on screen after naming the first save");
@@ -838,7 +840,7 @@ struct DrawnBoxes : retro::DrawObserver {
     void reset() { slots=dialogue=enemy=commands=items_page=meseta=false; }
     void drawn(const retro::DrawCall& call) override {
         if (call.kind==retro::DrawKind::box) {
-            slots|=call.x==80 && call.y==4 && call.w==96 && call.h==66;
+            slots|=call.x==80 && call.y==4 && call.h==66;
             dialogue|=call.x==4 && call.w==248 && (call.y==136 || call.y==114);
             enemy|=call.x==100 && call.y==4 && call.w==94;
             commands|=call.x==4 && call.y==4 && call.w==74;
@@ -871,6 +873,108 @@ Memory::CartridgeRam seeded_sram(const LoadedRom& rom,const Machine& base,std::i
         ++i;
     }
     return sram;
+}
+
+// A stop before the frame latch discards the observation, even for
+// identical data. A stop just after the latch keeps the completed frame.
+void save_stop(const LoadedRom& rom,const std::filesystem::path& root) {
+    for(bool latched:{false,true}) {
+        FrameDriver d(rom.rom,SaveStore(root/(latched ? "after" : "before"),rom.version));
+        auto& m=d.machine();
+        put(m,0xfffc,8);put(m,0x8205,1);put(m,0x9400,42);
+        check(!d.flush(),"seed save before stop");
+        m.cpu().pc.uint16_value=0x1d2d;m.cpu().hl.uint16_value=0x8205;
+        m.cpu().sp.uint16_value=0xdf00;
+        m.cpu().iff1=m.cpu().iff2=0;
+        if(latched)m.advance(Machine::frame_cycles-4);
+        bool seen=false;
+        const Machine::BoundaryObserver stop=[&](const Machine::Boundary& b) {
+            if(b.pc==0x1d2d)seen=true;
+            if(!latched && b.pc==0x1d2f)throw std::runtime_error("save stop");
+        };
+        m.set_boundary_observer(&stop);
+        d.set_frame_probe([](const Machine&){ throw std::runtime_error("save stop"); });
+        bool stopped=false;
+        try { d.run({}); } catch(const std::exception& e) { stopped=std::string_view(e.what())=="save stop"; }
+        m.set_boundary_observer(nullptr);
+        check(seen && stopped && !d.flush(),"expected stop at save boundary");
+        check(std::filesystem::exists(d.store().times_path())==latched,"save time belongs to the latched frame only");
+    }
+}
+
+// Fail only the timestamp write. Stop the engine before another dirty
+// frame and verify that explicit shutdown can still retry the metadata.
+void save_retry_on_stop(const LoadedRom& rom,const std::filesystem::path& root) {
+    FrameDriver d(rom.rom,SaveStore(root,rom.version));
+    auto& m=d.machine();
+    const auto& store=d.store();
+    std::filesystem::create_directory(store.times_path());
+    put(m,0xfffc,8);put(m,0x8205,1);put(m,0x9400,42);
+    m.cpu().pc.uint16_value=0x1d2d;m.cpu().hl.uint16_value=0x8205;
+    m.cpu().sp.uint16_value=0xdf00;m.cpu().iff1=m.cpu().iff2=0;
+    m.advance(Machine::frame_cycles-4);
+    check(!d.run({}).save_error && store.save_times_pending() && store.writes()==1,"isolated timestamp failure");
+    std::filesystem::remove(store.times_path());
+    const Machine::BoundaryObserver stop=[](const Machine::Boundary&){ throw std::runtime_error("retry stop"); };
+    m.set_boundary_observer(&stop);
+    bool stopped=false;
+    try { d.run({}); } catch(const std::exception& e) { stopped=std::string_view(e.what())=="retry stop"; }
+    m.set_boundary_observer(nullptr);
+    check(stopped && !d.flush() && !store.save_times_pending() && store.writes()==1,"stop retries only the timestamp");
+    check(parse_save_times(read_text_file(store.times_path(),save_times_max_bytes,"times"))[4].seconds>0,"fifth slot saved");
+}
+
+// Drive the native Save selector three times on a profile with two imported
+// games, then boot Continue from the exact files the second choice wrote.
+void save_overwrite(const LoadedRom& rom,const Machine& base,const std::filesystem::path& root) {
+    const auto imported=seeded_sram(rom,base,{"ALIS","NOAH"});
+    SaveTimes saved;
+    {
+        Scene s(rom,base,root,0x1cdf,1,"PQQPQQPPQQ");
+        put(s.m,0xfffc,8);
+        for(unsigned i=0;i<imported.size();++i)put(s.m,0x8000+i,imported[i]);
+        put(s.m,0xfffc,0);
+        s.choose(1);s.choose(1);s.finish();
+        check(!s.reached(0x1d2d) && !std::filesystem::exists(s.driver.store().times_path()),"declining a save created a time");
+        s.revisit(0x1cdf);
+        s.choose(1);s.choose(0);s.finish();
+        const auto& store=s.driver.store();
+        const auto disk=store.load();
+        saved=parse_save_times(read_text_file(store.times_path(),save_times_max_bytes,"times"));
+        check(s.reached(0x1d2d) && saved[0].digest.empty() && saved[1].seconds>0 &&
+              saved[1].digest==saved_block_digest(disk,2) && saved[1].digest!=saved_block_digest(imported,2) &&
+              saved_block_digest(disk,1)==saved_block_digest(imported,1),"overwrite must date only the selected second slot");
+        s.revisit(0x1cdf);
+        s.choose(1,[&] {
+            s.label(s.picture("dated-save"),237,22,format_save_time(saved[1].seconds),retro::gold,retro::Align::right);
+        });
+        s.choose(1);s.finish();s.complete();
+        check(parse_save_times(read_text_file(store.times_path(),save_times_max_bytes,"times"))==saved,"cancel keeps original time");
+    }
+    FrameDriver d(rom.rom,SaveStore(root,rom.version));
+    const auto& m=d.machine();
+    std::vector<std::uint32_t> pixels(256*192),mask(pixels.size());
+    unsigned frame=0;
+    const auto step=[&](Pad pad={}) {
+        FrameInput input;input.pads[0]=pad;
+        check(++frame<700 && !d.run(input).save_error,"Continue after overwrite");
+        d.render_retro(pixels);
+    };
+    const auto waiting=[&](unsigned operand) { return m.peek(0xc268) && word(m,0xc269)==word(m,operand); };
+    for(unsigned n=0;n<110;++n)step({.down=n==100 || n==101,.one=n==104 || n==105});
+    while(!waiting(0x37b6))step();
+    step();step({.two=true});step({.two=true});step();
+    while(!waiting(0x39c8))step();
+    for(unsigned n=0;n<8;++n)step();
+    retro::text(mask,237,22,format_save_time(saved[1].seconds),retro::grey,retro::Align::right);
+    for(unsigned i=0;i<mask.size();++i)if(mask[i])
+        check(pixels[i]==mask[i] && pixels[i-11*256]!=mask[i],"Continue must show the time only on slot two");
+    if(!captures.empty()) {
+        std::filesystem::create_directories(captures);
+        std::ofstream f(captures/"dated-continue.ppm",std::ios::binary);
+        f<<"P6\n256 192\n255\n";
+        for(auto color:pixels)for(int shift:{16,8,0})f.put(static_cast<char>(color>>shift));
+    }
 }
 
 void defeat_continue(const LoadedRom& rom,const Machine& battle_start,const Machine& field_base,const std::filesystem::path& root) {
@@ -1425,6 +1529,9 @@ int main(int argc,char** argv) { try {
         run("first-save",[&](const auto& path){first_save(rom,path,speed);});
         for(bool yes:{false,true})run(yes ? "open" : "leave",[&](const auto& path){chest(rom,*field,path,speed,yes);});
         if(speed==1) {
+            run("save-retry",[&](const auto& path){save_retry_on_stop(rom,path);});
+            run("save-stop",[&](const auto& path){save_stop(rom,path);});
+            run("overwrite",[&](const auto& path){save_overwrite(rom,*field,path);});
             run("title-continue",[&](const auto& path){title_continue(rom,*field,path);});
             run("defeat-continue",[&](const auto& path){defeat_continue(rom,*battle_start,*field,path);});
             run("title-delete-continue",[&](const auto& path){title_delete_continue(rom,*field,path);});

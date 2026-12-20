@@ -91,11 +91,14 @@ with tempfile.TemporaryDirectory() as folder:
     def flagged(extra,name):
         return [str(runner),str(rom),str(rec),'--dump','1','--out',str(root/name),*extra]
     for extra,diagnostic in ((['--encounter-rate'],'needs a value'),(['--encounter-rate','24'],'one of 0, 25, 50, 100 or 200'),(['--encounter-rate','400'],'one of 0, 25, 50, 100 or 200'),
-            (['--experience-rate','25'],'one of 100, 200 or 400'),(['--experience-rate','1000'],'one of 100, 200 or 400'),(['--experience-rate','0'],'one of 100, 200 or 400'),
+            (['--experience-rate','25'],'one of 100, 150, 200, 300 or 400'),(['--experience-rate','1000'],'one of 100, 150, 200, 300 or 400'),(['--experience-rate','0'],'one of 100, 150, 200, 300 or 400'),
             (['--encounter-rate','-1'],'whole number'),(['--experience-rate',''],'whole number'),
             (['--encounter-rate','50','--encounter-rate','50'],'more than once'),
             (['--experience-rate','99999999999999999999'],'percent, got'),
             (['--encounter-rate','50','--no-routines'],'cannot be combined with --no-routines'),
+            (['--meseta-rate','800','--lockstep'],'cannot be combined with --lockstep'),
+            (['--meseta-rate','200','--compare-recording'],'cannot be combined with --compare-recording'),
+            (['--meseta-rate','400','--no-routines'],'cannot be combined with --no-routines'),
             (['--experience-rate','400','--lockstep'],'cannot be combined with --lockstep'),
             (['--encounter-rate','0','--compare-recording'],'cannot be combined with --compare-recording')):
         rejects(flagged(extra,'refused-flags'),diagnostic)
@@ -111,7 +114,7 @@ with tempfile.TemporaryDirectory() as folder:
         check((hundred/artifact).read_bytes()==(out/artifact).read_bytes(),'Explicit 100 equals running without the flags')
     for index,combination in enumerate((['--no-routines'],['--lockstep','--compare-recording'])):
         explicit=root/f'hundred-{index}'
-        subprocess.run(flagged(['--encounter-rate','100','--experience-rate','100',*combination],f'hundred-{index}'),check=True)
+        subprocess.run(flagged(['--encounter-rate','100','--experience-rate','100','--meseta-rate','100',*combination],f'hundred-{index}'),check=True)
         plain=root/f'plain-{index}'
         subprocess.run(flagged(combination,f'plain-{index}'),check=True)
         for artifact in ('manifest.txt','psg-writes.txt')+(() if index==0 else ('routine-census.tsv',)):

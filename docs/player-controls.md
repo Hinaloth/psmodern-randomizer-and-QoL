@@ -103,11 +103,15 @@ Recording mode disables Options. The scene and music continue behind the window.
 | --- | --- |
 | **Language and translations** | [Cartridge languages and SMS Power! scripts](#language) |
 | **Picture and sound** | [Widescreen](#options-widescreen), [Picture filter](#crt-tv) and [Music and effects](#sound) |
-| **Gameplay** | Random encounters (0, 25, 50, 100, 200%), experience and meseta (100, 200, 400%), [Automap](#automap) and [Game windows](#enhanced-interface) |
+| **Gameplay** | Random encounters (0, 25, 50, 100, 200%), Experience (100, 150, 200, 300, 400%), Meseta (Same as EXP, 100, 200, 400, 800%), [Automap](#automap) and [Game windows](#enhanced-interface) |
 | **Controls** | Key and button [remapping](#opening-the-controls-screen) |
 
 `100%` is the cartridge rate. `0%` turns off random encounters. Story and fixed
-fights follow the cartridge. Encounter rates of 25% and rewards at 400% give a
+fights still occur. **Same as EXP** keeps battle money linked to experience,
+including 150% and 300%. Choose a fixed percentage to break the link. For
+example, EXP at 150% and Meseta at 100% turn 5 EXP and 7 meseta into 7 EXP
+and 7 meseta. Fractions round down. Sales and treasure outside battle stay
+unchanged. Encounter rates of 25% and rewards at 400% give a
 pace similar to the Nintendo Switch SEGA AGES easy mode. The window title shows
 the active rates and any pending changes. Rate changes take effect at the
 next safe point. These options are shared across all five save slots.
@@ -461,6 +465,7 @@ across both languages:
   System emulators;
 - a small companion file storing your options;
 - a companion file storing the dungeon maps for your saved games;
+- `phantasy-star.sav.times` for the last save date and time in each slot;
 - a `.bak` backup of the previous save made before the first write of each
   session.
 
@@ -475,6 +480,21 @@ the options; a raw save without its companion file runs with original rules.
 Returning rates to `100%` keeps all experience and meseta already earned. Only
 one running copy of PSModern can use a save at a time.
 
+**Save times.** Enhanced shows the local date and time (YYYY-MM-DD HH:MM)
+beside each known slot in Save and Continue. Saving in either interface
+records the time. A missing file, an imported game with no matching entry
+or an invalid date leaves the space blank. Copy the .times file with the
+save to keep the dates. A slot matches by number and game data, so replacing
+only the name or restoring identical data in the same slot may keep its date.
+A clock or date-file failure does not prevent saving the game.
+
+**Going back to 1.10.2.** Keep a copy of the shared folder before downgrading.
+Fixed meseta or EXP at 150% or 300% requires options format 7. Even after
+changing back, a pending or backup record can still require it. Version
+1.10.2 can load the cartridge save but rejects format 7 and uses defaults.
+Applying settings there replaces those preferences. Restore a matching
+save and options backup if you need the earlier settings.
+
 ## Command line
 
 `psmodern.exe` accepts a ROM path and session-only rate flags:
@@ -485,7 +505,9 @@ psmodern.exe --version
 ```
 
 - `--encounter-rate` accepts `0`, `25`, `50`, `100`, or `200`.
-- `--experience-rate` accepts `100`, `200`, or `400`.
+- `--experience-rate` accepts `100`, `150`, `200`, `300`, or `400`.
+- `--meseta-rate` accepts `100`, `200`, `400`, or `800`. To restore the link,
+  select **Same as EXP** in Gameplay and save.
 
 On macOS the program is `PSModern.app/Contents/MacOS/PSModern` and takes the
 same arguments. Started from Finder, its diagnostics go to

@@ -132,8 +132,8 @@ namespace {
 using retro::text;
 using namespace settings_style;
 
-enum class Setting { encounters,rewards,map,widescreen,windows,sound,crt,save };
-constexpr std::array gameplay{Setting::encounters,Setting::rewards,Setting::map,Setting::windows,Setting::save};
+enum class Setting { encounters,rewards,meseta,map,widescreen,windows,sound,crt,save };
+constexpr std::array gameplay{Setting::encounters,Setting::rewards,Setting::meseta,Setting::map,Setting::windows,Setting::save};
 constexpr std::array picture_sound{Setting::widescreen,Setting::crt,Setting::sound,Setting::save};
 std::span<const Setting> rows(OptionsPage page) {
     if(page==OptionsPage::gameplay)return gameplay;
@@ -155,7 +155,8 @@ std::string_view category_help(unsigned index,Language language) {
 std::string_view label(Setting row,Language language) {
     switch(row) {
     case Setting::encounters:return localized(language,"Random encounters","Encontros aleatórios");
-    case Setting::rewards:return localized(language,"Experience and meseta","Experiência e meseta");
+    case Setting::rewards:return localized(language,"Experience","Experiência");
+    case Setting::meseta:return localized(language,"Meseta","Meseta");
     case Setting::map:return localized(language,"Automap","Automapa");
     case Setting::widescreen:return localized(language,"Widescreen","Tela larga");
     case Setting::windows:return localized(language,"Game windows","Janelas do jogo");
@@ -168,7 +169,8 @@ std::string_view label(Setting row,Language language) {
 std::string_view help(Setting row,Language language,bool script,SoundAvailability sound) {
     switch(row) {
     case Setting::encounters:return localized(language,"100% is the cartridge rate.\n0% turns off random encounters.","100% é a frequência do cartucho.\n0% desliga os encontros aleatórios.");
-    case Setting::rewards:return localized(language,"Experience and meseta per fight.\n100% is the cartridge rate.","Experiência e meseta por combate.\n100% é o valor do cartucho.");
+    case Setting::rewards:return localized(language,"Experience per fight.\n100% is the cartridge rate.","Experiência por combate.\n100% é o valor do cartucho.");
+    case Setting::meseta:return localized(language,"Battle money. Choose a fixed rate\nor match experience.","Dinheiro por combate. Taxa fixa\nou igual à experiência.");
     case Setting::map:return localized(language,"Shows explored parts of a dungeon.\nOpen it using the Map button.","Mostra as partes já exploradas.\nAbra com o botão do mapa na masmorra.");
     case Setting::widescreen:return localized(language,"Shows more of towns and maps.\nFill reaches the edges with smoothing.","Amplia a vista em cidades e no mapa.\nPreencher suaviza a imagem até a borda.");
     case Setting::windows:
@@ -188,6 +190,10 @@ std::string value(Setting row,const OptionsValues& draft,Language language,bool 
     switch(row) {
     case Setting::encounters:return std::to_string(draft.rates.encounter_percent)+"%";
     case Setting::rewards:return std::to_string(draft.rates.experience_percent)+"%";
+    case Setting::meseta:
+        if(draft.rates.meseta_percent==game::meseta_follows_experience)
+            return std::string(localized(language,"Same as EXP","Igual à EXP"))+" ("+std::to_string(draft.rates.experience_percent)+"%)";
+        return std::to_string(draft.rates.meseta_percent)+"%";
     case Setting::map:return std::string(on_off(draft.automap));
     case Setting::widescreen:
         switch(draft.widescreen) {
@@ -207,6 +213,15 @@ std::string value(Setting row,const OptionsValues& draft,Language language,bool 
     return {};
 }
 unsigned cycle(unsigned index,unsigned count,bool next) { return (index+(next ? 1 : count-1))%count; }
+// Same as Experience, then the meseta choices.
+void change_meseta(unsigned& rate,bool next) {
+    const auto& c=game::meseta_percent_choices;
+    const unsigned count=static_cast<unsigned>(c.count)+1;
+    unsigned at=0;
+    for(unsigned i=0;i<c.count;++i) if(c.values[i]==rate) at=i+1;
+    at=next ? (at+1)%count : (at+count-1)%count;
+    rate=at ? c.values[at-1] : game::meseta_follows_experience;
+}
 void change_rate(unsigned& rate,const game::PercentChoices& choices,bool next) {
     unsigned index=0;
     while(index<choices.count && choices.values[index]!=rate)++index;
@@ -317,6 +332,7 @@ MenuAction OptionsMenu::update(const MenuInput& input,double now) {
     switch(setting) {
     case Setting::encounters:change_rate(draft_.rates.encounter_percent,game::encounter_percent_choices,next);break;
     case Setting::rewards:change_rate(draft_.rates.experience_percent,game::experience_percent_choices,next);break;
+    case Setting::meseta:change_meseta(draft_.rates.meseta_percent,next);break;
     case Setting::map:draft_.automap=!draft_.automap;break;
     case Setting::widescreen:draft_.widescreen=static_cast<WidescreenMode>(cycle(unsigned(draft_.widescreen),3,next));break;
     case Setting::windows:
@@ -347,8 +363,9 @@ void OptionsMenu::render(std::span<std::uint32_t> pixels,Language language) cons
     } else {
         const auto visible_rows=rows(page_);
         const bool script=uses_enhanced_text(language_);
+        const int spacing=page_==OptionsPage::gameplay ? 16 : 19;
         for(unsigned i=0;i<visible_rows.size();++i) {
-            const int y=34+19*int(i);
+            const int y=34+spacing*int(i);
             if(i==selected_)highlight(pixels,y);
             const auto setting=visible_rows[i];
             text(pixels,25,y,label(setting,language),i==selected_ ? gold : retro::white);

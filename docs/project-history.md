@@ -604,3 +604,12 @@ package. All three downloaded files matched their local SHA-256 values. No
 maintainer play-test of the exact packages was held; the maintainer asked for
 the release directly.
 [GitHub release](https://github.com/carbiecarbie/psmodern/releases/tag/v1.10.2)
+
+## Milestone 26 - Battle rewards and save times (2026-12-20)
+
+Adapted two contributions from [neohyuga](https://github.com/neohyuga/psmodern).
+Battle meseta can follow EXP or use its own rate. Enhanced displays each
+slot's last save time without changing the cartridge save. The maintainer
+accepted the Windows play-test. All 485 normal and 378 playthrough checks passed.
+Closing commit: **Close milestone 26 with battle reward rates and save times**.
+[Milestone 26 results](milestone-26-plan.md)

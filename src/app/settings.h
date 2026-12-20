@@ -27,10 +27,11 @@ struct SettingsImage {
     std::optional<SettingsRecord> select(std::string_view digest) const;
     std::optional<game::Options> matching(std::string_view digest) const;
 };
+// Format 7 appends meseta (0 follows EXP) and covers EXP at 150 or 300.
 // Format 6 adds the interface preference after widescreen. Format 5 allows FILL in the widescreen field added in format 3. The
 // unpublished format 4 has a retired switch after the binary widescreen
 // field. Formats 1 and 2 have no widescreen field. Writes use the oldest
-// format covering all records (2, 3, 5 or 6). At most 1,024 bytes.
+// format covering all records (2, 3, 5, 6 or 7). At most 1,024 bytes.
 SettingsImage parse_settings(std::string_view text);
 std::string write_settings(const SettingsImage& image);
 }

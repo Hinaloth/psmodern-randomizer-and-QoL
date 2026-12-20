@@ -60,8 +60,10 @@ void step_pair(Machine& fast,oracle::NativeMachine& native,RoutineRegistry& all,
     probe::check(diff.empty(),std::string(label)+" state:"+diff);
 }
 std::uint64_t calls(const RoutineRegistry& r,RoutineEntry e) {auto p=r.find(e);return p ? p->counters.cpp_calls+p->counters.fallback_calls : 0;}
-void option_case(const probe::Rom& rom,const Machine& base,unsigned rate,unsigned cap_case) {
-    game::Options opts;opts.experience_percent=rate;
+// rate is the experience rate; meseta 0 follows it, as the setting does.
+void option_case(const probe::Rom& rom,const Machine& base,unsigned rate,unsigned cap_case,unsigned meseta=0) {
+    game::Options opts;opts.experience_percent=rate;opts.meseta_percent=meseta;
+    const unsigned money_rate=game::meseta_rate(opts);
     RoutineRegistry full;probe::check(game::register_routines(full,rom.sha1,opts),"registry");
     RoutineRegistry native;
     for (auto e:{game::battle_money_store,game::experience_award_unit,game::experience_add_entry}) {
@@ -72,11 +74,11 @@ void option_case(const probe::Rom& rom,const Machine& base,unsigned rate,unsigne
     fast.memory().write(0xc2e6,1);
     oracle::NativeMachine original(fast);
     unsigned base_money=0;
-    step_pair(fast,original,full,native,"battle setup",&base_money,rate==100);
+    step_pair(fast,original,full,native,"battle setup",&base_money,money_rate==100);
     probe::check(calls(full,game::battle_money_store)==1 && calls(native,game::battle_money_store)==1,"money hook count");
     const unsigned money_reward=word(fast,0xc2dd),xp_reward=word(fast,0xc2d0);
     probe::check(money_reward && xp_reward && base_money,"fixture rewards are zero");
-    probe::check(money_reward==std::min(65535u,base_money*rate/100),"money scaling after setup");
+    probe::check(money_reward==std::min(65535u,base_money*money_rate/100),"money scaling after setup");
     const unsigned scaled_xp=std::min(65535u,xp_reward*rate/100);
     auto outcome=map_probe::prepare_at(fast,{0,0x1656},{.return_address=0x0180,.iff1=true,.iff2=true});
     outcome.memory().write(0xc2e6,1);outcome.memory().write(0xc29d,1);
@@ -86,7 +88,7 @@ void option_case(const probe::Rom& rom,const Machine& base,unsigned rate,unsigne
     const unsigned starting_money=cap_case ? 65535u-money_reward+1 : 0;
     put_word(outcome,0xc403,starting_xp);put_word(outcome,0xc4e0,starting_money);
     original=oracle::NativeMachine(outcome);fast=outcome;
-    step_pair(fast,original,full,native,"victory",nullptr,rate==100);
+    step_pair(fast,original,full,native,"victory",nullptr,rate==100 && money_rate==100);
     probe::check(calls(full,game::experience_award_unit)==1 && calls(native,game::experience_award_unit)==1,"experience display count");
     probe::check(calls(full,game::experience_add_entry)==1 && calls(native,game::experience_add_entry)==1,"experience add count");
     probe::check(word(fast,0xc403)==std::min(65535u,starting_xp+scaled_xp),"experience result");
@@ -96,7 +98,7 @@ void option_case(const probe::Rom& rom,const Machine& base,unsigned rate,unsigne
         const auto& c=full.find(e)->counters;
         probe::check(!c.fallback_calls && c.cpp_calls==1,"option hooks are rendered, never refused, and run once");
     }
-    std::cout<<"rate="<<rate<<" cap="<<cap_case<<" xp="<<xp_reward<<" money="<<money_reward<<" passed\n"<<std::flush;
+    std::cout<<"rate="<<rate<<" meseta="<<money_rate<<" cap="<<cap_case<<" xp="<<xp_reward<<" money="<<money_reward<<" passed\n"<<std::flush;
 }
 }
 int main(int argc,char** argv) {
@@ -106,6 +108,8 @@ int main(int argc,char** argv) {
     const auto image=map_probe::start_image(*inputs,"first-battle",rec);if(!image)return 77;
     map_probe::Scenario scene(inputs->rom,*image,"victory-options");std::uint64_t from=0;
     probe::check(scene.play(rec,from,[](const Machine& m) {return m.peek(0xc29d)!=0 && m.peek(0xc268)!=0 && m.peek(0xc26e)==4;}),"battle scene");
-    for (unsigned rate:{100u,200u,400u}) for(unsigned cap:{0u,1u,2u}) option_case(inputs->rom,scene.machine(),rate,cap);
+    for (unsigned rate:{100u,150u,200u,300u,400u}) for(unsigned cap:{0u,1u,2u}) option_case(inputs->rom,scene.machine(),rate,cap);
+    for (auto [rate,meseta]:{std::pair{100u,800u},std::pair{200u,800u},std::pair{400u,100u}})
+        for(unsigned cap:{0u,1u,2u}) option_case(inputs->rom,scene.machine(),rate,cap,meseta);
     return 0;
 } catch(const std::exception& e) {std::cerr<<e.what()<<"\n";return 1;} }

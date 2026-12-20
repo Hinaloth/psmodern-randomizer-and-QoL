@@ -5,6 +5,7 @@
 #include <atomic>
 #include <span>
 #include <fstream>
+#include <iostream>
 #include <stdexcept>
 #include <system_error>
 #ifdef _WIN32
@@ -312,8 +313,55 @@ std::optional<std::string> SaveStore::flush_automap(const Memory::CartridgeRam& 
         return "Automap write failed; retrying later and at the next save: "+automap_path().string()+": "+e.what();
     }
 }
+void SaveStore::load_times() {
+    if(times_loaded_)return;
+    ensure_lock();
+    times_loaded_=true;
+    try {
+        if(std::filesystem::exists(times_path()))
+            times_=parse_save_times(read_text_file(times_path(),save_times_max_bytes,"save times file"));
+    } catch(const std::exception& e) {
+        std::cerr<<"Ignoring unusable save times: "<<e.what()<<'\n';
+    }
+}
+
+std::array<std::string,game::dungeon::save_slots> SaveStore::slot_save_times(const Memory::CartridgeRam& image) {
+    load_times();
+    std::array<std::string,game::dungeon::save_slots> labels;
+    for(unsigned i=0;i<times_.size();++i) {
+        const auto& record=times_[i];
+        if(!record.digest.empty() && record.digest==saved_block_digest(image,i+1))
+            labels[i]=format_save_time(record.seconds);
+    }
+    return labels;
+}
+
+void SaveStore::stage_save_time(unsigned slot,SaveTime time) {
+    if(!slot || slot>times_.size() || time.digest.empty())return;
+    load_times();
+    times_[slot-1]=format_save_time(time.seconds).empty() ? SaveTime{} : std::move(time);
+    times_dirty_=true;
+    times_reported_=false;
+}
+
+// Called only after the corresponding SRAM is on disk. A clock failure
+// must never trigger the main save error dialog or another SRAM write.
+void SaveStore::flush_times(const Memory::CartridgeRam& image,bool retry_now) {
+    if(!times_dirty_ || (times_reported_ && !retry_now))return;
+    try {
+        for(unsigned i=0;i<times_.size();++i)
+            if(!times_[i].digest.empty() && times_[i].digest!=saved_block_digest(image,i+1))times_[i]={};
+        atomic_text(times_path(),write_save_times(times_));
+        times_dirty_=times_reported_=false;
+    } catch(const std::exception& e) {
+        if(!times_reported_)std::cerr<<"Save time write failed. Retrying on save or exit: "<<e.what()<<'\n';
+        times_reported_=true;
+    }
+}
+
 std::optional<std::string> SaveStore::flush(Memory& memory,bool retry_now) {
     const bool raw=retry_ || memory.cartridge_ram_dirty();
+    if (!raw) flush_times(memory.cartridge_ram(),retry_now);
     // Retry a visible settings-only Apply on explicit flush (exit or power cycle),
     // even when the game has made no SRAM writes since the failed directory sync.
     if(retry_now && !raw && durability_warning_) {
@@ -338,7 +386,9 @@ std::optional<std::string> SaveStore::flush(Memory& memory,bool retry_now) {
         if(!settings_blocked_)stage(memory.cartridge_ram(),preferences_);
         writer_(path_,memory.cartridge_ram());
         backup_done_=true;
-        memory.clear_cartridge_ram_dirty(); retry_=false; ++writes_; return map_error;
+        memory.clear_cartridge_ram_dirty(); retry_=false; ++writes_;
+        flush_times(memory.cartridge_ram(),retry_now);
+        return map_error;
     } catch (const std::exception& e) {
         return "Save write failed; retrying next frame: "+path_.string()+": "+e.what()+(map_error ? "\n"+*map_error : std::string());
     }

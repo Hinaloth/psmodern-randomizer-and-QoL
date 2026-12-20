@@ -26,7 +26,7 @@ struct WindowState {
     // The choice made in the window that asked the question now open.
     unsigned question_parent_row=0;
     bool equipping=false, shop_browse=false, spell_target=false;
-    std::array<std::string,5> save_names;
+    std::array<std::string,5> save_names,save_times;
     std::optional<WindowRows> field_rows;
     bool dialogue_active=false, shop_dialogue=false;
     bool paced_dialogue() const { return dialogue_active; }

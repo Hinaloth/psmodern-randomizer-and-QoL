@@ -1,9 +1,9 @@
 # PSModern - Project Status
 
-**Milestone 25 was completed and accepted on 2026-12-08.** US Rev-A can
-display the original Japanese game text and font from the player's Japanese
-cartridge dump. The shared language picker enables it in Enhanced windows.
-[Milestone 25 results](milestone-25-plan.md)
+**Milestone 26 was completed and accepted on 2026-12-20.** Players can
+choose battle meseta independently of experience. Enhanced shows the local
+date and time of the last save in each slot.
+[Milestone 26 results](milestone-26-plan.md)
 
 The latest published release, **1.10.2** (2026-12-10), ships Enhanced window
 and dialogue fixes found in a lifecycle audit on top of milestone 25, on
@@ -16,8 +16,8 @@ The whole game runs in C++ (milestone 14, see its [plan](milestone-14-plan.md)).
 The program has no Z80: interrupts are
 accepted in C++ at the exact instruction, and cartridge code that has no C++
 version stops the game with a message. The Z80 survives only in the tests, as
-the original that the C++ is compared with. Optional features include saved encounter and experience
-rates, a dungeon automap, session-only 2x/4x fast-forward, changeable
+the original that the C++ is compared with. Optional features include saved encounter,
+experience and battle meseta rates, a dungeon automap, session-only 2x/4x fast-forward, changeable
 controls, language selection, the Enhanced interface, a widescreen view and the Japanese cartridge's
 FM sound. Without saved settings, rates are original, the automap and
 widescreen are off, the sound is PSG and controls follow 0.2.0; acceleration
@@ -123,13 +123,12 @@ on both cartridges in the tests, one route each, without a stop.
   option off and kept with each saved game. FLOOR 1 is the lowest floor with an
   exit to the outside, FLOOR 2 and up above it, FLOOR B1 and down below it; other
   floors cannot be viewed.
-- **Options (off by default):** two flags after the ROM path, each a percentage
-  of the original (100 is the original game): `--encounter-rate` 0, 25, 50, 100
-  or 200 (how often random fights start, on the map and in dungeons; story and
-  fixed fights do not change) and `--experience-rate` 100, 200 or 400 (how much
-  experience each fight gives; a character still gains at most one level per
-  fight). Other values are refused; missing saved options use 100/100; explicit
-  flags override only their field.
+- **Rates:** `--encounter-rate` accepts 0, 25, 50, 100 or 200 percent and
+  affects random fights only. `--experience-rate` accepts 100, 150, 200,
+  300 or 400 percent. A character still gains at most one level per fight.
+  Battle money follows experience by default. `--meseta-rate` fixes it at
+  100, 200, 400 or 800 percent. Other money is unchanged. Each explicit
+  flag overrides only its own setting. New profiles use original rates.
 - **In-game options:** the Options shortcut (Escape or Y) opens the RPG-style
   categories during free exploration. Picture and sound groups widescreen,
   CRT TV and PSG/FM. Gameplay groups encounters, rewards, automap and game
@@ -143,8 +142,12 @@ on both cartridges in the tests, one route each, without a stop.
   and 2 read as widescreen off. The reader also imports play-test format 4,
   keeping all current preferences and dropping the retired switch. Format 5
   (FILL, 1.4.0) is written only while a record holds FILL; 1.3.2 and older
-  refuse it and start with default options. Battle meseta follows the experience rate;
-  other money is unchanged. Recording ignores the shortcuts and keeps no map
+  refuse it and start with default options. Format 6 adds Enhanced.
+  Format 7 is required when any retained record has a fixed meseta rate
+  or EXP at 150 or 300 percent. Release 1.10.2 rejects format 7.
+  The optional `.sav.times` file stores the last save time for each slot.
+  Enhanced shows a date only when the saved block matches that slot.
+  Recording ignores the shortcuts and tracks neither maps nor save times
   ([development](development.md#options), [automap](development.md#automap)).
 
 ## Architecture overview
@@ -334,7 +337,7 @@ the [per-recording census](coverage.md).
 - **The experience ceiling differs only with the option on.** The original can
   in principle stop a character's levelling at a total ceiling, but no
   sequence of battles reaches it ([original quirks](original-quirks.md)). With
-  experience at 200 or 400 PSModern keeps one level per fight, also for a
+  experience above 100 percent, PSModern keeps one level per fight, also for a
   character at the ceiling (Maintainer decision, 2026-11-11).
 - **Unreached code stops the game.** Cartridge code that no recording, probe
   or static walk reaches has no C++ version; if it ever runs, the game stops

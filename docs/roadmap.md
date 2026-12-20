@@ -5,7 +5,7 @@ with the maintainer on 2026-11-13; milestones 10 to 14 renumbered on
 2026-11-14.** It orders the stages of
 [design](design.md) section 8 and names what each needs; it starts nothing.
 The maintainer starts each milestone explicitly, and each gets its own plan.
-It was last revised when milestone 25 closed on 2026-12-08.
+It was last revised when milestone 26 closed on 2026-12-20.
 
 ## Done so far
 
@@ -36,6 +36,7 @@ It was last revised when milestone 25 closed on 2026-12-08.
 | [23](milestone-23-plan.md) | Import of the SMS Power! v2.6.1 French, French with added lore, Brazilian Portuguese, Spanish, Catalan and German scripts, with seventeen new letters, a scrolling Language list and the Enhanced interface's own text in each language |
 | [24](milestone-24-plan.md) | RPG-style Options, setup, start screen and SMS Power! installer, with a shared language picker and explicit Apply and Save actions |
 | [25](milestone-25-plan.md) | Original Japanese game text and kana in Enhanced windows on US Rev-A, read from the player's Japanese cartridge dump |
+| [26](milestone-26-plan.md) | Independent battle EXP and meseta rates and last save times in Enhanced windows |
 
 Releases: 0.1.0 (start screen, 2026-11-11), 0.2.0 (adds the automap,
 2026-11-12), 0.3.0 (adds the changeable controls, 2026-11-13), 0.4.0
@@ -72,7 +73,7 @@ audit on Windows, Android and macOS (2026-12-10).
 
 ## Next milestones
 
-Milestones 1 through 17 and 19 through 25 are complete. Milestone 18 was withdrawn.
+Milestones 1 through 17 and 19 through 26 are complete. Milestone 18 was withdrawn.
 
 Candidates left by milestone 23, none decided:
 

@@ -47,7 +47,8 @@ Turn on only what you want from the in-game **Options** menu (`Escape` or
 controller `Y` while exploring):
 
 - **Adjustable encounters & rewards:** scale random encounters (`0%` to `200%`)
-  and battle EXP / Meseta (`100%` to `400%`). Setting **25% encounters** and
+  and battle EXP (`100%` to `400%`). Battle meseta follows EXP by default
+  or can be set separately from `100%` to `800%`. Setting **25% encounters** and
   **400% EXP / Meseta** gives a pace similar to the Nintendo Switch SEGA AGES
   easy mode. Story and fixed fights never change.
 - **Dungeon automap:** press `M` (or controller `X`) inside a dungeon to view
@@ -156,8 +157,10 @@ copy). Pick **Play** (tap **1** on Android) on the start screen, or use
 ### Saves
 
 Saves use the original cartridge `.sav` format (compatible with Master System
-emulators) alongside a `.bak` backup and small companion files for options and
-dungeon maps. All languages and platforms share the same save format.
+emulators) alongside a `.bak` backup and small companion files for options,
+dungeon maps and save times. Enhanced shows the last save date and time per
+slot. Thanks to [neohyuga](https://github.com/neohyuga/psmodern) for the
+battle reward and save time contributions. All languages and platforms share the same save format.
 
 To move saves between Windows, macOS, and Android, close PSModern on both
 devices, back up the destination folder, and copy the files inside `shared/`:
