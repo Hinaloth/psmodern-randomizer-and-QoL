@@ -132,8 +132,9 @@ int main(int argc,char** argv) {
             const unsigned actual=machine.memory().read(0xc4e0)|(machine.memory().read(0xc4e1)<<8);
             probe::check(actual==std::min(65535u,total+award),"money must saturate at 65535");
         }
-        for(unsigned rate:{100u,200u,400u}) {
-            RoutineRegistry registry; game::register_battle_money_store(registry,game::Options{100,rate});
+        for(unsigned rate:{100u,150u,200u,300u,400u,800u}) {
+            const auto options=rate==800 ? game::Options{100,150,800} : game::Options{100,rate};
+            RoutineRegistry registry; game::register_battle_money_store(registry,options);
             Machine machine(rom->image);
             machine.cpu().sp.uint16_value=0xc100;
             for(unsigned reward=0;reward<65536;++reward) {

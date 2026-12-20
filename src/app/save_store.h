@@ -3,6 +3,7 @@
 #include "hw/memory.h"
 #include "rom/rom.h"
 #include "app/settings.h"
+#include "app/save_times.h"
 #include "app/automap_store.h"
 #include <filesystem>
 #include <functional>
@@ -61,13 +62,13 @@ public:
     // Apply: stores the routine options and the automap switch (the form
     // without the switch keeps the stored one).
     std::optional<std::string> choose(const game::Options& options,const Memory::CartridgeRam& image);
-    std::optional<std::string> choose(const game::Options& options,bool automap,const Memory::CartridgeRam& image);
-    std::optional<std::string> choose(const game::Options& options,bool automap,WidescreenMode widescreen,
+    std::optional<std::string> choose(const game::Options& options,AutomapMode automap,const Memory::CartridgeRam& image);
+    std::optional<std::string> choose(const game::Options& options,AutomapMode automap,WidescreenMode widescreen,
                                       InterfaceMode interface_preference,const Memory::CartridgeRam& image);
     InterfaceMode interface_preference() const { return interface_preference_; }
     const std::optional<std::string>& durability_warning() const { return durability_warning_; }
     const game::Options& preferences() const { return preferences_; }
-    bool automap_preference() const { return automap_preference_; }
+    AutomapMode automap_preference() const { return automap_preference_; }
     // REVEALED, the automap's third value: each floor shown whole. Requested
     // before choose() as the widescreen mode is; kept only with the automap on.
     bool revealed_map_preference() const { return automap_preference_ && revealed_preference_; }
@@ -107,6 +108,10 @@ public:
     // Stages a record (at 00:1D2D); it is written at the next flush, before
     // the cartridge image, with its own retry flag.
     void stage_automap(std::string digest,const game::Exploration& exploration);
+    std::filesystem::path times_path() const { auto p=path_;p+=".times";return p; }
+    void stage_save_time(unsigned slot,SaveTime time);
+    std::array<std::string,game::dungeon::save_slots> slot_save_times(const Memory::CartridgeRam& image);
+    bool save_times_pending() const { return times_dirty_; }
     bool automap_pending() const { return automap_dirty_; }
     std::uint64_t automap_writes() const { return automap_writes_; }
     // Failure retains the dirty state and a pending retry, even across power cycle.
@@ -136,7 +141,8 @@ private:
     SettingsWriter settings_writer_,automap_writer_;
     SettingsImage settings_;
     game::Options preferences_;
-    bool automap_preference_=false,revealed_preference_=false;
+    AutomapMode automap_preference_=false;
+    bool revealed_preference_=false;
     std::optional<bool> revealed_request_;
     bool door_keys_preference_=false;
     std::optional<bool> door_keys_request_;
@@ -148,6 +154,10 @@ private:
     std::optional<WidescreenMode> widescreen_request_;
     InterfaceMode interface_preference_=InterfaceMode::original;
     std::optional<std::string> durability_warning_;
+    void load_times();
+    void flush_times(const Memory::CartridgeRam& image,bool retry_now);
+    SaveTimes times_{};
+    bool times_loaded_=false,times_dirty_=false,times_reported_=false;
     AutomapImage automap_;
     std::optional<std::string> automap_warning_;
     bool automap_loaded_=false,automap_blocked_=false,automap_dirty_=false,automap_reported_=false,automap_backup_done_=false;

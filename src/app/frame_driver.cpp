@@ -12,6 +12,7 @@
 #include "app/automap_store.h"
 #include <stdexcept>
 #include <algorithm>
+#include <ctime>
 
 namespace psmodern::app {
 namespace {
@@ -69,7 +70,7 @@ AppArguments parse_app_arguments(int argc,const char* const* argv) {
     result.overrides=flags.overrides();
     return result;
 }
-// Milestone 26: the randomizer session reads and writes the game's RAM.
+// Randomizer: the randomizer session reads and writes the game's RAM.
 struct MachineRam : rando::Ram {
     Machine& m;
     explicit MachineRam(Machine& machine):m(machine) {}
@@ -259,6 +260,26 @@ void FrameDriver::commit_language() noexcept {
         prepared_language_.reset();
     }
 }
+game::MapView FrameDriver::current_map() const {
+    namespace dungeon=game::dungeon;
+    const auto floor=machine_->peek(dungeon::floor);
+    game::DungeonLayout layout{};
+    for(unsigned i=0;i<layout.size();++i)layout[i]=machine_->peek(static_cast<std::uint16_t>(dungeon::layout+i));
+    std::array<std::uint8_t,dungeon::game_block_bytes> block{};
+    for(unsigned i=0;i<block.size();++i)block[i]=machine_->peek(static_cast<std::uint16_t>(dungeon::game_block+i));
+    return game::build_view(*tables_,tracker_->exploration().floors[floor],floor,layout,
+        machine_->peek(dungeon::position),static_cast<std::uint8_t>(machine_->peek(dungeon::facing)&3),block,
+        store_.revealed_map_preference(),store_.fake_walls_preference(),store_.pitfalls_preference());
+}
+
+std::optional<game::MapView> FrameDriver::side_map() const {
+    namespace dungeon=game::dungeon;
+    if(automap_.value!=AutomapMode::side || !tracker_ || !walk_floor_ || menu_active_ ||
+       machine_->peek(dungeon::game_mode)!=dungeon::dungeon_mode ||
+       *walk_floor_>=dungeon::floor_count || machine_->peek(dungeon::floor)!=*walk_floor_ || machine_->peek(0xc212))return {};
+    return current_map();
+}
+
 // Passive: reads the machine with peek at native instructions of bank 0 and
 // never writes machine state.
 void FrameDriver::track(std::uint16_t pc) {
@@ -268,6 +289,11 @@ void FrameDriver::track(std::uint16_t pc) {
         for(unsigned i=0;i<bytes.size();++i)bytes[i]=machine_->peek(static_cast<std::uint16_t>(dungeon::game_block+i));
         return bytes;
     };
+    // Keep the panel through the animation waits between samples. A
+    // native window or a scene dispatch ends that walk until a fresh sample.
+    if(walk_floor_ && (pc==0x0085 || pc==0x1be1 || game::retro_window_entry(pc) ||
+       (pc==0x00af && machine_->peek(dungeon::game_mode)!=dungeon::dungeon_mode)))
+        walk_floor_.reset();
     if(pc==dungeon::sample.address) {
         // 00:0F48 lies in the dungeon pass (00:0F3C), which the main loop
         // dispatches on the mode's low five bits; only a mode of exactly 0Bh
@@ -277,8 +303,16 @@ void FrameDriver::track(std::uint16_t pc) {
             static_cast<std::uint8_t>(machine_->peek(dungeon::facing)&3),{}};
         for(unsigned i=0;i<sample.layout.size();++i)sample.layout[i]=machine_->peek(static_cast<std::uint16_t>(dungeon::layout+i));
         tracker_->observe(sample);
+        walk_floor_=sample.floor;
         log({MapEvent::Kind::sample,machine_->cycles(),sample.floor,sample.cell,sample.facing});
     } else if(pc==dungeon::after_save.address) {
+        // 00:1D2B just wrote the used flag through HL. Hash the actual
+        // slot, including when it is identical to another saved game.
+        const auto flag=machine_->cpu().hl.uint16_value;
+        if(flag>=0x8201 && flag<=0x8205) {
+            const unsigned slot=flag-0x8200;
+            observed_save_.emplace(slot,SaveTime{saved_block_digest(machine_->memory().cartridge_ram(),slot),std::time(nullptr)});
+        }
         auto digest=automap_digest(block());
         store_.stage_automap(digest,tracker_->exploration());
         log({MapEvent::Kind::stage,machine_->cycles(),0,0,0,std::move(digest)});
@@ -303,10 +337,10 @@ std::optional<std::string> FrameDriver::choose_options(const game::Options& opti
     if(auto error=store_.choose(options,machine_->memory().cartridge_ram()))return error;
     chosen_=options;return {};
 }
-std::optional<std::string> FrameDriver::choose_options(const game::Options& options,bool automap,WidescreenMode widescreen) {
+std::optional<std::string> FrameDriver::choose_options(const game::Options& options,AutomapMode automap,WidescreenMode widescreen) {
     return choose_options(options,automap,widescreen,store_.interface_preference());
 }
-std::optional<std::string> FrameDriver::choose_options(const game::Options& options,bool automap,WidescreenMode widescreen,
+std::optional<std::string> FrameDriver::choose_options(const game::Options& options,AutomapMode automap,WidescreenMode widescreen,
                                                       InterfaceMode interface_preference) {
     if(options_restricted())return "Settings cannot change while recording.";
     // Enhanced chosen in an Options hold: its storage exists before the save.
@@ -315,7 +349,7 @@ std::optional<std::string> FrameDriver::choose_options(const game::Options& opti
     if(auto error=store_.choose(options,automap,widescreen,interface_preference,machine_->memory().cartridge_ram()))return error;
     chosen_=options;automap_=automap;return {};
 }
-std::optional<std::string> FrameDriver::choose_options(const game::Options& options,bool automap) {
+std::optional<std::string> FrameDriver::choose_options(const game::Options& options,AutomapMode automap) {
     if(options_restricted())return "Settings cannot change while recording.";
     if(auto error=store_.choose(options,automap,machine_->memory().cartridge_ram()))return error;
     chosen_=options;automap_=automap;return {};
@@ -453,14 +487,18 @@ std::optional<std::uint16_t> FrameDriver::observe_enhanced_entry(std::uint16_t p
             retro_windows_.clear_dialogue();
             retro_text_.clear_dialogue();
         }
-        if (game::retro_window_entry(pc)) retro_windows_.observe(*machine_,pc);
+        if (game::retro_window_entry(pc)) {
+            retro_windows_.observe(*machine_,pc);
+            if (tracker_ && (pc==0x39a5 || pc==0x39b1))
+                retro_windows_.save_times=store_.slot_save_times(machine_->memory().cartridge_ram());
+        }
         const retro::ScopedJapaneseFont japanese_font(japanese_ ? &japanese_data_->font : nullptr);
         if (auto resume=retro_text_.observe(*machine_,pc,retro_windows_)) return resume;
     }
     return std::nullopt;
 }
 
-// Milestone 26: the session's calls (a companion's join, 00:16F1) start a
+// Randomizer: the session's calls (a companion's join, 00:16F1) start a
 // bank-0 routine by redirecting the PC, and the machine does not show a
 // redirected entry to the hook. The Enhanced interface is shown it here, as
 // if the game had called it.
@@ -527,6 +565,9 @@ FrameOutput FrameDriver::run(const FrameInput& input,bool last_in_batch) {
             if (memory.mapping(sp).kind==Memory::Kind::ram &&
                 memory.mapping(static_cast<std::uint16_t>(sp+1)).kind==Memory::Kind::ram) {
                 const auto ret=static_cast<std::uint16_t>(machine_->peek(sp)|(machine_->peek(static_cast<std::uint16_t>(sp+1))<<8));
+                // The first drop wait (01:6640) precedes the floor change.
+                // Stop showing the old floor as soon as the fall begins.
+                if(ret==0x6643)walk_floor_.reset();
                 walking_update_=false;
                 if (menu_request_ && ret!=*menu_request_) menu_request_.reset();
                 if(ret==0x0b14 || ret==0x0f48) { exploration_wait_=ret;exploration_sp_=sp; }
@@ -682,7 +723,7 @@ FrameOutput FrameDriver::run(const FrameInput& input,bool last_in_batch) {
                 }
             }
         }
-        // Milestone 26: a message starting through 01:575A may be a hint
+        // Randomizer: a message starting through 01:575A may be a hint
         // person's telling, which repeats their hint.
         if (rando_ && pc==0x575a && mapping==Memory::Mapping{Memory::Kind::rom,1} && !machine_->depth())
         {
@@ -815,7 +856,7 @@ FrameOutput FrameDriver::run(const FrameInput& input,bool last_in_batch) {
                 return back;
             }
         }
-        // Milestone 26: a story gift or a dungeon seller adds its item with
+        // Randomizer: a story gift or a dungeon seller adds its item with
         // 00:279F after the person's own words, which name the original item.
         // In a seed a note names the item that arrives (C2C4, what 00:279F
         // stores); the game runs on untouched. A chest, a buried item and a
@@ -828,7 +869,7 @@ FrameOutput FrameDriver::run(const FrameInput& input,bool last_in_batch) {
                     rando_notices_.push_back({std::move(*note),false});
             }
         }
-        // Milestone 26: a shop will not sell an item the party already
+        // Randomizer: a shop will not sell an item the party already
         // carries and can never give up. The answer becomes button 1, leaving
         // the list (the shop's own goodbye, no money taken), and the
         // session's notice says why.
@@ -890,22 +931,14 @@ FrameOutput FrameDriver::run(const FrameInput& input,bool last_in_batch) {
                 if(requested_purpose_==HostMenu::map) {
                     // Built once from the state at the wait, before the native
                     // field menu runs (it changes nothing the view reads).
-                    namespace dungeon=game::dungeon;
-                    const auto floor=machine_->peek(dungeon::floor);
-                    game::DungeonLayout layout{};
-                    for(unsigned i=0;i<layout.size();++i)layout[i]=machine_->peek(static_cast<std::uint16_t>(dungeon::layout+i));
-                    std::array<std::uint8_t,dungeon::game_block_bytes> block{};
-                    for(unsigned i=0;i<block.size();++i)block[i]=machine_->peek(static_cast<std::uint16_t>(dungeon::game_block+i));
-                    map_view_=game::build_view(*tables_,tracker_->exploration().floors[floor],floor,layout,
-                        machine_->peek(dungeon::position),static_cast<std::uint8_t>(machine_->peek(dungeon::facing)&3),block,
-                        store_.revealed_map_preference(),store_.fake_walls_preference(),store_.pitfalls_preference());
+                    map_view_=current_map();
                 }
                 memory.write(lo,pc&0xff);memory.write(hi,pc>>8);cpu.sp.uint16_value=lo;
                 menu_active_=true;menu_closing_=menu_cancel_seen_=false;menu_purpose_=requested_purpose_;
                 return 0x1be1;
             }
         }
-        // Milestone 26: the seed's deliveries, at the same proven wait as a
+        // Randomizer: the seed's deliveries, at the same proven wait as a
         // host menu, never while one is requested or open.
         if (rando_ && walking_return && !rando_call_ && !menu_active_ && !menu_request_ &&
             sp==static_cast<std::uint16_t>(exploration_sp_+2) && machine_->peek(0xc202)==(pc==0x0b14 ? 9 : 11) &&
@@ -1038,7 +1071,8 @@ FrameOutput FrameDriver::run(const FrameInput& input,bool last_in_batch) {
         // The save file holds the cartridge RAM as it is at the frame end; a
         // write after it is the next frame's. The dirty flag is the host's
         // bookkeeping (like the sound queues taken above), not game state.
-        if(machine_->memory().cartridge_ram_dirty() || store_.flush_pending()) {
+        if(observed_save_ || machine_->memory().cartridge_ram_dirty() || store_.flush_pending()) {
+            latch_save_time();
             saved=machine_->memory();machine_->memory().clear_cartridge_ram_dirty();
         }
         if(frame_probe_)frame_probe_(*machine_);
@@ -1059,10 +1093,16 @@ FrameOutput FrameDriver::run(const FrameInput& input,bool last_in_batch) {
         save_error=store_.flush(*saved);
         // A frame-end image the store could not write yet (a failed write
         // waiting for its retry) is kept for a stop before the next one.
-        if(saved->cartridge_ram_dirty() || store_.flush_pending())unwritten_=std::move(saved);
+        if(saved->cartridge_ram_dirty() || store_.flush_pending() || store_.save_times_pending())
+            unwritten_=std::move(saved);
         else unwritten_.reset();
     }
     return {std::move(writes),std::move(samples),std::move(save_error),std::move(playback),std::move(audio_error),playback_period};
+}
+void FrameDriver::latch_save_time() {
+    if(!observed_save_)return;
+    store_.stage_save_time(observed_save_->first,std::move(observed_save_->second));
+    observed_save_.reset();
 }
 // The two exits save different points on purpose (review R3 L3). A normal
 // exit (or a power cycle) saves the machine as it is: the last frame end plus
@@ -1071,17 +1111,22 @@ FrameOutput FrameDriver::run(const FrameInput& input,bool last_in_batch) {
 // consistent point of the same run. A stop saves the image of the last frame
 // end instead, since the stopped frame did not complete.
 std::optional<std::string> FrameDriver::flush() {
-    if(!stopped_)return store_.flush(machine_->memory(),true);
+    if(!stopped_) {
+        latch_save_time();
+        return store_.flush(machine_->memory(),true);
+    }
     return unwritten_ ? store_.flush(*unwritten_,true) : std::nullopt;
 }
 std::optional<std::string> FrameDriver::power_cycle() {
     if(stopped_)throw std::logic_error("The game stopped; the session cannot continue.");
     if(menu_active_ || menu_request_)return "Power cycle is unavailable while a host menu is open.";
-    auto error=flush();unwritten_.reset();
+    auto error=flush();
+    if(store_.save_times_pending())unwritten_=machine_->memory();
+    else unwritten_.reset();
     reset_retro();
     retro_shown_={};
     machine_=std::make_unique<Machine>(rom_,machine_->memory().cartridge_ram());
-    walking_update_=false;exploration_wait_.reset();menu_request_.reset();menu_active_=menu_closing_=menu_cancel_seen_=false;
+    walk_floor_.reset();walking_update_=false;exploration_wait_.reset();menu_request_.reset();menu_active_=menu_closing_=menu_cancel_seen_=false;
     tempo_audio_.reset();audio_failed_=tempo_consumed_tick_=false;sound_request_.reset();speed_=1;
     reset_fm();
     if(tracker_) { tracker_->reset();log({MapEvent::Kind::reset,0}); }

@@ -171,7 +171,7 @@ void WindowState::include_early_menu_rows(const WindowState& latest,std::uint64_
     if (first_row(Window::equipment)) equipment_member=latest.equipment_member;
     if (first_row(Window::status)) status_member=latest.status_member;
     if (first_row(Window::actions)) item_row=latest.item_row;
-    if (first_row(Window::saves)) save_names=latest.save_names;
+    if (first_row(Window::saves)) { save_names=latest.save_names;save_times=latest.save_times; }
     if (!show(Window::member) && !show(Window::battle_member)) {
         equipping=false;
         spell_target=false;

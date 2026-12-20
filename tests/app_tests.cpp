@@ -575,6 +575,58 @@ void hooks_at_depth() {
     }
     check(refused,"the menu cancel hook ran inside a nested delivery");
 }
+void save_time_files() {
+    Temporary t;
+    Memory m(program());
+    m.write(0xfffc,8);
+    m.write(0x8201,1);m.write(0x8205,1);
+    m.write(0x8400,11);m.write(0x9400,11);
+    const auto& image=m.cartridge_ram();
+    const auto digest=saved_block_digest(image,1);
+    check(!digest.empty() && digest==saved_block_digest(image,5),"identical saved blocks");
+    check(saved_block_digest(image,2).empty() && saved_block_digest(image,0).empty() &&
+          saved_block_digest(image,6).empty(),"unused and invalid slots");
+    const auto first=format_save_time(1700000000),last=format_save_time(1720000000);
+    check(first.size()==16 && first!=last && format_save_time(-1).empty() && format_save_time(999999999999LL).empty(),"valid local date range");
+    const std::string head="psmodern-save-times 1\n",row="1 "+digest+" 1700000000\n";
+    for(const auto& text:{std::string(),std::string(1025,'x'),head+row+row,head+"0 "+digest+" 1\n",
+             head+"6 "+digest+" 1\n",head+"1 "+digest+" 999999999999\n",head+"1 "+digest+" 34x\n",
+             head+"1 "+std::string(64,'z')+" 1700000000\n"})
+        refuses([&]{parse_save_times(text);},"invalid times refused");
+    {
+        bool fail=true;
+        SaveStore store(t.path,RomVersion::us_rev_a,[&](const auto& path,const auto& bytes) {
+            if(fail)throw std::runtime_error("injected cartridge failure");
+            atomic_save(path,bytes);
+        });
+        check(store.slot_save_times(image)[0].empty(),"imported slot has no time");
+        store.stage_save_time(1,{digest,1700000000});
+        store.stage_save_time(5,{digest,1720000000});
+        check(store.flush(m) && !std::filesystem::exists(store.times_path()),"never publish time before cartridge");
+        fail=false;
+        std::filesystem::create_directory(store.times_path());
+        check(!store.flush(m) && store.load()==image && !m.cartridge_ram_dirty() && store.save_times_pending() &&
+              !store.flush_pending(),"optional metadata failure leaves the cartridge saved");
+        std::filesystem::remove(store.times_path());
+        check(!store.flush(m,true) && !store.save_times_pending() && store.writes()==1,"explicit clean retry only writes times");
+    }
+    {
+        SaveStore store(t.path,RomVersion::us_rev_a);
+        auto labels=store.slot_save_times(store.load());
+        check(labels[0]==first && labels[4]==last && labels[1].empty(),"same bytes retain independent times after restart");
+        auto imported=image;imported[0x7ff]++;imported[0x205]=0;
+        labels=store.slot_save_times(imported);
+        check(labels[0].empty() && labels[4].empty(),"changed and deleted slots lose their times");
+        store.stage_save_time(1,{digest,1730000000});
+        check(!store.flush(m,true) && store.writes()==0,"identical overwrite can replace only metadata");
+        auto saved=parse_save_times(read_text_file(store.times_path(),save_times_max_bytes,"times"));
+        check(saved[0].seconds==1730000000 && saved[4].seconds==1720000000,"overwrite one identical slot");
+        atomic_text(store.times_path(),"garbage");
+    }
+    SaveStore store(t.path,RomVersion::us_rev_a);
+    check(store.slot_save_times(store.load())[0].empty(),"bad metadata never blocks loading");
+}
+
 // <save>.automap beside the save: write order, pruning, backup and every
 // failure case, with real temporary files and no ROM.
 void automap_files() {
@@ -1043,11 +1095,14 @@ void flags() {
     }
     check(original.options==game::Options{} && !original.record_path && original.rom=="game.sms","no flags means original");
     for (const auto* value:{"0","25","50","100","200"}) check(parse({"--encounter-rate",value}).options.encounter_percent==std::stoul(value),"encounter values");
-    for (const auto* value:{"100","200","400"}) check(parse({"--experience-rate",value}).options.experience_percent==std::stoul(value),"experience values");
+    for (const auto* value:{"100","150","200","300","400"}) check(parse({"--experience-rate",value}).options.experience_percent==std::stoul(value),"experience values");
+    for (const auto* value:{"100","200","400","800"}) check(parse({"--meseta-rate",value}).options.meseta_percent==std::stoul(value),"meseta values");
+    check(parse({"--experience-rate","400"}).options.meseta_percent==game::meseta_follows_experience,"meseta follows experience without its flag");
+    check(game::meseta_rate(parse({"--experience-rate","200","--meseta-rate","800"}).options)==800,"meseta flag sets meseta apart");
     const auto both=parse({"--experience-rate","400","--encounter-rate","50"});
     check(both.options==game::Options{50,400},"both flags, any order");
     check(parse({"--encounter-rate","050"}).options.encounter_percent==50,"leading zeros are plain digits");
-    for (const auto* flag:{"--encounter-rate","--experience-rate"}) {
+    for (const auto* flag:{"--encounter-rate","--experience-rate","--meseta-rate"}) {
         rejects({flag},"needs a value");
         for (const auto* bad:{"","-5","+5","5%","1.5"," 50","50 ","abc","0x10","--record"}) rejects({flag,bad},"whole number of percent");
         rejects({flag,"99999999999999999999999"},"percent, got");
@@ -1057,7 +1112,8 @@ void flags() {
     }
     // Values that used to be accepted (ranges) are refused, with the allowed values in the message.
     for (const auto* old:{"1","24","26","99","101","150","400","401"}) rejects({"--encounter-rate",old},"must be one of 0, 25, 50, 100 or 200 percent");
-    for (const auto* old:{"0","25","50","99","101","300","1000","1001"}) rejects({"--experience-rate",old},"must be one of 100, 200 or 400 percent");
+    for (const auto* old:{"0","25","50","99","101","250","1000","1001"}) rejects({"--experience-rate",old},"must be one of 100, 150, 200, 300 or 400 percent");
+    for (const auto* old:{"0","50","150","300","1000","1600"}) rejects({"--meseta-rate",old},"must be one of 100, 200, 400 or 800 percent");
     rejects({"--bug-fixes","on"},"Usage:");
     rejects({"--bogus"},"Usage:");
     // Milestone 14: --no-routines (the game on the Z80 core) is gone; it is an
@@ -1075,6 +1131,8 @@ void flags() {
         check(same.options==game::Options{} && same.record_path==std::filesystem::path("out.psrec"),"explicit 100 with refused combinations");
     }
     check(parse({"--encounter-rate","100","--experience-rate","100"}).options==original.options,"explicit 100 equals no flags");
+    rejects({"--record","out.psrec","--meseta-rate","800"},"cannot be combined with --record");
+    check(game::original_mode(parse({"--record","out.psrec","--meseta-rate","100"}).options),"explicit meseta 100 is original mode");
     // Options reach registration: the driver passes them on, so a value outside its range is refused there.
     Temporary folder;
     refuses([&] { FrameDriver(program(),SaveStore(folder.path,RomVersion::us_rev_a),game::Options{100,0}); },"driver validates options");
@@ -1097,7 +1155,7 @@ int main() {
     // The authored programs' code that no test renders runs on the oracle's core.
     oracle::Scaffold scaffold;
     try { colours(); scaling(); canvas_windows(); compositing(); inputs(); saves(); backups(); driver(); flags(); guard(); observed_segments();
-        frame_end_save(); game_stop(); hooks_at_depth(); automap_files(); unavailable_fm(); resampling(); speed_indicator(); pacing(); screen_pacing();
+        frame_end_save(); game_stop(); hooks_at_depth(); save_time_files(); automap_files(); unavailable_fm(); resampling(); speed_indicator(); pacing(); screen_pacing();
         std::cout<<"App test groups passed (no SDL or ROM).\n"; return 0;
     } catch (const std::exception& e) { std::cerr<<e.what()<<'\n'; return 1; }
 }

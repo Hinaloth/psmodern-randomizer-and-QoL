@@ -132,12 +132,12 @@ namespace {
 using retro::text;
 using namespace settings_style;
 
-enum class Setting { encounters,rewards,map,widescreen,windows,sound,crt,save,door_keys,cursor,hover,fake_walls,pitfalls };
-constexpr std::array gameplay{Setting::encounters,Setting::rewards,Setting::map,Setting::windows,Setting::save};
+enum class Setting { encounters,rewards,meseta,map,widescreen,windows,sound,crt,save,door_keys,cursor,hover,revealed,fake_walls,pitfalls };
+constexpr std::array gameplay{Setting::encounters,Setting::rewards,Setting::meseta,Setting::map,Setting::windows,Setting::save};
 constexpr std::array picture_sound{Setting::widescreen,Setting::crt,Setting::sound,Setting::save};
 // Quality of life (the randomizer branch), a fifth category before Controls,
 // which stays last (up from the first category still reaches it).
-constexpr std::array quality{Setting::door_keys,Setting::cursor,Setting::hover,Setting::fake_walls,Setting::pitfalls,Setting::save};
+constexpr std::array quality{Setting::door_keys,Setting::cursor,Setting::hover,Setting::revealed,Setting::fake_walls,Setting::pitfalls,Setting::save};
 constexpr unsigned categories=5;
 std::span<const Setting> rows(OptionsPage page) {
     if(page==OptionsPage::gameplay)return gameplay;
@@ -160,7 +160,8 @@ std::string_view category_help(unsigned index,Language language) {
 std::string_view label(Setting row,Language language) {
     switch(row) {
     case Setting::encounters:return localized(language,"Random encounters","Encontros aleatórios");
-    case Setting::rewards:return localized(language,"Experience and meseta","Experiência e meseta");
+    case Setting::rewards:return localized(language,"Experience","Experiência");
+    case Setting::meseta:return localized(language,"Meseta","Meseta");
     case Setting::map:return localized(language,"Automap","Automapa");
     case Setting::widescreen:return localized(language,"Widescreen","Tela larga");
     case Setting::windows:return localized(language,"Game windows","Janelas do jogo");
@@ -170,6 +171,7 @@ std::string_view label(Setting row,Language language) {
     case Setting::door_keys:return localized(language,"Door keys","Chaves das portas");
     case Setting::cursor:return localized(language,"Menu cursor","Cursor dos menus");
     case Setting::hover:return localized(language,"Hover button","Botão do Hovercraft");
+    case Setting::revealed:return localized(language,"Revealed map","Mapa revelado");
     case Setting::fake_walls:return localized(language,"Fake walls","Paredes falsas");
     case Setting::pitfalls:return localized(language,"Pitfalls","Alçapões");
     }
@@ -178,8 +180,9 @@ std::string_view label(Setting row,Language language) {
 std::string_view help(Setting row,Language language,bool script,SoundAvailability sound) {
     switch(row) {
     case Setting::encounters:return localized(language,"100% is the cartridge rate.\n0% turns off random encounters.","100% é a frequência do cartucho.\n0% desliga os encontros aleatórios.");
-    case Setting::rewards:return localized(language,"Experience and meseta per fight.\n100% is the cartridge rate.","Experiência e meseta por combate.\n100% é o valor do cartucho.");
-    case Setting::map:return localized(language,"Shows explored parts of a dungeon; Revealed\nshows each floor whole. Map button opens it.","Mostra as partes já exploradas; Revelado\nmostra o andar inteiro. Botão do mapa abre.");
+    case Setting::rewards:return localized(language,"Experience per fight.\n100% is the cartridge rate.","Experiência por combate.\n100% é o valor do cartucho.");
+    case Setting::meseta:return localized(language,"Battle money. Choose a fixed rate\nor match experience.","Dinheiro por combate. Taxa fixa\nou igual à experiência.");
+    case Setting::map:return localized(language,"Map opens the dungeon map.\nSide adds a panel in widescreen.","Use Mapa para ver a masmorra.\nLateral inclui painel em tela larga.");
     case Setting::widescreen:return localized(language,"Shows more of towns and maps.\nFill reaches the edges with smoothing.","Amplia a vista em cidades e no mapa.\nPreencher suaviza a imagem até a borda.");
     case Setting::windows:
         return script ? localized(language,"The selected language uses Enhanced\nwhile it is active.","O idioma selecionado requer\nas janelas Aprimoradas.")
@@ -193,8 +196,9 @@ std::string_view help(Setting row,Language language,bool script,SoundAvailabilit
     case Setting::door_keys:return localized(language,"Facing a locked or magic door, a button\nopens it when the bag holds its key.","Diante de porta trancada ou mágica, um\nbotão a abre se a chave está na bolsa.");
     case Setting::cursor:return localized(language,"Menus open where you left their cursor,\nnot on the top line. Off is the original.","Os menus abrem onde o cursor ficou,\nnão no topo. Desligado é o original.");
     case Setting::hover:return localized(language,"On the world map, facing water a button\nboards the Hovercraft; facing land, leaves it.","No mapa, de frente para a água um botão\nembarca no Hovercraft; para a terra, desce.");
+    case Setting::revealed:return localized(language,"With the automap on, it shows each\ndungeon floor whole.","Com o automapa ligado, mostra cada\nandar da masmorra inteiro.");
     case Setting::fake_walls:return localized(language,"The automap hatches a fake wall you saw;\nwalking through it shows the passage.","O automapa hachura uma parede falsa vista;\nao atravessá-la, mostra a passagem.");
-    case Setting::pitfalls:return localized(language,"The automap shows a pitfall before you\nfall in (with Revealed, every one).","O automapa mostra um alçapão antes da\nqueda (com o Revelado, todos).");
+    case Setting::pitfalls:return localized(language,"The automap shows a pitfall before you\nfall in (with Revealed map, every one).","O automapa mostra um alçapão antes da\nqueda (com o Mapa revelado, todos).");
     }
     return {};
 }
@@ -203,12 +207,16 @@ std::string value(Setting row,const OptionsValues& draft,Language language,bool 
     switch(row) {
     case Setting::encounters:return std::to_string(draft.rates.encounter_percent)+"%";
     case Setting::rewards:return std::to_string(draft.rates.experience_percent)+"%";
-    case Setting::map:
-        if(draft.automap && draft.revealed_map)return std::string(localized(language,"Revealed","Revelado"));
-        return std::string(on_off(draft.automap));
+    case Setting::meseta:
+        if(draft.rates.meseta_percent==game::meseta_follows_experience)
+            return std::string(localized(language,"Same as EXP","Igual à EXP"))+" ("+std::to_string(draft.rates.experience_percent)+"%)";
+        return std::to_string(draft.rates.meseta_percent)+"%";
+    case Setting::map:return std::string(draft.automap.value==AutomapMode::side ? localized(language,"Side","Lateral") :
+        draft.automap ? localized(language,"Button","Botão") : on_off(false));
     case Setting::door_keys:return std::string(on_off(draft.door_keys));
     case Setting::cursor:return draft.remember_cursor ? std::string(localized(language,"Remembered","Lembrado")) : "Original";
     case Setting::hover:return std::string(on_off(draft.hover_button));
+    case Setting::revealed:return std::string(on_off(draft.revealed_map));
     case Setting::fake_walls:return std::string(on_off(draft.fake_walls));
     case Setting::pitfalls:return std::string(on_off(draft.pitfalls));
     case Setting::widescreen:
@@ -229,6 +237,15 @@ std::string value(Setting row,const OptionsValues& draft,Language language,bool 
     return {};
 }
 unsigned cycle(unsigned index,unsigned count,bool next) { return (index+(next ? 1 : count-1))%count; }
+// Same as Experience, then the meseta choices.
+void change_meseta(unsigned& rate,bool next) {
+    const auto& c=game::meseta_percent_choices;
+    const unsigned count=static_cast<unsigned>(c.count)+1;
+    unsigned at=0;
+    for(unsigned i=0;i<c.count;++i) if(c.values[i]==rate) at=i+1;
+    at=next ? (at+1)%count : (at+count-1)%count;
+    rate=at ? c.values[at-1] : game::meseta_follows_experience;
+}
 void change_rate(unsigned& rate,const game::PercentChoices& choices,bool next) {
     unsigned index=0;
     while(index<choices.count && choices.values[index]!=rate)++index;
@@ -342,16 +359,12 @@ MenuAction OptionsMenu::update(const MenuInput& input,double now) {
     switch(setting) {
     case Setting::encounters:change_rate(draft_.rates.encounter_percent,game::encounter_percent_choices,next);break;
     case Setting::rewards:change_rate(draft_.rates.experience_percent,game::experience_percent_choices,next);break;
-    case Setting::map: {
-        // Off, On, Revealed (each floor whole).
-        const unsigned now=!draft_.automap ? 0 : draft_.revealed_map ? 2 : 1;
-        const unsigned to=cycle(now,3,next);
-        draft_.automap=to!=0;draft_.revealed_map=to==2;
-        break;
-    }
+    case Setting::meseta:change_meseta(draft_.rates.meseta_percent,next);break;
+    case Setting::map:draft_.automap=static_cast<AutomapMode::Value>(cycle(draft_.automap.value,3,next));break;
     case Setting::door_keys:draft_.door_keys=!draft_.door_keys;break;
     case Setting::cursor:draft_.remember_cursor=!draft_.remember_cursor;break;
     case Setting::hover:draft_.hover_button=!draft_.hover_button;break;
+    case Setting::revealed:draft_.revealed_map=!draft_.revealed_map;break;
     case Setting::fake_walls:draft_.fake_walls=!draft_.fake_walls;break;
     case Setting::pitfalls:draft_.pitfalls=!draft_.pitfalls;break;
     case Setting::widescreen:draft_.widescreen=static_cast<WidescreenMode>(cycle(unsigned(draft_.widescreen),3,next));break;
@@ -384,16 +397,16 @@ void OptionsMenu::render(std::span<std::uint32_t> pixels,Language language) cons
     } else {
         const auto visible_rows=rows(page_);
         const bool script=uses_enhanced_text(language_);
-        // Six or seven rows (Quality of life) sit closer together to keep the
-        // help clear.
-        const int step=visible_rows.size()<=5 ? 19 : visible_rows.size()==6 ? 16 : 14;
+        // Seven or eight rows (Quality of life) sit closer together to keep
+        // the help clear.
+        const int spacing=visible_rows.size()<=5 ? 19 : visible_rows.size()==6 ? 16 : visible_rows.size()==7 ? 14 : 12;
         for(unsigned i=0;i<visible_rows.size();++i) {
-            const int y=34+step*int(i);
+            const int y=34+spacing*int(i);
             if(i==selected_)highlight(pixels,y);
             const auto setting=visible_rows[i];
             text(pixels,25,y,label(setting,language),i==selected_ ? gold : retro::white);
             text(pixels,231,y,value(setting,draft_,language,script,sound_availability_),muted,retro::Align::right);
-            if(i+1<visible_rows.size())retro::divider(pixels,19,y+(step==19 ? 13 : step-4),218,rule);
+            if(i+1<visible_rows.size())retro::divider(pixels,19,y+(spacing==19 ? 13 : spacing-4),218,rule);
         }
         retro::divider(pixels,18,127,220,edge);
         paragraph(pixels,135,help(visible_rows[selected_],language,script,sound_availability_));

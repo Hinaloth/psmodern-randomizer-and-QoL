@@ -76,7 +76,8 @@ for this project's organization and workflow.
     release.
   - **Adjustable random encounters**, including turning them **off**.
   - **Automap** in the dungeons: a map screen, opened by a button, of the
-    explored part of the current floor (see 5.3).
+    explored part of the current floor. Side also shows it live beside
+    the dungeon when space allows (see 5.3).
   - **Real widescreen** on the **world map, in towns and in the spaceship
     flight between planets**, showing more of the area with the existing
     graphics.
@@ -92,8 +93,9 @@ for this project's organization and workflow.
 ### Non-goals
 
 - **No new art.** The automap screen uses 8x8 icons for the party, chests, stairs,
-  exits, doors and pitfalls (maintainer decision, 2026-11-11). The plain,
-  locked and magic doors share one drawing in three colours. The enhanced
+  exits, doors and pitfalls (maintainer decision, 2026-11-11). On 2026-12-20 the
+  maintainer approved Radar with ten colored symbols, distinct door
+  designs and compact 5x5 and 4x4 versions for the side panel. The enhanced
   interface also uses a proportional bitmap font
   in a 10-pixel cell, including Portuguese accents and typographic punctuation
   (maintainer decision, 2026-11-28). Seventeen letters for the imported
@@ -271,9 +273,11 @@ verifiable milestones.
 The automap reads the floor, position, facing and layout the original keeps
 in work RAM, and the object and exit tables of the player's ROM, at native
 points the original passes, and tracking changes nothing the game reads
-(maintainer decision, 2026-11-11, on the milestone 7 study). It is a screen
-opened by a button with the game held as for the Options window, never a
-permanent overlay.
+(maintainer decision, 2026-11-11, on the milestone 7 study). On 2026-12-20 the maintainer
+approved Off (default), Button and Side. Both active modes open the full
+map with the game held as for Options. Side also shows a live panel during
+free exploration on a wide screen. The 256x192 view moves intact to the
+left. Without room the button still works.
 
 Widescreen reads the camera, the area and the decoded map screens the
 original keeps in work RAM, the map tables of the player's ROM, and the
@@ -517,8 +521,8 @@ study base (stage 3) shows how the code is organized.
   kept outside the repository). The Switch release is a reference for feel,
   not exact values, unless the maintainer decides to examine the NSP with
   their own keys. A saved 50 stays valid; it just carries no marker.
-- The exact design of the new interface: the automap's was set by the
-  [milestone 7 plan](milestone-7-plan.md), and PSModern's own Options, Controls
+- The exact design of the new interface: the automap follows the
+  [Radar design](milestone-27-plan.md), and PSModern's own Options, Controls
   and start screens were redone in the cartridge's window style in
   [milestone 12](milestone-12-plan.md); any optional new look for the game's
   own menus remains undecided ([roadmap](roadmap.md)).

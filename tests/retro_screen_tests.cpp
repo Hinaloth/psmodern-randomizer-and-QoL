@@ -519,6 +519,21 @@ void status_and_menus(const std::vector<std::uint8_t>& rom, RomVersion, Language
     f.ink(199, 85, f.cart.tile_row(f.cart.word(0x3a33) + 50, 6, 18), white);
     f.ink(12, 124, "A", white);
 }
+void dated_slots(const std::vector<std::uint8_t>& rom) {
+    for (unsigned i=0;i<play_language_count;++i) {
+        Frame f(rom,Language::english);
+        f.play=static_cast<PlayLanguage>(i);
+        f.open(Window::saves);
+        f.state.save_names.fill("WWWWW");
+        f.state.save_times.fill("2026-08-28 20:08");
+        f.draw();
+        for (unsigned j=0;j<5;++j) {
+            f.ink(93,11+j*11,std::to_string(j+1)+"  WWWWW",j ? white : gold);
+            f.ink(237,11+j*11,f.state.save_times[j],j ? grey : gold,Align::right);
+        }
+    }
+}
+
 // Each in-play language draws its own short labels (milestone 23, decision
 // 8): the status window and the shop's money window.
 void play_languages(const std::vector<std::uint8_t>& rom) {
@@ -572,6 +587,7 @@ int main(int argc, char** argv) {
         questions_over_their_parents(rom,language);
         status_spell_columns(rom,language);
         status_and_menus(rom, source, language);
+        dated_slots(rom);
         play_languages(rom);
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n';

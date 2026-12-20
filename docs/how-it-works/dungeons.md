@@ -384,6 +384,17 @@ a legal original action that clears the two bytes the field menu always
 clears. The parts below describe it; they are PSModern's behavior and not the
 original's.
 
+**Maintainer decision (2026-12-20).** Button and Side both open the
+full map. Side also puts the same explored floor beside the corridor
+when there is room. It reads the direction and position as you move.
+No button is pressed for you and the game keeps running. A turn takes
+several pictures, so the panel stays in place between observations.
+A bright line along a corridor marks a wall the party has seen. An
+open edge beside the dotted area means the party has yet to see what
+lies there. A wall and a passage look the same until discovered.
+During a fall the panel disappears at the first drop. After changing
+floors it waits for an observation on the new floor.
+
 **Where it samples.** The host watches the instruction at `00:0F48`, the
 handler call of the dungeon loop, and reads memory without stopping or
 changing anything. A sample is taken at each pass in game mode `$0B`: the

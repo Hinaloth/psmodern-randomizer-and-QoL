@@ -16,6 +16,8 @@ public:
     AndroidControls(const AndroidControls&)=delete;
     AndroidControls& operator=(const AndroidControls&)=delete;
     void layout(bool gameplay,bool map);
+    bool map_button_visible() const { return layout_.buttons[Action::map].width>0; }
+    bool panel_fits() const { return !layout_.overlay; }
     void event(const SDL_Event& e);
     // Going to the background: release the touches and forget held controller input.
     void clear();

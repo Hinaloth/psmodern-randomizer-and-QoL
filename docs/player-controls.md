@@ -103,11 +103,11 @@ Recording mode disables Options. The scene and music continue behind the window.
 | --- | --- |
 | **Language and translations** | [Cartridge languages and SMS Power! scripts](#language) |
 | **Picture and sound** | [Widescreen](#options-widescreen), [Picture filter](#crt-tv) and [Music and effects](#sound) |
-| **Gameplay** | Random encounters (0, 25, 50, 100, 200%), experience and meseta (100, 200, 400%), [Automap](#automap) (Off, On, Revealed) and [Game windows](#enhanced-interface) |
+| **Gameplay** | Random encounters (0, 25, 50, 100, 200%), Experience (100, 150, 200, 300, 400%), Meseta (Same as EXP, 100, 200, 400, 800%), [Automap](#automap) and [Game windows](#enhanced-interface) |
 | **Controls** | Key and button [remapping](#opening-the-controls-screen) |
-| **Quality of life** | Door keys, Menu cursor, Hover button, Fake walls and Pitfalls (below) |
+| **Quality of life** | Door keys, Menu cursor, Hover button, Revealed map, Fake walls and Pitfalls (below) |
 
-**Quality of life** (on the randomizer branch) holds five switches, all off
+**Quality of life** (on the randomizer branch) holds six switches, all off
 by default, which leave the game as the original when off:
 
 | Option | Values | What it does |
@@ -115,14 +115,16 @@ by default, which leave the game as the original when off:
 | Door keys | Off, On | In a dungeon, button 1 or 2 opens a locked door when the Dungeon Key or the Miracle Key is in the bag, and a magic door when the Miracle Key is, as a plain door opens. Off is the original game (the key is used from the field menu). |
 | Menu cursor | Original, Remembered | The field menu, the item, magic and member lists and the battle commands open where you left their cursor, for the rest of the session (each battle command and spell list per character). Shops, inns and yes/no questions still open at the top. Original is the original game. |
 | Hover button | Off, On | On a world map, button 1 or 2 while facing the sea with the Hovercraft in the bag boards it; aboard, facing land, it gets off. It works where the item would, on the side you face; anywhere else the button opens the field menu as usual. Off is the original game. |
-| Fake walls | Off, On | The automap draws a fake wall it shows (one you have seen, or any on the floor with Revealed) hatched, and adds a FAKE row to its legend; once you walk through it, it shows as an open passage. Off draws it as a wall until you walk through it. |
-| Pitfalls | Off, On | The automap draws a pitfall it shows (one you have seen, or any on the floor with Revealed) as a pit before you fall through it. Off draws it as floor until you fall through it, as the original map knowledge would. |
-
-The automap's **Revealed** value, on the Gameplay page, shows each dungeon
-floor whole instead of only the explored parts.
+| Revealed map | Off, On | With the [automap](#automap) on (Button or Side), it shows each dungeon floor whole instead of only the explored parts. |
+| Fake walls | Off, On | The automap draws a fake wall it shows (one you have seen, or any on the floor with Revealed map) hatched, and adds a Fake wall row to its legend; once you walk through it, it shows as an open passage. Off draws it as a wall until you walk through it. |
+| Pitfalls | Off, On | The automap draws a pitfall it shows (one you have seen, or any on the floor with Revealed map) as a pit before you fall through it. Off draws it as floor until you fall through it, as the original map knowledge would. |
 
 `100%` is the cartridge rate. `0%` turns off random encounters. Story and fixed
-fights follow the cartridge. Encounter rates of 25% and rewards at 400% give a
+fights still occur. **Same as EXP** keeps battle money linked to experience,
+including 150% and 300%. Choose a fixed percentage to break the link. For
+example, EXP at 150% and Meseta at 100% turn 5 EXP and 7 meseta into 7 EXP
+and 7 meseta. Fractions round down. Sales and treasure outside battle stay
+unchanged. Encounter rates of 25% and rewards at 400% give a
 pace similar to the Nintendo Switch SEGA AGES easy mode. The window title shows
 the active rates and any pending changes. Rate changes take effect at the
 next safe point. These options are shared across all five save slots.
@@ -161,11 +163,22 @@ windows. Both interfaces use the same saved games.
 
 ## Automap
 
-With Automap on, press Map (`M` or controller `X`) while walking in a dungeon
-to view the current floor. The header shows the floor number (`FLOOR 1` /
-`ANDAR 1` is the lowest floor with an exit to the outside, `FLOOR 2` above it,
-`FLOOR B1` below it). `M`, `X`, `Escape`, or `B` closes the map while the game
+Choose **Gameplay > Automap**. **Off** is the default. **Button** gives
+you the full map. **Side** adds a live map while walking with Widescreen
+set to Sharp pixels or Fill screen. You can keep moving while you check your direction and up to
+two symbols below the grid. The small key gives stairs priority. Open
+the full map for all ten symbols. With Original width or touch controls
+over the picture, Side keeps the button available and the panel returns
+when there is room.
+
+In either active mode, press Map (`M` or controller `X`) while walking in a dungeon
+to view the current floor. The header shows the floor number (`Floor 1` /
+`Andar 1` is the lowest floor with an exit to the outside, `Floor 2` above it,
+`Floor B1` below it). `M`, `X`, `Escape`, or `B` closes the map while the game
 waits and music keeps playing.
+
+A bright outline marks a known wall. An open edge against the dotted
+area means the next cell is still unknown. It could be a wall or a passage.
 
 The map shows only explored areas: corridors, walls, doors (plain, locked, and
 magic), stairs, exits to the outside, and chests (opened or closed). A pitfall
@@ -175,12 +188,13 @@ restores that slot's map and a new game starts empty. Exploration is tracked
 even while Automap is off, so turning it on later shows everything you have
 already seen.
 
-**Revealed** shows the whole floor at once: every corridor, door, stairway,
+**Revealed map** (Quality of life, randomizer branch) shows the whole floor at once: every corridor, door, stairway,
 exit and chest of the dungeon you are in, as if already explored. Some small
 dungeons share a floor; Revealed shows only the one you are in, not what you
 explored in the other. A hidden passage still looks like a wall until you walk
-through it, and a pitfall like floor until you fall through it. Switching back
-to On shows only what you have explored, which is still recorded.
+through it, and a pitfall like floor until you fall through it (unless the
+Fake walls or Pitfalls switches show them). Turning it off shows only what you
+have explored, which is still recorded.
 
 ## Language
 
@@ -280,10 +294,11 @@ The settings file stores these as OFF, ON and FILL. Original is the default.
   past the edge of a town shows what the game has there; the world maps wrap
   around. In space the sides repeat the stars: those at the right of the
   middle are the same as those at the left. Battles, dialogue, shops,
-  houses, dungeons and the other screens keep their 256 pixels, centred between black bars. Fades and
+  houses and other screens keep their 256 pixels centered between black
+  bars. The dungeon moves left while the side map is visible. Fades and
   the moments around a transfer between maps may show black bars for a moment.
   Menus and screens of PSModern itself (Options, Controls, Language, the
-  dungeon map, the speed mark) stay 256 pixels wide in the middle. The start
+  full dungeon map) stay 256 pixels wide in the middle. The start
   screen is always 256 pixels wide.
 - **The window.** Switching between OFF and either wide mode snaps a normal
   window to the new picture shape at its current whole-number scale, stepping
@@ -483,6 +498,7 @@ across both languages:
   System emulators;
 - a small companion file storing your options;
 - a companion file storing the dungeon maps for your saved games;
+- `phantasy-star.sav.times` for the last save date and time in each slot;
 - a `.bak` backup of the previous save made before the first write of each
   session.
 
@@ -576,6 +592,26 @@ keeps the seed's layout from its first start, so a newer version of PSModern
 never moves items under your saves. Play the same seed again with the same
 flag to continue it. Your ROM file is never changed: the seed
 changes the game's copy of it in memory.
+**Save times.** Enhanced shows the local date and time (YYYY-MM-DD HH:MM)
+beside each known slot in Save and Continue. Saving in either interface
+records the time. A missing file, an imported game with no matching entry
+or an invalid date leaves the space blank. Copy the .times file with the
+save to keep the dates. A slot matches by number and game data, so replacing
+only the name or restoring identical data in the same slot may keep its date.
+A clock or date-file failure does not prevent saving the game.
+
+**Going back to 1.11.0 or earlier.** Side requires options format 8,
+even if only a backup row uses it. Older versions load the game with
+default preferences and can replace the options file on Apply. Back up
+the shared folder before switching versions. An older On setting opens
+as Button in the new version.
+
+**Going back to 1.10.2.** Keep a copy of the shared folder before downgrading.
+Fixed meseta or EXP at 150% or 300% requires options format 7. Even after
+changing back, a pending or backup record can still require it. Version
+1.10.2 can load the cartridge save but rejects format 7 and uses defaults.
+Applying settings there replaces those preferences. Restore a matching
+save and options backup if you need the earlier settings.
 
 ## Command line
 
@@ -587,7 +623,9 @@ psmodern.exe --version
 ```
 
 - `--encounter-rate` accepts `0`, `25`, `50`, `100`, or `200`.
-- `--experience-rate` accepts `100`, `200`, or `400`.
+- `--experience-rate` accepts `100`, `150`, `200`, `300`, or `400`.
+- `--meseta-rate` accepts `100`, `200`, `400`, or `800`. To restore the link,
+  select **Same as EXP** in Gameplay and save.
 - `--randomizer` plays a seed ([Randomizer](#randomizer)).
 
 On macOS the program is `PSModern.app/Contents/MacOS/PSModern` and takes the

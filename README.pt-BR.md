@@ -49,13 +49,16 @@ cartucho original. Você ativa só o que quiser pelo menu **Opções** dentro do
 jogo (`Escape` ou botão `Y` no controle durante a exploração):
 
 - **Encontros e recompensas ajustáveis:** controle a frequência de batalhas
-  aleatórias (`0%` a `200%`) e o ganho de EXP / Meseta (`100%` a `400%`). Usar
+  aleatórias (`0%` a `200%`) e o ganho de EXP (`100%` a `400%`). Por padrão, as
+  mesetas de batalha acompanham a EXP. Você também pode escolher uma
+  taxa independente de `100%` a `800%`. Usar
   **25% de encontros** e **400% de EXP / Meseta** deixa o ritmo parecido com o
   modo fácil do relançamento SEGA AGES no Nintendo Switch. Lutas fixas e da
   história não mudam.
 - **Automapa de masmorras:** aperte `M` (ou `X` no controle) dentro de uma
   masmorra para ver os trechos já explorados do andar atual, salvo junto com
-  cada partida.
+  cada partida. Escolha Lateral em Jogabilidade para acompanhar o andar
+  enquanto caminha em tela larga.
 - **Tela larga (Widescreen):** amplia o mapa-múndi, as cidades e o voo da nave
   para até `344x192` usando os próprios mapas e tiles do cartucho (no Windows e
   no macOS mostra de 320 a 344 colunas, conforme o formato da sua tela, então
@@ -95,21 +98,20 @@ jogo (`Escape` ou botão `Y` no controle durante a exploração):
   música e os efeitos sonoros em FM.
 - **Controles configuráveis:** teclado e controle funcionam juntos, e todas as
   teclas e botões podem ser alterados na tela **CONTROLES** dentro do jogo.
-- **Mais opções de conforto:** o valor **Revelado** do automapa (em
-  **Jogabilidade**) mostra o andar inteiro da masmorra em que você está; em
-  **Qualidade de vida**, **Chaves das portas** abre uma porta trancada ou
+- **Mais opções de conforto:** em **Qualidade de vida**, **Chaves das portas** abre uma porta trancada ou
   mágica com um botão quando a chave está na bolsa, **Cursor dos menus** faz
   os menus lembrarem onde você deixou o cursor, e **Botão do Hovercraft**
   embarca no Hovercraft, depois que você o tiver, com só um botão quando você
-  está de frente para o mar, e desembarca de frente para a terra. **Paredes
-  falsas** marca as passagens escondidas do jogo no automapa com hachuras até
+  está de frente para o mar, e desembarca de frente para a terra. **Mapa
+  revelado** mostra no automapa o andar inteiro da masmorra em que você está,
+  **Paredes falsas** marca as passagens escondidas do jogo no automapa com hachuras até
   você atravessá-las, e **Alçapões** mostra os alçapões antes da queda (com o
-  mapa Revelado, todos os da masmorra).
+  Mapa revelado, todos os da masmorra).
 
 As opções são organizadas em páginas para você encontrá-las mais rápido:
 
 <p align="center">
-  <img src="docs/images/options-pages.png" alt="A página Qualidade de vida em Alçapões, a página Jogabilidade com o automapa em Revelado e a página Imagem e som em português">
+  <img src="docs/images/options-pages.png" alt="A página Qualidade de vida em Alçapões, a página Jogabilidade com o automapa em Botão e a página Imagem e som em português">
 </p>
 
 ## Randomizador de itens
@@ -198,7 +200,10 @@ toque em **1**) na tela inicial ou use **Adicionar ROM**, **Idioma** e
 
 Os saves usam o formato `.sav` original do cartucho (compatível com emuladores
 de Master System), acompanhados de uma cópia `.bak` e pequenos arquivos
-auxiliares para opções e automapa. Todos os idiomas e plataformas usam o mesmo
+auxiliares para opções, automapa e horários. A nova interface mostra a data
+e a hora do último salvamento em cada espaço. Agradecemos a
+[neohyuga](https://github.com/neohyuga/psmodern) pelas contribuições para
+as recompensas de batalha e os horários dos saves. Todos os idiomas e plataformas usam o mesmo
 formato.
 
 Para transferir saves entre Windows, macOS e Android, feche o PSModern nos dois

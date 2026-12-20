@@ -24,8 +24,7 @@ explicit approval and is documented where it lives.
 
 ## Specialized instruction files
 
-This file holds the rules for every task. Not every agent loads the files
-below automatically, so read each one whose trigger applies before acting.
+Read the applicable instructions before starting the work below.
 
 | File | Read it before |
 | --- | --- |
@@ -35,26 +34,21 @@ below automatically, so read each one whose trigger applies before acting.
 
 ## Source of truth
 
-- Repository: https://github.com/carbiecarbie/psmodern
-- Actual Git state, the working tree and current code/tests establish
-  implemented behavior. Inspect them before changing interfaces or relying on
-  prose.
-- `docs/design.md` sets direction; `docs/roadmap.md` orders the milestones;
-  the active milestone plan sets scope. Older plans are background, not
-  current authority.
-- Agents without local access must use a verified commit SHA as their
-  baseline and report when it cannot be retrieved; do not invent local state.
+Repository: https://github.com/carbiecarbie/psmodern
+
+Check Git, the working tree, code and tests before changing interfaces or
+relying on documentation. Without local access, use a verified commit SHA
+and report if you cannot obtain it.
+Follow `docs/design.md` for direction, `docs/roadmap.md` for milestone order
+and the active plan for scope. Earlier plans are background.
 
 ## Project memory
 
-- **State:** `docs/project-status.md` (what runs now, architecture, known gaps).
-- **Decisions and history:** `docs/design.md`, `docs/roadmap.md`,
-  `docs/milestone-N-plan.md`, `docs/original-quirks.md` and
-  `docs/project-history.md`.
-- **Session handoff:** `docs/handoff.md` (maintainer decision, 2026-11-19).
-  Read it before starting and rewrite it before ending a session that changes
-  files or takes decisions; keep it short and about the current moment only.
-- `CLAUDE.md` is a one-line pointer (`@AGENTS.md`).
+Read `docs/handoff.md` at the start. After file changes or decisions,
+rewrite it with only the current state, pending items and next steps.
+See `docs/project-status.md` for behavior, architecture and gaps. Decisions
+and history live in the design, roadmap, milestone plans,
+`docs/original-quirks.md` and `docs/project-history.md`.
 
 ## Development principles
 
@@ -120,24 +114,17 @@ states. Plan formats are in `docs/AGENTS.md`.
   appears, ask the maintainer to authorize one.
 - Any other, unplanned mid-task review needs the maintainer's authorization.
 
-Steps:
+The maintainer starts each milestone explicitly. A design, roadmap or plan
+does not authorize implementation. For Tier B, planning and implementation
+may share a task. If the scope proves wrong, stop and report it.
 
-1. Read `docs/project-status.md`, `docs/roadmap.md` and the milestone plan;
-   inspect relevant code and tests.
-2. Implement within the milestone scope. Planning and implementation may be
-   one task for Tier B. If the scope proves wrong, stop and say so instead of
-   silently widening or narrowing it.
-3. Add or update tests for changed behavior: unit tests for the virtual
-   hardware and pure logic, and lockstep runs on input recordings for
-   rewritten routines.
-4. Build and run the complete test suite. Do not declare completion with
-   failing tests.
-5. The maintainer plays the result (or reads the deliverables, as above) and
-   accepts it. Only after that acceptance, record it in the plan's status
-   line (see `docs/AGENTS.md`).
+Read `docs/project-status.md`, the roadmap, the plan and relevant code and
+tests. Cover virtual hardware and pure logic with unit tests and rewritten
+routines with lockstep runs on recorded inputs. Build and pass the complete
+suite before acceptance.
 
-The design's order of stages and the roadmap do not authorize
-implementation; the maintainer starts each milestone explicitly.
+Record acceptance in the plan's status line only after the maintainer
+accepts the result. Follow `docs/AGENTS.md`.
 
 **Play-tests.** Maintainer play-time is the scarcest resource. Settle every
 change first with lockstep runs, reference emulator comparisons, and frames
@@ -145,21 +132,23 @@ or audio the agent renders and inspects itself. Play-test only what those
 cannot settle (input feel, how a feature plays, real devices), saying why for
 each item. Hold at most one session per milestone, after its last part.
 
-**Maintenance tasks.** Small fixes (a defect, a flaky test, a doc correction)
-may be done without a milestone plan: a scoped prompt, tests for a code or
-test fix, the complete suite if production code changes, and the mandatory
-independent review when the fix touches Tier A areas. If a fix turns out to
-be larger or recurring, stop and propose a milestone instead.
+**Maintenance tasks.** Small defects, flaky tests and documentation fixes
+need no milestone plan. Follow the agreed scope and test any changes to
+code or tests.
+Tier A fixes require independent review. If the issue grows or recurs, stop
+and propose a milestone.
 
 ## Building and testing
 
-- **Completion requirement.** A production-code change is never complete
-  without a passing complete test suite.
+- Production changes require a passing complete suite, including maintenance
+  fixes. Report any failure or incomplete validation.
 - Tests that need a ROM must skip cleanly without one, so that CI (which has
   no ROM) runs everything else. The ROM-dependent tests run on the
   maintainer's machine; a green CI run never replaces them.
-- **Documentation-only changes** (no production code or tests changed): check
-  the diff and links and run `git diff --check`; do not build or run tests.
+- For documentation-only changes, including agent instructions and handoffs,
+  review the diff, verify links and run `git diff --check`. Skip builds and
+  test suites. If code, tests, build scripts or CI also change, follow the
+  usual validation rules for those changes.
 - The toolchain and build directories are documented in
   `docs/dependencies.md` and `docs/development.md`; the complete-suite
   protocol is in `tools/AGENTS.md`.
@@ -195,22 +184,11 @@ change, even outside milestone scope.
 
 ## Efficiency
 
-Prioritize correctness, then credit use, then speed.
-- Batch related reads. Prefer completion notifications for long commands. When
-  notifications are unavailable, space status checks according to the expected
-  runtime. Complete-suite execution follows `tools/AGENTS.md`.
-- Inspect large outputs selectively. Retain required evidence in the project's
-  designated locations and report the result with enough detail to verify it.
-- Compact or hand off at a meaningful scope boundary when context pressure
-  warrants it. Carry forward the plan, evidence and open work so the task
-  continues to completion.
-
-- Delegate mechanical, read-heavy work (disassembly sweeps, trace
-  comparisons, inventories) to one lightweight subagent without conversation
-  context that returns a short summary. The complete suite follows the executor and evidence
-  requirements in `tools/AGENTS.md`. The main agent keeps design decisions and code edits.
-- Do not re-derive what the docs already settle; reference the plan instead
-  of restating it; report the decisions, evidence and open questions relevant to the maintainer.
+Prioritize correctness, then credit use, then speed. Outside required
+reviews, delegate independent work only when it improves accuracy, saves
+time or reduces context pressure. The lead owns design and the result.
+Keep edits with the lead. Preserve evidence and follow `tools/AGENTS.md`
+for complete runs.
 
 ## Project language
 

@@ -770,13 +770,15 @@ private:
         const bool tracked=w.motion(Window::saves)!=nullptr;
         const bool active=has_selector(Window::saves) && (!tracked || cart.word(0xc269)==cart.word(0x39c8));
         list_motion(Window::saves,4,66,2,11,11,5,[&](const Screen& layer) {
-            layer.panel(80, 4, 96, 66);
+            const bool dated=std::any_of(w.save_times.begin(),w.save_times.end(),[](const auto& t){ return !t.empty(); });
+            layer.panel(80, 4, dated ? 164 : 96, 66);
             for (unsigned i = 0; i < w.save_names.size(); ++i) {
                 const int y = 11 + 11 * static_cast<int>(i);
                 const bool selected=i==cursor && active;
                 if (!tracked) layer.marked(86,y,selected);
                 else if (w.save_arrow==int(i)) layer.label(86,y,"▸",gold);
                 layer.label(93,y,to_string(i+1)+"  "+w.save_names[i],row_color(selected,true));
+                if (!w.save_times[i].empty()) layer.value(237,y,w.save_times[i],selected ? gold : grey);
             }
         });
     }

@@ -541,7 +541,7 @@ void award_chains(Context& c, Tally& t) {
 
 // ---- Experience-rate option ----------------------------------------------------
 
-constexpr unsigned rates[]{100,200,400}; // the allowed values (maintainer decision, 2026-11-11)
+constexpr unsigned rates[]{100,150,200,300,400};
 // The reward as the option should scale it, written out independently of the
 // segments: rounded down, at least 1 for a nonzero reward, at most 65,535.
 unsigned expected_scaled(unsigned reward, unsigned percent) {
@@ -647,7 +647,7 @@ struct WindowCounts { std::uint64_t calls=0, ei=0, accepted=0; };
 // calls with no added delay, and the machine equals the oracle, also a few
 // steps later.
 void windows(const probe::Rom& rom, WindowCounts& counts) {
-    for (const unsigned rate:{100u,200u,400u}) {
+    for (const unsigned rate:rates) {
         probe::Harness harness(rom,game::Options{100,rate});
         harness.verified=false;
         for (const auto entry:{award,add_entry}) {
@@ -760,7 +760,7 @@ struct Cap {
 // award until 30, then nothing changes. With rate 100 the original early
 // return is kept.
 void cap_rule(const probe::Rom& rom, std::uint64_t& awards) {
-    for (const unsigned rate:{100u,200u,400u}) {
+    for (const unsigned rate:rates) {
         probe::Harness harness(rom,game::Options{100,rate});
         if (rate!=100) harness.verified=false;
         Context c{rom,harness};

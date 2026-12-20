@@ -47,11 +47,13 @@ Turn on only what you want from the in-game **Options** menu (`Escape` or
 controller `Y` while exploring):
 
 - **Adjustable encounters & rewards:** scale random encounters (`0%` to `200%`)
-  and battle EXP / Meseta (`100%` to `400%`). Setting **25% encounters** and
+  and battle EXP (`100%` to `400%`). Battle meseta follows EXP by default
+  or can be set separately from `100%` to `800%`. Setting **25% encounters** and
   **400% EXP / Meseta** gives a pace similar to the Nintendo Switch SEGA AGES
   easy mode. Story and fixed fights never change.
 - **Dungeon automap:** press `M` (or controller `X`) inside a dungeon to view
   the parts of the current floor you have explored, saved alongside each slot.
+  Choose Side in Gameplay to keep the floor in view while walking in widescreen.
 - **Widescreen:** widens the world map, towns, and spaceship flights to
   up to `344x192` using the cartridge's own map data and tiles (on Windows and
   macOS it shows 320 to 344 columns to suit the shape of your screen, so 16:10
@@ -90,20 +92,19 @@ controller `Y` while exploring):
   and sound effects.
 - **Full control remapping:** keyboard and gamepad work together, and every key
   and button can be remapped from the in-game **Controls** screen.
-- **More quality-of-life switches:** the automap's **Revealed** value (under
-  **Gameplay**) shows the whole floor of the dungeon you are in; under
-  **Quality of life**, **Door keys** opens a locked or magic door with a button
+- **More quality-of-life switches:** under **Quality of life**, **Door keys** opens a locked or magic door with a button
   press when its key is in the bag, **Menu cursor** lets menus remember where
   you left their cursor, and **Hover button** boards the Hovercraft, once you
   have it, with just a button press when you face the sea, and gets off when
-  you face land. **Fake walls** marks the game's hidden passages on the
+  you face land. **Revealed map** shows the whole floor of the dungeon you are
+  in on the automap, **Fake walls** marks the game's hidden passages on the
   automap with hatching until you walk through them, and **Pitfalls** shows
-  pitfalls before you fall in (with Revealed, every one in the dungeon).
+  pitfalls before you fall in (with Revealed map, every one in the dungeon).
 
 Options are sorted into pages so you can find them quicker:
 
 <p align="center">
-  <img src="docs/images/options-pages.png" alt="The Quality of life page on Pitfalls, the Gameplay page with the automap on Revealed, and the Picture and sound page in Portuguese">
+  <img src="docs/images/options-pages.png" alt="The Quality of life page on Pitfalls, the Gameplay page with the automap on Button, and the Picture and sound page in Portuguese">
 </p>
 
 ## Item randomizer
@@ -185,8 +186,10 @@ copy). Pick **Play** (tap **1** on Android) on the start screen, or use
 ### Saves
 
 Saves use the original cartridge `.sav` format (compatible with Master System
-emulators) alongside a `.bak` backup and small companion files for options and
-dungeon maps. All languages and platforms share the same save format.
+emulators) alongside a `.bak` backup and small companion files for options,
+dungeon maps and save times. Enhanced shows the last save date and time per
+slot. Thanks to [neohyuga](https://github.com/neohyuga/psmodern) for the
+battle reward and save time contributions. All languages and platforms share the same save format.
 
 To move saves between Windows, macOS, and Android, close PSModern on both
 devices, back up the destination folder, and copy the files inside `shared/`:

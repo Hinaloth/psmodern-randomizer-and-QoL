@@ -26,14 +26,15 @@
     "{config}/PSModern/shared/phantasy-star.sav.options",
     "{config}/PSModern/shared/phantasy-star.sav.options.bak",
     "{config}/PSModern/shared/phantasy-star.sav.automap",
-    "{config}/PSModern/shared/phantasy-star.sav.automap.bak"
+    "{config}/PSModern/shared/phantasy-star.sav.automap.bak",
+    "{config}/PSModern/shared/phantasy-star.sav.times"
   ],
   "settings": [
     {
       "id": "encounter-rate",
       "label": "Random encounter rate",
       "in": "args",
-      "help": "Applies at startup. Use Save and go back under Gameplay to save the displayed rate.",
+      "help": "Applies at startup. Saving a change in Gameplay also saves the displayed rates.",
       "choices": [
         { "label": "Use in-game setting", "args": [] },
         { "label": "0%", "args": ["--encounter-rate", "0"] },
@@ -45,14 +46,29 @@
     },
     {
       "id": "experience-rate",
-      "label": "Battle EXP and Meseta",
+      "label": "Battle EXP",
       "in": "args",
-      "help": "Applies at startup. Use Save and go back under Gameplay to save the displayed rate.",
+      "help": "Applies at startup. Saving a change in Gameplay also saves the displayed rates.",
       "choices": [
         { "label": "Use in-game setting", "args": [] },
         { "label": "100%", "args": ["--experience-rate", "100"] },
+        { "label": "150%", "args": ["--experience-rate", "150"] },
         { "label": "200%", "args": ["--experience-rate", "200"] },
+        { "label": "300%", "args": ["--experience-rate", "300"] },
         { "label": "400%", "args": ["--experience-rate", "400"] }
+      ]
+    },
+    {
+      "id": "meseta-rate",
+      "label": "Battle meseta",
+      "in": "args",
+      "help": "Follows EXP by default. Saving a change in Gameplay also saves the displayed rates.",
+      "choices": [
+        { "label": "Use in-game setting", "args": [] },
+        { "label": "100%", "args": ["--meseta-rate", "100"] },
+        { "label": "200%", "args": ["--meseta-rate", "200"] },
+        { "label": "400%", "args": ["--meseta-rate", "400"] },
+        { "label": "800%", "args": ["--meseta-rate", "800"] }
       ]
     }
   ]

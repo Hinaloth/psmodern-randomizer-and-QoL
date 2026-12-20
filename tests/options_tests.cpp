@@ -48,6 +48,45 @@ void codec(){
   check(parse_settings(write_settings(rates))==rates,"25 and 50 both round trip");
   refuses([&]{parse_settings("psmodern-options 2\ncommitted "+a+" 24 400 0\npending -\nbackup -\n");});
  }
+ // Format 7 also protects new EXP values; earlier formats read as "same as experience".
+ {
+  SettingsImage split{{a,{25,200,800},true,on,InterfaceMode::enhanced},SettingsRecord{b,{50,400},false},std::nullopt};
+  const auto written=write_settings(split);
+  check(written=="psmodern-options 7\ncommitted "+a+" 25 200 1 1 1 800\npending "+b+" 50 400 0 0 0 0\nbackup -\n","format 7 records");
+  check(parse_settings(written)==split && parse_settings(written).committed.automap.value==AutomapMode::button,"legacy On");
+  for(int row=0;row<3;++row) {
+   auto radar=split;radar.backup=SettingsRecord{c,{}};
+   (row==0 ? radar.committed : row==1 ? *radar.pending : *radar.backup).automap=AutomapMode::side;
+   const auto bytes=write_settings(radar);
+   check(bytes.starts_with("psmodern-options 8\n") && parse_settings(bytes)==radar,"Side in any row");
+  }
+  for(auto token:{"7 2","8 3","8 02"}) {
+   std::string bad=token;
+   refuses([&]{parse_settings("psmodern-options "+bad.substr(0,1)+"\ncommitted "+a+" 25 200 "+bad.substr(2)+" 1 1 800\npending -\nbackup -\n");});
+  }
+  check(parse_settings("psmodern-options 6\ncommitted "+a+" 25 300 1 1 1\npending -\nbackup -\n").committed.options.meseta_percent==
+        game::meseta_follows_experience,"format 6 meseta follows experience");
+  split.committed.options.meseta_percent=game::meseta_follows_experience;
+  check(write_settings(split).starts_with("psmodern-options 6\n"),"no separate meseta keeps format 6");
+  refuses([&]{parse_settings("psmodern-options 7\ncommitted "+a+" 25 200 1 1 1 300\npending -\nbackup -\n");});
+  // Without a meseta rate a 7 row is the randomizer branch's former format 7.
+  check(parse_settings("psmodern-options 7\ncommitted "+a+" 25 200 1 1 1\npending -\nbackup -\n").committed.options.meseta_percent==
+        game::meseta_follows_experience,"a 7 row without meseta reads as the branch's former 7");
+  refuses([&]{parse_settings("psmodern-options 7\ncommitted "+a+" 25 200 1 1 1 800 0\npending -\nbackup -\n");});
+  refuses([&]{parse_settings("psmodern-options 9\ncommitted "+a+" 25 200 1 1 1 800\npending -\nbackup -\n");});
+  refuses([&]{parse_settings("psmodern-options 8\ncommitted "+a+" 25 200 1 1 1 800 2\npending -\nbackup -\n");});
+  for(auto rate:{game::Options{100,150},game::Options{100,300},game::Options{100,100,100}}) {
+   split.backup=SettingsRecord{c,{},false};
+   for(auto* record:{&split.committed,&*split.pending,&*split.backup}) {
+    const auto old=record->options;
+    record->options=rate;
+    const auto text=write_settings(split);
+    check(text.starts_with("psmodern-options 7\n") && parse_settings(text)==split,"every incompatible row requires v7");
+    record->options=old;
+    check(write_settings(split).starts_with("psmodern-options 6\n"),"compatible again");
+   }
+  }
+ }
  // Format 2 is written while no record has widescreen on; the automap switch sits beside the options.
  check(text.rfind("psmodern-options 2\n",0)==0,"settings are written as format 2");
  {
@@ -221,6 +260,12 @@ void persistence(){
  }
  {
   SaveStore store(t.path,RomVersion::us_rev_a);check(store.load_preferences(store.load())==game::Options{0,200} && store.automap_preference() && store.widescreen_preference()==on,"automap and widescreen switches survive restart");
+  check(!store.choose({0,200},AutomapMode::side,store.load()),"apply Side");
+ }
+ {
+  SaveStore store(t.path,RomVersion::us_rev_a);
+  check(store.load_preferences(store.load())==game::Options{0,200} &&
+        store.automap_preference().value==AutomapMode::side,"Side survives restart");
   store.request_widescreen(off);
   check(!store.choose({0,200},false,store.load()) && !store.automap_preference(),"automap off applied");
  }
@@ -373,8 +418,9 @@ void widescreen_driver(){
   check(!driver.choose_options({},false,on),"apply ON before testing rollback");
   const auto previous=read(driver.store().settings_path());
   fail=true;
-  check(driver.choose_options({50,400},true,fill).has_value(),"failed FILL Apply reports a write error");
-  check(driver.widescreen_option()==on && driver.chosen_options()==game::Options{} &&
+  check(driver.choose_options({50,400},AutomapMode::side,fill).has_value(),"failed FILL Apply reports a write error");
+  check(!driver.automap_option() && !driver.store().automap_preference() &&
+        driver.widescreen_option()==on && driver.chosen_options()==game::Options{} &&
         read(driver.store().settings_path())==previous,"failed FILL Apply preserves ON on disk and in the driver");
   fail=false;
   check(!driver.choose_options({},false) && driver.widescreen_option()==on,"failed FILL Apply restores the previous request");
@@ -421,6 +467,35 @@ void encounter_choices() {
  MenuRig saved({.rates={50,400}});saved.gameplay();saved.tap({.left=true});
  check(saved.menu.draft().rates==game::Options{25,400},"old preferences retain their meaning");
 }
+void reward_choices() {
+ MenuRig rig;
+ rig.gameplay();rig.tap({.down=true});
+ for(unsigned xp:{150u,200u,300u,400u,100u}) {
+  rig.tap({.right=true});
+  check(rig.menu.draft().rates==game::Options{100,xp} && game::meseta_rate(rig.menu.draft().rates)==xp,"linked reward");
+ }
+ rig.tap({.left=true});rig.tap({.down=true});
+ for(unsigned money:{100u,200u,400u,800u,0u}) {
+  rig.tap({.right=true});
+  check(rig.menu.draft().rates==game::Options{100,400,money},"independent reward");
+ }
+ rig.tap({.left=true});rig.tap({.cancel=true});
+ check(rig.menu.draft().rates==game::Options{},"cancel restores both rewards");
+ Temporary t;
+ {
+  FrameDriver d(program(),SaveStore(t.path,RomVersion::us_rev_a));
+  check(!d.choose_options({25,150,800}) && d.options_pending() && d.effective_options()==game::Options{},"rates queued");
+  check(!d.power_cycle() && d.effective_options()==game::Options{25,150,800},"apply on reset");
+ }
+ for(bool recording:{false,true}) {
+  game::OptionOverrides flags;flags.experience=300;
+  FrameDriver d(program(),SaveStore(t.path,RomVersion::us_rev_a),flags,recording);
+  check(d.effective_options()==(recording ? game::Options{} : game::Options{25,300,800}),"EXP override preserves fixed money");
+ }
+ game::OptionOverrides flags;flags.meseta=100;
+ FrameDriver d(program(),SaveStore(t.path,RomVersion::us_rev_a),flags);
+ check(d.effective_options()==game::Options{25,150,100},"explicit 100 overrides saved money only");
+}
 void navigation() {
  MenuRig rig;
  check(rig.tap({.accept=true})==MenuAction::language,"hub opens language picker");
@@ -431,10 +506,14 @@ void navigation() {
  check(rig.menu.page()==OptionsPage::home && rig.menu.selected()==4,"return keeps category focus");
  rig.tap({.up=true});rig.tap({.up=true});rig.tap({.accept=true});
  check(rig.menu.page()==OptionsPage::gameplay,"category opens Gameplay");
- rig.tap({.right=true});rig.tap({.down=true});rig.tap({.right=true});
+ // Encounters 200; Experience 150 then 200; Meseta 800; automap; windows.
+ rig.tap({.right=true});rig.tap({.down=true});rig.tap({.right=true});rig.tap({.right=true});
+ rig.tap({.down=true});rig.tap({.left=true});rig.tap({.down=true});rig.tap({.right=true});
+ check(rig.menu.draft().automap.value==AutomapMode::button,"Off to Button");
+ rig.tap({.right=true});rig.tap({.right=true});check(!rig.menu.draft().automap,"Side wraps to Off");
+ rig.tap({.left=true});check(rig.menu.draft().automap.value==AutomapMode::side,"Off back to Side");
  rig.tap({.down=true});rig.tap({.right=true});
- rig.tap({.down=true});rig.tap({.right=true});
- check(rig.menu.draft().rates==game::Options{200,200} && rig.menu.draft().automap &&
+ check(rig.menu.draft().rates==game::Options{200,200,800} && rig.menu.draft().automap &&
        rig.menu.draft().interface_mode==InterfaceMode::enhanced,"all gameplay changes are staged");
  rig.tap({.down=true});
  check(rig.tap({.accept=true})==MenuAction::apply && rig.menu.shared_changed(),"only Save hands the draft to the owner");
@@ -442,7 +521,7 @@ void navigation() {
  rig.menu.shared_saved();rig.menu.saved(false);rig.menu.update({},rig.now++);
  check(rig.menu.page()==OptionsPage::home && rig.menu.selected()==2 && !rig.menu.shared_changed(),"save returns to the original category");
  rig.tap({.accept=true});rig.tap({.left=true});rig.tap({.cancel=true});
- check(rig.menu.draft().rates==game::Options{200,200} && !rig.menu.shared_changed(),"Back discards new edits only");
+ check(rig.menu.draft().rates==game::Options{200,200,800} && !rig.menu.shared_changed(),"Back discards new edits only");
  check(rig.tap({.cancel=true})==MenuAction::close,"Back at the hub returns to play");
  MenuRig translated({},LanguagePreference::sms_spanish);translated.gameplay();translated.tap({.up=true});translated.tap({.up=true});
  translated.tap({.right=true});check(translated.menu.draft().interface_mode==InterfaceMode::original,"the script lock preserves the stored interface mode");
@@ -450,70 +529,53 @@ void navigation() {
  auto consumed=release.filter(held);check(!consumed.pause&&!consumed.reset&&!consumed.pads[0].one,"menu pause reset actions consumed");
  release.filter({});check(release.filter(held).pause,"fresh game input restored");
 }
-// The randomizer branch's settings: formats 7 (REVEALED), 8 (Door keys) and
-// 9 (Menu cursor, Hover button), written only when a record uses them.
+// The randomizer branch's settings: its own header when a record has one of
+// its switches on, PSModern's formats otherwise; its former formats 7 to 11
+// still read.
 void quality_settings() {
  const std::string a(64,'a'),b(64,'b');
- // Format 10: the fake walls switch after hover button, written only when a record has it on.
  {
-  SettingsImage ten{{a,{},true,fill},SettingsRecord{b,{25,400},false,on},{}};
-  ten.committed.fake_walls=true;
-  const auto text=write_settings(ten);
-  check(text.starts_with("psmodern-options 10\ncommitted "+a+" 100 100 1 2 0 0 0 0 1\n") && parse_settings(text)==ten,"Fake walls writes format 10");
-  ten.committed.fake_walls=false;
-  check(!write_settings(ten).starts_with("psmodern-options 10\n"),"without Fake walls an older format returns");
-  refuses([&]{parse_settings("psmodern-options 10\ncommitted "+a+" 100 100 1 2 0 0 0 0\npending -\nbackup -\n");});
-  refuses([&]{parse_settings("psmodern-options 10\ncommitted "+a+" 100 100 1 2 0 0 0 0 2\npending -\nbackup -\n");});
-  refuses([&]{parse_settings("psmodern-options 9\ncommitted "+a+" 100 100 1 2 0 0 0 0 1\npending -\nbackup -\n");});
+  SettingsImage own{{a,{},true,fill},SettingsRecord{b,{25,400},false,on},{}};
+  for(auto field:{&SettingsRecord::revealed_map,&SettingsRecord::door_keys,&SettingsRecord::remember_cursor,
+                  &SettingsRecord::hover_button,&SettingsRecord::fake_walls,&SettingsRecord::pitfalls}) {
+   (*own.pending).*field=true;
+   const auto text=write_settings(own);
+   check(text.starts_with("psmodern-randomizer-options 1\ncommitted "+a+" 100 100 1 2 0 0 0 0 0 0 0 0\n") &&
+         parse_settings(text)==own,"each switch writes the branch's header");
+   (*own.pending).*field=false;
+  }
+  check(write_settings(own).starts_with("psmodern-options ") && parse_settings(write_settings(own))==own,
+        "with them all off PSModern's own format returns");
+  own.pending->automap=AutomapMode::side;own.pending->revealed_map=true;own.pending->options.meseta_percent=800;
+  const auto text=write_settings(own);
+  check(text.find("\npending "+b+" 25 400 2 1 0 800 1 0 0 0 0 0\n")!=std::string::npos && parse_settings(text)==own,
+        "Side, meseta and Revealed together");
+  refuses([&]{parse_settings("psmodern-randomizer-options 1\ncommitted "+a+" 100 100 1 2 0 0 0 0 0 0 0\npending -\nbackup -\n");});
+  refuses([&]{parse_settings("psmodern-randomizer-options 1\ncommitted "+a+" 100 100 1 2 0 0 0 0 0 0 0 2\npending -\nbackup -\n");});
+  refuses([&]{parse_settings("psmodern-randomizer-options 2\ncommitted "+a+" 100 100 1 2 0 0 0 0 0 0 0 0\npending -\nbackup -\n");});
   refuses([&]{parse_settings("psmodern-options 12\ncommitted "+a+" 100 100 1 2 0 0 0 0 1 0\npending -\nbackup -\n");});
  }
- // Format 11: the pitfalls switch after fake walls, written only when a record has it on.
+ // The branch's former formats.
  {
-  SettingsImage eleven{{a,{},true,fill},SettingsRecord{b,{25,400},false,on},{}};
-  eleven.pending->pitfalls=true;
-  const auto text=write_settings(eleven);
-  check(text.starts_with("psmodern-options 11\ncommitted "+a+" 100 100 1 2 0 0 0 0 0 0\npending "+b+" 25 400 0 1 0 0 0 0 0 1\n") &&
-        parse_settings(text)==eleven,"Pitfalls writes format 11");
-  eleven.pending->pitfalls=false;
-  check(!write_settings(eleven).starts_with("psmodern-options 11\n"),"without Pitfalls an older format returns");
-  refuses([&]{parse_settings("psmodern-options 11\ncommitted "+a+" 100 100 1 2 0 0 0 0 0\npending -\nbackup -\n");});
-  refuses([&]{parse_settings("psmodern-options 11\ncommitted "+a+" 100 100 1 2 0 0 0 0 0 2\npending -\nbackup -\n");});
- }
- // Format 9: the menu cursor and hover button switches after door keys, written only when a record has one on.
- {
-  SettingsImage nine{{a,{},true,fill},SettingsRecord{b,{25,400},false,on},{}};
-  nine.committed.remember_cursor=true;
-  auto text=write_settings(nine);
-  check(text.starts_with("psmodern-options 9\ncommitted "+a+" 100 100 1 2 0 0 1 0\n") && parse_settings(text)==nine,"Menu cursor writes format 9");
-  nine.committed.remember_cursor=false; nine.committed.hover_button=true;
-  text=write_settings(nine);
-  check(text.starts_with("psmodern-options 9\ncommitted "+a+" 100 100 1 2 0 0 0 1\n") && parse_settings(text)==nine,"Hover button too");
-  nine.committed.hover_button=false;
-  check(!write_settings(nine).starts_with("psmodern-options 9\n"),"with both off an older format returns");
+  auto one=[&](const std::string& head,const std::string& row) {
+   return parse_settings(head+"\ncommitted "+a+" "+row+"\npending -\nbackup -\n").committed;
+  };
+  auto r=one("psmodern-options 7","100 100 2 2 0");
+  check(r.automap.value==AutomapMode::button && r.revealed_map && r.options.meseta_percent==game::meseta_follows_experience,
+        "former 7: 2 in the automap field is on and revealed");
+  r=one("psmodern-options 8","100 100 2 2 0 1");
+  check(r.automap.value==AutomapMode::button && r.revealed_map && r.door_keys,"former 8: door keys");
+  r=one("psmodern-options 8","100 100 2 2 0 0");
+  check(r.automap.value==AutomapMode::side && !r.revealed_map && !r.door_keys,"PSModern's 8: Side, meseta following experience");
+  r=one("psmodern-options 9","100 100 1 2 0 0 1 0");
+  check(r.remember_cursor && !r.hover_button,"former 9: menu cursor and hover button");
+  r=one("psmodern-options 10","100 100 1 2 0 0 0 1 1");
+  check(r.hover_button && r.fake_walls,"former 10: fake walls");
+  r=one("psmodern-options 11","100 100 1 2 0 1 0 0 0 1");
+  check(r.door_keys && r.pitfalls && !r.fake_walls,"former 11: pitfalls");
   refuses([&]{parse_settings("psmodern-options 9\ncommitted "+a+" 100 100 1 2 0 0 1\npending -\nbackup -\n");});
-  refuses([&]{parse_settings("psmodern-options 9\ncommitted "+a+" 100 100 1 2 0 0 2 0\npending -\nbackup -\n");});
-  refuses([&]{parse_settings("psmodern-options 8\ncommitted "+a+" 100 100 1 2 0 0 1 0\npending -\nbackup -\n");});
- }
- // Format 8: a door keys switch after the interface field, written only when a record has it on.
- {
-  SettingsImage keys{{a,{},true,fill},SettingsRecord{b,{25,400},false,on},{}};
-  keys.committed.door_keys=true;
-  const auto text=write_settings(keys);
-  check(text.starts_with("psmodern-options 8\ncommitted "+a+" 100 100 1 2 0 1\n") && parse_settings(text)==keys,"Door keys writes format 8");
-  keys.committed.door_keys=false;
-  check(!write_settings(keys).starts_with("psmodern-options 8\n"),"without Door keys an older format returns");
-  refuses([&]{parse_settings("psmodern-options 7\ncommitted "+a+" 100 100 1 2 0 1\npending -\nbackup -\n");});
+  refuses([&]{parse_settings("psmodern-options 10\ncommitted "+a+" 100 100 1 2 0 0 0 0 2\npending -\nbackup -\n");});
   refuses([&]{parse_settings("psmodern-options 8\ncommitted "+a+" 100 100 1 2 0 2\npending -\nbackup -\n");});
-  refuses([&]{parse_settings("psmodern-options 8\ncommitted "+a+" 100 100 1 2 0\npending -\nbackup -\n");});
- }
- // Format 7: the automap field takes 2, REVEALED. Written only when a record has it.
- {
-  SettingsImage revealed{{a,{},true,fill},SettingsRecord{b,{25,400},false,on},{}};
-  revealed.committed.revealed_map=true;
-  const auto text=write_settings(revealed);
-  check(text.starts_with("psmodern-options 7\ncommitted "+a+" 100 100 2 2 0\n") && parse_settings(text)==revealed,"REVEALED writes format 7");
-  revealed.committed.revealed_map=false;
-  check(write_settings(revealed).starts_with("psmodern-options 5\n"),"without REVEALED the older format returns");
   refuses([&]{parse_settings("psmodern-options 6\ncommitted "+a+" 100 100 2 2 0\npending -\nbackup -\n");});
   refuses([&]{parse_settings("psmodern-options 7\ncommitted "+a+" 100 100 3 2 0\npending -\nbackup -\n");});
  }
@@ -521,49 +583,42 @@ void quality_settings() {
  SaveStore store(t.path,RomVersion::us_rev_a);const auto sidecar=store.settings_path();
  store.load_preferences(store.load());
   store.request_fake_walls(true);check(!store.fake_walls_preference(),"a requested Fake walls is not stored until applied");
-  check(!store.choose({0,200},true,initial) && store.fake_walls_preference() && read(sidecar).rfind("psmodern-options 10\n",0)==0,"Fake walls applied, format 10");
+  check(!store.choose({0,200},true,initial) && store.fake_walls_preference() && read(sidecar).rfind("psmodern-randomizer-options 1\n",0)==0,"Fake walls applied, the branch's header");
   store.request_fake_walls(false);check(!store.choose({0,200},true,initial) && !store.fake_walls_preference() &&
-                                        read(sidecar).rfind("psmodern-options 10\n",0)!=0,"Fake walls off returns to an older format");
+                                        read(sidecar).rfind("psmodern-options ",0)==0,"Fake walls off returns to PSModern's format");
   store.request_pitfalls(true);check(!store.pitfalls_preference(),"a requested Pitfalls is not stored until applied");
-  check(!store.choose({0,200},true,initial) && store.pitfalls_preference() && read(sidecar).rfind("psmodern-options 11\n",0)==0,"Pitfalls applied, format 11");
+  check(!store.choose({0,200},true,initial) && store.pitfalls_preference() && read(sidecar).rfind("psmodern-randomizer-options 1\n",0)==0,"Pitfalls applied, the branch's header");
   store.load_preferences(store.load());check(store.pitfalls_preference(),"Pitfalls read back");
   store.request_pitfalls(false);check(!store.choose({0,200},true,initial) && !store.pitfalls_preference() &&
-                                      read(sidecar).rfind("psmodern-options 11\n",0)!=0,"Pitfalls off returns to an older format");
+                                      read(sidecar).rfind("psmodern-options ",0)==0,"Pitfalls off returns to PSModern's format");
   store.request_remember_cursor(true);store.request_hover_button(true);
   check(!store.remember_cursor_preference() && !store.hover_button_preference(),"requested Menu cursor and Hover button wait for choose");
   check(!store.choose({0,200},true,initial) && store.remember_cursor_preference() && store.hover_button_preference() &&
-        read(sidecar).rfind("psmodern-options 9\n",0)==0,"both applied, format 9");
+        read(sidecar).rfind("psmodern-randomizer-options 1\n",0)==0,"both applied, the branch's header");
   store.request_remember_cursor(false);store.request_hover_button(false);
   check(!store.choose({0,200},true,initial) && !store.remember_cursor_preference() && !store.hover_button_preference() &&
-        read(sidecar).rfind("psmodern-options 9\n",0)!=0,"both off, an older format");
+        read(sidecar).rfind("psmodern-options ",0)==0,"both off, PSModern's format");
   store.request_door_keys(true);check(!store.door_keys_preference(),"a requested Door keys is not stored until applied");
-  check(!store.choose({0,200},true,initial) && store.door_keys_preference() && read(sidecar).rfind("psmodern-options 8\n",0)==0,"Door keys applied, format 8");
+  check(!store.choose({0,200},true,initial) && store.door_keys_preference() && read(sidecar).rfind("psmodern-randomizer-options 1\n",0)==0,"Door keys applied, the branch's header");
   check(!store.choose({0,200},initial) && store.door_keys_preference(),"applying options alone keeps Door keys");
   store.request_door_keys(false);check(!store.choose({0,200},true,initial) && !store.door_keys_preference() &&
-                                       read(sidecar).rfind("psmodern-options 8\n",0)!=0,"Door keys off returns to an older format");
+                                       read(sidecar).rfind("psmodern-options ",0)==0,"Door keys off returns to PSModern's format");
   store.request_revealed_map(true);check(!store.revealed_map_preference(),"a requested REVEALED is not stored until applied");
-  check(!store.choose({0,200},true,initial) && store.revealed_map_preference() && read(sidecar).rfind("psmodern-options 7\n",0)==0,"REVEALED applied, format 7");
+  check(!store.choose({0,200},true,initial) && store.revealed_map_preference() && read(sidecar).rfind("psmodern-randomizer-options 1\n",0)==0,"REVEALED applied, the branch's header");
   check(!store.choose({0,200},initial) && store.revealed_map_preference(),"applying options alone keeps REVEALED");
 }
-// The randomizer branch: the automap's third value, and the Quality of life
-// page (Door keys, Menu cursor, Hover button, Fake walls), saved like the other values.
+// The randomizer branch's Quality of life page (Door keys, Menu cursor, Hover
+// button, Revealed map, Fake walls, Pitfalls), saved like the other values.
 void quality_of_life() {
  MenuRig rig;
- rig.gameplay();
- rig.tap({.down=true});rig.tap({.down=true});
- rig.tap({.right=true});check(rig.menu.draft().automap && !rig.menu.draft().revealed_map,"Automap: On");
- rig.tap({.right=true});check(rig.menu.draft().automap && rig.menu.draft().revealed_map,"Automap: Revealed");
- rig.tap({.right=true});check(!rig.menu.draft().automap && !rig.menu.draft().revealed_map,"Automap: Off again");
- rig.tap({.left=true});check(rig.menu.draft().revealed_map,"left goes back to Revealed");
- rig.tap({.cancel=true});
- check(rig.menu.page()==OptionsPage::home && !rig.menu.shared_changed(),"Back discards the automap draft");
- rig.tap({.down=true});rig.tap({.accept=true});
+ rig.tap({.down=true});rig.tap({.down=true});rig.tap({.down=true});rig.tap({.accept=true});
  check(rig.menu.page()==OptionsPage::quality,"the fourth category opens Quality of life");
  rig.tap({.right=true});rig.tap({.down=true});rig.tap({.right=true});rig.tap({.down=true});rig.tap({.right=true});
- rig.tap({.down=true});rig.tap({.right=true});
- check(rig.menu.draft().door_keys && rig.menu.draft().remember_cursor && rig.menu.draft().hover_button && rig.menu.draft().fake_walls &&
-       rig.menu.shared_changed(),"the four switches are staged");
- rig.tap({.down=true});rig.tap({.right=true});check(rig.menu.draft().pitfalls,"Pitfalls is the fifth");
+ check(rig.menu.draft().door_keys && rig.menu.draft().remember_cursor && rig.menu.draft().hover_button &&
+       rig.menu.shared_changed(),"door keys, cursor and Hovercraft are staged");
+ rig.tap({.down=true});rig.tap({.right=true});check(rig.menu.draft().revealed_map,"Revealed map is the fourth");
+ rig.tap({.down=true});rig.tap({.right=true});check(rig.menu.draft().fake_walls,"Fake walls the fifth");
+ rig.tap({.down=true});rig.tap({.right=true});check(rig.menu.draft().pitfalls,"Pitfalls the sixth");
  rig.tap({.down=true});
  check(rig.tap({.accept=true})==MenuAction::apply,"Quality of life has its Save");
  rig.menu.shared_saved();
@@ -606,15 +661,15 @@ void options_frames(const std::filesystem::path& output) {
   };
   MenuRig game({.rates={25,400},.automap=true});render(game,"options");
   game.gameplay();render(game,"gameplay");
+  game.tap({.down=true});game.tap({.down=true});render(game,"meseta");game.tap({.up=true});game.tap({.up=true});
   game.tap({.up=true});game.menu.failed();render(game,"save-failed");
   MenuRig picture({.widescreen=WidescreenMode::fill});picture.audiovisual();render(picture,"picture-sound");
   picture.tap({.down=true});picture.tap({.down=true});render(picture,"fm-unavailable");
   MenuRig quality({.door_keys=true,.hover_button=true});quality.tap({.down=true});quality.tap({.down=true});quality.tap({.down=true});
   quality.tap({.accept=true});quality.tap({.down=true});quality.tap({.down=true});render(quality,"quality-of-life");
+  quality.tap({.down=true});render(quality,"revealed-map");
   quality.tap({.down=true});render(quality,"fake-walls");
   quality.tap({.down=true});render(quality,"pitfalls");
-  MenuRig revealed({.automap=true,.revealed_map=true});revealed.gameplay();revealed.tap({.down=true});revealed.tap({.down=true});
-  render(revealed,"gameplay-revealed");
  }
 }
 
@@ -659,7 +714,7 @@ void rom(const char* path,const char* output){
  }
  options_frames(output ? std::filesystem::path(output) : std::filesystem::path());
  Temporary temp;FrameDriver app(bytes,SaveStore(temp.path,identify_digest(sha1(*bytes))));
- check(!app.choose_options({50,400}),"real ROM Apply");app.machine().cpu().pc.uint16_value=0xaf;app.run({});check(app.effective_options()==game::Options{50,400},"real ROM dispatcher applies");
+ check(!app.choose_options({50,400,100}) && app.options_pending() && app.effective_options()==game::Options{},"real ROM Apply");app.machine().cpu().pc.uint16_value=0xaf;app.run({});check(app.effective_options()==game::Options{50,400,100},"real ROM dispatcher applies");
 }
 int crash_worker(const char* folder,std::string_view phase){
  const std::filesystem::path root(folder);const auto raw=root/save_name(RomVersion::us_rev_a);
@@ -683,6 +738,6 @@ int main(int argc,char**argv){
     try{
  if(argc==4 && std::string_view(argv[1])=="--crash-worker")return crash_worker(argv[2],argv[3]);
  if(argc>1){if(!std::filesystem::is_regular_file(argv[1]))return 77;scaffold.emplace(oracle::Scaffold::originals);rom(argv[1],argc>2?argv[2]:nullptr);}
- else{scaffold.emplace(oracle::Scaffold::authored);codec();interface_codec();interface_persistence();settings_durability();persistence();widescreen_rotation();failures();driver();widescreen_driver();encounter_choices();navigation();quality_of_life();quality_settings();sound_row();}
+ else{scaffold.emplace(oracle::Scaffold::authored);codec();interface_codec();interface_persistence();settings_durability();persistence();widescreen_rotation();failures();driver();widescreen_driver();encounter_choices();reward_choices();navigation();quality_of_life();quality_settings();sound_row();}
  std::cout<<"Options tests passed.\n";return 0;
  }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

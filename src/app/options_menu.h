@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "app/automap_mode.h"
 #include "app/host.h"
 #include "game/options.h"
 #include "app/language_mapping.h"
@@ -80,7 +81,7 @@ enum class MenuAction { none,apply,close,controls,language };
 enum class SoundAvailability { available,no_rom,failed };
 struct OptionsValues {
     game::Options rates{};
-    bool automap=false;
+    AutomapMode automap={};
     bool revealed_map=false;     // the automap's third value: each floor shown whole (with automap on)
     // Quality of life (the randomizer branch): a button opens a locked or
     // magic door when the bag holds its key; menus reopen where their cursor

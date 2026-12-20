@@ -34,7 +34,7 @@ struct AppArguments {
     std::optional<std::filesystem::path> record_path;
     game::Options options;
     game::OptionOverrides overrides;
-    // Milestone 26: --randomizer <seed>[-<shops>-<money chests>] plays a seed.
+    // Randomizer: --randomizer <seed>[-<shops>-<money chests>] plays a seed.
     std::optional<rando::Settings> randomizer;
 };
 // A ROM file read completely and identified.
@@ -111,12 +111,12 @@ public:
     // Recording mode (or the test-only driver without routines).
     bool options_restricted() const { return original_only_; }
     std::optional<std::string> choose_options(const game::Options& options);
-    std::optional<std::string> choose_options(const game::Options& options,bool automap);
+    std::optional<std::string> choose_options(const game::Options& options,AutomapMode automap);
     // Also stores the profile's widescreen mode (like the
     // automap, never a routine option and never pending); on a failed write the
     // stored switch is kept.
-    std::optional<std::string> choose_options(const game::Options& options,bool automap,WidescreenMode widescreen);
-    std::optional<std::string> choose_options(const game::Options& options,bool automap,WidescreenMode widescreen,
+    std::optional<std::string> choose_options(const game::Options& options,AutomapMode automap,WidescreenMode widescreen);
+    std::optional<std::string> choose_options(const game::Options& options,AutomapMode automap,WidescreenMode widescreen,
                                               InterfaceMode interface_preference);
     InterfaceMode interface_preference() const { return store_.interface_preference(); }
     InterfaceMode effective_interface() const { return effective_interface_; }
@@ -154,9 +154,10 @@ public:
     HostMenu menu_purpose() const { return menu_purpose_; }
     // Automap. Tracking runs for an identified image with routines on and not
     // recording, even with the option off; the option only gates the screen.
+    std::optional<game::MapView> side_map() const;
     bool automap_tracking() const { return bool(tracker_); }
     bool automap_enabled() const { return automap_ && tracker_; }
-    bool automap_option() const { return automap_; }
+    AutomapMode automap_option() const { return automap_; }
     // The automap's REVEALED value: the map shows each floor whole. Requested
     // before choose_options, stored with the automap switch.
     bool revealed_map_option() const { return store_.revealed_map_preference(); }
@@ -200,7 +201,7 @@ public:
     void set_clean_background(bool on);
     const CleanFrame* clean_frame() const { return clean_ ? clean_->shown() : nullptr; }
     const WideView* wide_view() const { return wide_.get(); }
-    // Milestone 26: a seed's session. At the free-exploration wait it gives
+    // Randomizer: a seed's session. At the free-exploration wait it gives
     // what events and placeholder items bring (items through the chest's own
     // steps, money, companions through the join routine 00:16F1) and queues
     // short notices, shown once the game's own windows are done.
@@ -286,7 +287,10 @@ private:
     std::unique_ptr<Machine> machine_;
     RoutineRegistry routines_;
     game::Options chosen_,effective_;
-    bool original_only_=false,automap_=false;
+    bool original_only_=false;
+    game::MapView current_map() const;
+    std::optional<std::uint8_t> walk_floor_;
+    AutomapMode automap_{};
     std::unique_ptr<game::DungeonTables> tables_;
     std::unique_ptr<game::ExplorationTracker> tracker_;
     std::optional<game::MapView> map_view_;
@@ -322,6 +326,9 @@ private:
     const Memory::Rom* wide_rom_=nullptr;
     // The last frame end's memory while its cartridge RAM is not yet written.
     std::optional<Memory> unwritten_;
+    // An observation after the frame latch belongs to the next snapshot.
+    std::optional<std::pair<unsigned,SaveTime>> observed_save_;
+    void latch_save_time();
     std::optional<std::string> stopped_;
 };
 // The Options Language row and its tests: prepare everything the switch

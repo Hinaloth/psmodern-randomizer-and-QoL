@@ -120,6 +120,8 @@ void quiet(const app::FrameOutput& out,const std::string& what) { check(!out.sav
 // One driver played through a recording: the seven manifest components and
 // the cycle count after every frame, and the exploration at each change.
 struct Trace {
+    unsigned panels=0;
+    std::vector<std::string> audio;
     std::vector<replay::Manifest> frames;
     std::vector<std::uint64_t> cycles;
     std::vector<std::pair<std::uint64_t,game::Exploration>> explorations;
@@ -140,6 +142,14 @@ Trace play(app::FrameDriver& d,const replay::Recording& rec,const std::string& w
         if(before)before(n);
         at.reset();
         auto out=d.run(rec.input_at(n));quiet(out,what);
+        if(const auto view=d.side_map()) {
+            std::vector<std::uint32_t> canvas(344*192),picture(256*192);
+            app::centre_pixels(picture,d.machine().picture(),nullptr);
+            app::render_side_map(canvas,picture,*view,344,app::Language::english,"M");
+            ++t.panels;
+        }
+        t.audio.push_back(sha1({reinterpret_cast<const std::uint8_t*>(out.samples.values.data()),
+                                out.samples.values.size()*sizeof(std::int16_t)}));
         if(after)after(n);
         check(at.has_value(),what+": the frame observer did not run");
         (*at)[6]=sha1(writes.take(n+1,std::move(out.writes)));
@@ -175,6 +185,7 @@ bool at_sample(app::FrameDriver& d,const std::vector<MapEvent>& log) {
            log.back().kind==MapEvent::Kind::sample && log.back().cycles+70000>d.machine().cycles();
 }
 void same_frames(const Trace& x,const Trace& y,const std::string& what) {
+    check(x.audio==y.audio,what+": different PSG samples");
     check(x.frames.size()==y.frames.size(),what+": different frame counts");
     for(std::size_t n=0;n<x.frames.size();++n) {
         if(x.cycles[n]!=y.cycles[n])throw std::runtime_error(what+": cycles differ after frame "+std::to_string(n));
@@ -186,15 +197,31 @@ void same_frames(const Trace& x,const Trace& y,const std::string& what) {
 // The window, grid colours, every icon's pixels and the legend, from a known
 // view; nothing outside the window changes.
 void screen_test(const app::RomFont& font,const std::filesystem::path& frames) {
-    using game::MapKind;namespace colors=app::automap_colors;namespace layout=app::automap_layout;
+    using game::MapKind;
     game::MapView view{};
     const MapKind kinds[]{MapKind::unknown,MapKind::floor,MapKind::wall,MapKind::stairs_up,MapKind::stairs_down,MapKind::door,
                           MapKind::locked_door,MapKind::magic_door,MapKind::chest,MapKind::opened_chest,MapKind::pitfall};
     for(unsigned i=0;i<std::size(kinds);++i)view.cells[16+i].kind=kinds[i];
     view.cells[48]={MapKind::stairs_up,true};view.cells[49]={MapKind::door,true};
     view.cells[80].kind=MapKind::floor;view.party_cell=80;
-    check(app::floor_label_text(1)=="FLOOR 1" && app::floor_label_text(12)=="FLOOR 12" && app::floor_label_text(-1)=="FLOOR B1" &&
-          app::floor_label_text(-12)=="FLOOR B12" && app::floor_label_text(0).empty(),"floor label text");
+    // Two floor cells with opposite observed walls. The remaining sides
+    // face unexplored cells and must not look like dead ends.
+    view.cells[136].kind=view.cells[170].kind=MapKind::floor;
+    for(int n:{135,120,171,186})view.cells[n].kind=MapKind::wall;
+    auto check_edges=[](const auto& image,int origin,int stride,int size) {
+        auto at=[&](int n,int x,int y) {
+            return image[origin+(n/16*size+y)*stride+n%16*size+x];
+        };
+        constexpr auto wall=0xff3ab0c9u,open=0xff104866u;
+        for(int p=1;p<size-1;++p) {
+            check(at(136,0,p)==wall && at(136,p,0)==wall && at(170,size-1,p)==wall &&
+                  at(170,p,size-1)==wall,"known walls close corridors");
+            check(at(136,size-1,p)==open && at(136,p,size-1)==open && at(170,0,p)==open &&
+                  at(170,p,0)==open,"unknown neighbors leave corridors open");
+        }
+    };
+    check(app::floor_label_text(1)=="Floor 1" && app::floor_label_text(12)=="Floor 12" && app::floor_label_text(-1)=="Floor B1" &&
+          app::floor_label_text(-12)=="Floor B12" && app::floor_label_text(0).empty(),"floor label text");
     unsigned variant=0;
     for(const std::int8_t ahead:{std::int8_t{-16},std::int8_t{1},std::int8_t{16},std::int8_t{-1}}) {
         view.party_ahead=ahead;
@@ -202,73 +229,42 @@ void screen_test(const app::RomFont& font,const std::filesystem::path& frames) {
         view.floor_level=levels[variant++];
         std::array<std::uint32_t,256*192> pixels;pixels.fill(0xff123456);
         app::render_automap(pixels,font,view);
-        auto at=[&](unsigned cell,int x,int y){return pixels[(layout::grid_y+cell/16*8+y)*256+layout::grid_x+cell%16*8+x];};
+        check_edges(pixels,34*256+18,256,8);
+        auto at=[&](unsigned cell,int x,int y){return pixels[(34+cell/16*8+y)*256+18+cell%16*8+x];};
         for(int y=0;y<192;++y)for(int x=0;x<256;++x)
-            if(x<8||x>=248||y<8||y>=184)check(pixels[y*256+x]==0xff123456,"the map changed a pixel outside its window");
-        // Every interior pixel outside the grid, title and legend is black.
-        for(int y=16;y<176;++y)for(int x=16;x<240;++x) {
-            const bool grid=x>=24 && x<152 && y>=32 && y<160,legend=x>=168 && y>=32 && y<32+14*9+8,title=y>=16 && y<24 && ((x>=24 && x<48) || x>=layout::floor_label_x);
-            if(!grid && !legend && !title)check(pixels[y*256+x]==colors::black,"stray pixel in the map window");
-        }
-        std::array<std::uint32_t,256*192> text{};font.text(text,24,16,"MAP",0xffffffff);
-        for(int y=16;y<24;++y)for(int x=24;x<48;++x)check((pixels[y*256+x]==colors::white)==(text[y*256+x]!=0),"title");
-        {   // The floor label shares the title row, in the legend's columns, inside the window's border.
-            const auto label_text=app::floor_label_text(view.floor_level);
-            std::array<std::uint32_t,256*192> label{};font.text(label,layout::floor_label_x,layout::title_y,label_text,0xffffffff);
-            for(int y=16;y<24;++y)for(int x=layout::floor_label_x;x<240;++x)check((pixels[y*256+x]==colors::white)==(label[y*256+x]!=0),"floor label");
-            check(layout::floor_label_x+8*static_cast<int>(label_text.size())<=240 && layout::floor_label_x>=48,"the label fits the title row beside MAP");
-        }
-        for(unsigned i=0;i<std::size(kinds);++i) {
-            const auto icon=[&]()->std::optional<app::MapIcon> {
-                switch(kinds[i]) {
-                    case MapKind::stairs_up: return app::MapIcon::stairs_up; case MapKind::stairs_down: return app::MapIcon::stairs_down;
-                    case MapKind::door: case MapKind::locked_door: case MapKind::magic_door: return app::MapIcon::door;
-                    case MapKind::chest: return app::MapIcon::chest; case MapKind::opened_chest: return app::MapIcon::opened_chest;
-                    case MapKind::pitfall: return app::MapIcon::pitfall; default: return std::nullopt;
-                }
-            }();
-            const auto background=app::automap_background(kinds[i]);
-            const auto drawing=icon ? app::automap_icon(*icon) : app::IconPixels{};
-            for(int y=0;y<8;++y)for(int x=0;x<8;++x) {
-                auto expected=drawing[y][x] ? drawing[y][x] : background;
-                if(drawing[y][x]==colors::brown && kinds[i]==MapKind::locked_door)expected=colors::grey;
-                if(drawing[y][x]==colors::brown && kinds[i]==MapKind::magic_door)expected=colors::magic;
-                check(at(16+i,x,y)==expected,"cell colour or icon pixel");
+            if(x<6||x>=250||y<6||y>=186)check(pixels[y*256+x]==0xff123456,"outside map");
+        check(at(16,1,1)==0xff06111e && at(16,0,0)==0xff163650 && at(17,1,1)==0xff104866 &&
+              at(18,1,1)==0xff142d45,"unknown, dots, floor and wall");
+        check(at(19,2,0)==0xff52e5fa && at(20,5,0)==0xffff8cb5,"up and down arrows");
+        const int cells[]{80,24,25,19,20,48,21,22,23,26};
+        std::set<std::array<std::uint32_t,64>> icons;
+        for(int i=0;i<10;++i) {
+            const int y=34+13*i+(i>=3?3:0)+(i>=6?3:0);
+            std::array<std::uint32_t,64> mask{};
+            for(int v=0;v<8;++v)for(int u=0;u<8;++u) {
+                auto color=pixels[(y+v)*256+165+u];
+                mask[v*8+u]=color;
+                if(color==0xff081829)color=i ? 0xff062038 : 0xff0a2733;
+                int x=u,row=v;
+                if(!i && ahead==1){x=7-v;row=u;}
+                if(!i && ahead==16){x=7-u;row=7-v;}
+                if(!i && ahead==-1){x=v;row=7-u;}
+                check(at(cells[i],x,row)==color,"legend matches mapped symbol and direction");
+                if(i==5)check(at(49,x,row)==color,"exit wins over door");
             }
+            check(icons.insert(mask).second,"distinct legend symbols");
         }
-        check(app::automap_background(MapKind::unknown)==colors::black && app::automap_background(MapKind::floor)==colors::floor &&
-              app::automap_background(MapKind::wall)==colors::wall && app::automap_background(MapKind::door)==colors::wall,"backgrounds");
-        check(at(16+5,4,3)==colors::orange && at(16+6,4,3)==colors::orange && at(16+7,4,3)==colors::orange,"one door drawing: the knob stays orange");
-        const auto exit=app::automap_icon(app::MapIcon::exit);
-        for(int y=0;y<8;++y)for(int x=0;x<8;++x) {
-            check(at(48,x,y)==(exit[y][x] ? exit[y][x] : colors::floor),"exit replaces the stairs icon");
-            check(at(49,x,y)==(exit[y][x] ? exit[y][x] : colors::wall),"exit replaces the door icon");
-        }
-        // The party arrow points along party_ahead: its tip is on that edge.
-        const auto party=app::automap_icon(app::MapIcon::party);
-        for(int y=0;y<8;++y)for(int x=0;x<8;++x) {
-            int sx=x,sy=y;
-            if(ahead==1){sx=y;sy=7-x;} else if(ahead==16){sx=7-x;sy=7-y;} else if(ahead==-1){sx=7-y;sy=x;}
-            check(at(80,x,y)==(party[sy][sx] ? party[sy][sx] : colors::floor),"party arrow rotation");
-        }
-        const int tip_x=ahead==1 ? 7 : ahead==-1 ? 0 : 3,tip_y=ahead==-16 ? 0 : ahead==16 ? 7 : 3;
-        check(at(80,tip_x,tip_y)==colors::yellow,"party arrow tip faces the party's direction");
-        const char* labels[]{"YOU","CHEST","EMPTY","UP","DOWN","EXIT","DOOR","LOCKED","MAGIC","PIT"};
-        for(unsigned i=0;i<10;++i) {
-            std::array<std::uint32_t,256*192> label{};const int y=layout::legend_y+static_cast<int>(i)*layout::legend_step;
-            font.text(label,layout::legend_label_x,y,labels[i],0xffffffff);
-            for(int py=y;py<y+8;++py)for(int px=layout::legend_label_x;px<240;++px)
-                check((pixels[py*256+px]==colors::white)==(label[py*256+px]!=0),"legend label");
-            static constexpr app::MapIcon icons[]{app::MapIcon::party,app::MapIcon::chest,app::MapIcon::opened_chest,app::MapIcon::stairs_up,
-                app::MapIcon::stairs_down,app::MapIcon::exit,app::MapIcon::door,app::MapIcon::door,app::MapIcon::door,app::MapIcon::pitfall};
-            const auto drawing=app::automap_icon(icons[i]);
-            const auto background=i>=6 && i<=8 ? colors::wall : colors::floor;
-            for(int py=0;py<8;++py)for(int px=0;px<8;++px) {
-                auto expected=drawing[py][px] ? drawing[py][px] : background;
-                if(drawing[py][px]==colors::brown && i==7)expected=colors::grey;
-                if(drawing[py][px]==colors::brown && i==8)expected=colors::magic;
-                check(pixels[(y+py)*256+layout::legend_icon_x+px]==expected,"legend icon");
-            }
+        std::vector<std::uint32_t> canvas(344*192);
+        for(int width=320;width<=344;width+=2) {
+            app::render_side_map(canvas,pixels,view,width,app::Language::portuguese,"BACKSPACE");
+            const int offset=(344-width)/2;
+            for(int y=0;y<192;++y)check(std::equal(pixels.begin()+y*256,pixels.begin()+(y+1)*256,
+                canvas.begin()+y*344+offset),"uncropped dungeon");
+            const int k=width>=340 ? 5 : 4;
+            const auto origin=(67-7*k)*344+offset+256+(width-256)/2-8*k;
+            check_edges(canvas,origin-k*344,344,k);
+            check(canvas[origin+3*k+1]==0xff52e5fa && canvas[origin+4*k+(k==5?3:0)]==0xffff8cb5,
+                  "compact stairs");
         }
         if(ahead==-16)write_ppm(frames/"screen-synthetic.ppm",pixels);
     }
@@ -290,7 +286,7 @@ void session(const Setup& s,const app::RomFont& font,const std::filesystem::path
     const auto fb=fresh(s,"off"),fc=fresh(s,"on");
     {
         app::SaveStore store(fc,s.version);store.load_preferences(store.load());
-        check(!store.choose({},true,store.load()),"applying the automap option");
+        check(!store.choose({},app::AutomapMode::side,store.load()),"applying the automap option");
     }
     std::vector<std::string> writes;
     auto raw=[&](const std::filesystem::path& p,const Memory::CartridgeRam& image){writes.push_back("sav");app::atomic_save(p,image);};
@@ -327,6 +323,14 @@ void session(const Setup& s,const app::RomFont& font,const std::filesystem::path
     check(written.find(saved_digest) && *written.find(saved_digest)==*at_save && written==app::parse_automap(app::read_text_file(b.store().automap_path(),app::automap_max_bytes,"automap")),
           "the saved game's record is on disk");
     check(app::used_slot_digests(c.machine().memory().cartridge_ram()).count(saved_digest)==1,"the record belongs to a used slot");
+    for(auto* driver:{&b,&c}) {
+        const auto& store=driver->store();
+        const auto times=app::parse_save_times(app::read_text_file(store.times_path(),app::save_times_max_bytes,"save times"));
+        const auto raw=store.load();
+        check(times[0].seconds>0 && times[0].digest==app::saved_block_digest(raw,1) &&
+              raw==driver->machine().memory().cartridge_ram(),"first-dungeon dates the saved slot on disk");
+        for(unsigned i=1;i<times.size();++i)check(times[i].digest.empty(),"only slot one was saved");
+    }
     check(refused_modes.size()>=2,"map refused in several non-dungeon modes");
     check(c.machine().peek(dungeon::game_mode)==dungeon::dungeon_mode,"first-dungeon ends in a dungeon");
     const auto passivity=timer.seconds();
@@ -340,6 +344,7 @@ void session(const Setup& s,const app::RomFont& font,const std::filesystem::path
         const auto& input=n<2 ? turn : FrameInput{};
         if(n>=2) { check(!c.request_menu(HostMenu::map),"map admitted mid-turn");++refused; }
         quiet(b.run(input),"option off");quiet(c.run(input),"option on");
+        check(c.side_map().has_value(),"stable panel through turn");
         turned=n>=2 && count(lc,MapEvent::Kind::sample)>samples && c.machine().peek(dungeon::facing)!=facing;
     }
     check(turned && refused>10,"the turn ran without admitting the map");
@@ -360,7 +365,7 @@ void session(const Setup& s,const app::RomFont& font,const std::filesystem::path
     const auto ram=c.machine().memory().ram();
     quiet(b.run({}),"options hold");quiet(c.run({}),"map hold");
     check(b.menu_active() && b.menu_purpose()==HostMenu::options && c.menu_active() && c.menu_purpose()==HostMenu::map,"holds began");
-    check(c.map_view() && *c.map_view()==view_now(c),"the view is build_view of the held state");
+    check(!c.side_map() && c.map_view() && *c.map_view()==view_now(c),"the view is build_view of the held state");
     write_ppm(frames/(s.region+"-first-dungeon-hold.ppm"),screen(background,font,*c.map_view()));
     for(unsigned n=0;n<120;++n) {
         FrameInput hostile{};hostile.pause=true;hostile.reset=true;hostile.pads[0].up=hostile.pads[0].one=true;
@@ -377,13 +382,14 @@ void session(const Setup& s,const app::RomFont& font,const std::filesystem::path
     }
     check(!c.menu_active(),"the map closed");
     for(unsigned n=0;n<20;++n) { quiet(b.run({}),"after options");quiet(c.run({}),"after map"); }
+    check(c.side_map()==view_now(c),"live map restored after hold");
     check(b.machine().equivalent(c.machine()),"the machine after the map hold equals the machine after the Options hold");
     check(c.machine().peek(0xc204)==0 && c.machine().peek(0xc205)==0 && c.machine().peek(dungeon::game_mode)==dungeon::dungeon_mode,
           "input released and play continues in the dungeon");
     // Options open: the map key is ignored; play continues afterwards.
     admitted=false;
     for(unsigned n=0;n<120 && !admitted;++n) { admitted=c.request_menu(); quiet(c.run({}),"options"); }
-    check(admitted && c.menu_active() && c.menu_purpose()==HostMenu::options && !c.request_menu(HostMenu::map),"map refused while Options is open");
+    check(admitted && !c.side_map() && c.menu_active() && c.menu_purpose()==HostMenu::options && !c.request_menu(HostMenu::map),"map refused while Options is open");
     c.close_menu();for(unsigned n=0;n<100 && c.menu_active();++n)quiet(c.run({}),"options close");
     const auto direction=c.machine().peek(dungeon::facing);
     for(unsigned n=0;n<30;++n)quiet(c.run(n<2 ? turn : FrameInput{}),"turn after the hold");
@@ -763,7 +769,7 @@ void passivity(const Setup& s,const std::string& stem) {
     for(const auto& folder:{fa,fb,fc})place_image(s,stem,rec,folder);
     for(const auto& folder:{fc}) {
         app::SaveStore store(folder,s.version);store.load_preferences(store.load());
-        check(!store.choose({},true,store.load()),"applying the automap option");
+        check(!store.choose({},app::AutomapMode::side,store.load()),"applying the automap option");
     }
     app::FrameDriver a(s.rom,app::SaveStore(fa,s.version),{},true);
     app::FrameDriver b(s.rom,app::SaveStore(fb,s.version));
@@ -774,7 +780,17 @@ void passivity(const Setup& s,const std::string& stem) {
     Trace ta,tb,tc;
     OriginalTracker original;
     parallel({[&]{ ta=play(a,rec,stem+" recording",la); },[&]{ tb=play(b,rec,stem+" option off",lb); },
-              [&]{ tc=play(c,rec,stem+" option on",lc); },[&]{ original=original_tracker(s,rec,stem); }});
+              [&]{ tc=play(c,rec,stem+" option on",lc,{},[&](std::uint64_t n) {
+                  // Zero-based frames in the US walk recordings. Mode 0B can
+                  // remain set throughout a nested battle, menu or fall.
+                  if(s.region!="us")return;
+                  if((stem=="dungeon-walk-1" && ((n>=6531 && n<6566) || (n>=8647 && n<9356))) ||
+                     (stem=="dungeon-walk-2" && ((n>=4069 && n<5488) || (n>=8019 && n<8101))) ||
+                     (stem=="dungeon-continue" && n>=1899))
+                      check(!c.side_map(),stem+": panel during transition at "+std::to_string(n));
+              }); },[&]{ original=original_tracker(s,rec,stem); }});
+    check(!ta.panels && !tb.panels && (stem!="first-dungeon" || tc.panels),stem+": Side coverage");
+    std::cout<<stem<<": "<<tc.panels<<" panel frames\n";
     same_frames(ta,tb,stem+": recording mode against the option off");
     same_frames(ta,tc,stem+": recording mode against the option on");
     check(a.machine().equivalent(b.machine()) && a.machine().equivalent(c.machine()),

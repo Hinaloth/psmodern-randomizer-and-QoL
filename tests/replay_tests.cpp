@@ -94,8 +94,8 @@ int main() {
                 check(fails({flag,"100",flag,"100"},"more than once"));
             }
             check(fails({"--encounter-rate","24"},"one of 0, 25, 50, 100 or 200")&&fails({"--encounter-rate","400"},"one of 0, 25, 50, 100 or 200")&&
-                  fails({"--experience-rate","25"},"one of 100, 200 or 400")&&fails({"--experience-rate","1000"},"one of 100, 200 or 400")&&
-                  fails({"--experience-rate","0"},"one of 100, 200 or 400"));
+                  fails({"--experience-rate","25"},"one of 100, 150, 200, 300 or 400")&&fails({"--experience-rate","1000"},"one of 100, 150, 200, 300 or 400")&&
+                  fails({"--experience-rate","0"},"one of 100, 150, 200, 300 or 400"));
             // Refusals name the flag and its value; explicit 100 is original mode and never refused.
             auto refused=[&](std::vector<const char*> words,const std::string& part){
                 try{parsed(words).refuse_with("--lockstep","reason");}catch(const std::runtime_error& e){return std::string(e.what()).find(part)!=std::string::npos;}return false;};

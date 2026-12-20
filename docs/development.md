@@ -113,7 +113,7 @@ whole-number scale, lowered until it fits the usable display bounds. A
 maximized, minimized or fullscreen window keeps its size. Alt+Enter toggles
 borderless desktop fullscreen.
 
-`psmodern.exe --version` prints `PSModern 1.10.2` and exits with 0 before any
+`psmodern.exe --version` prints `PSModern 1.11.0` and exits with 0 before any
 window or SDL start-up; combined with any other argument it is refused. The
 version comes from `project(PSModern VERSION ...)` in `CMakeLists.txt`,
 through the generated header `PSModernVersion.h`.
@@ -318,6 +318,27 @@ reader validates and ignores that switch, keeps the other settings in all three
 records, and writes format 2 or 3 on the next settings save if all modes are
 still OFF or ON.
 
+**Save times.** The optional `.sav.times` file starts with
+`psmodern-save-times 1`. Up to five rows hold a slot number (1–5), the
+lowercase SHA-256 of its 1,024 saved bytes and Unix seconds, separated by
+spaces. At `00:1D2D` HL identifies the used flag. The driver captures that
+slot and time with the next frame snapshot or normal exit. The store writes
+the companion atomically after SRAM, under the same lock. A failure goes
+to the log and retries at the next save or explicit flush. A crash can
+lose dates. Recording skips time tracking. See [Saves](player-controls.md#saves).
+
+**Settings format 8.** The row layout stays the same as in format 7.
+The automap token accepts 2 (Side) in addition to 0 (Off) and 1 (Button,
+previously On). Only a committed, pending or backup row with Side requires
+format 8. Version 1.11.0 rejects the whole companion in that case. Keep a
+copy of the shared folder before a downgrade.
+
+**Settings format 7.** Each populated row extends format 6 with a battle
+meseta percentage. Zero links it to EXP, as in versions 1–6. An independent
+rate (including 100) or EXP of 150 or 300 in any row requires at least format 7.
+Older releases through 1.10.2 reject the entire companion and use defaults.
+The following writer rules apply only when every retained row is compatible.
+
 **Settings formats 5 and 6 (FILL and Interface).** Format 6 adds one
 interface token to each populated record (0 Original, 1 Enhanced). Earlier
 formats imply Original. Release 1.4.0 preserves an unsupported companion
@@ -425,21 +446,24 @@ the host runs and cancels the game's own field menu, which clears the two
 bytes the field menu always clears, as that original action does, so opening
 the map is not invisible to the game. The `MapView` is built once when the hold begins and
 drawn over the captured picture (`src/app/automap_screen.cpp`), with the floor
-label (`FLOOR 2`, `FLOOR B1`) in the title row beside `MAP`, from
+label (`Floor 2`, `Floor B1`) in the title row, from
 `DungeonTables::floor_level`, which counts inside each stack of floors joined
 by stairs ([dungeons](how-it-works/dungeons.md#floors-in-stacks-and-the-maps-floor-label)); the Map, Options or Button 2
-binding closes it. The Options window has a third row, AUTOMAP OFF, ON or
-REVEALED. REVEALED builds the view from the dungeon the party stands in
-(`game::dungeon_cells`: from the party's cell through every door, fake wall
-and stairs cell, following stairs and pitfalls both ways through the other
-floors, without wrapping, plus the cells beside; an exit is shown and not
-walked through). Those cells count as seen and no others do, so what was
-explored in another dungeon sharing the floor stays hidden; the stored
+binding closes it. Gameplay offers Off, Button and Side. Both active
+modes show the binding in the title bar. Side uses the same view builder,
+without the hold. The panel occupies 64 to 88 columns to the right of
+the intact picture. The host composes the visible crop before CRT and
+scaling. The panel yields to overlapping touch controls and native windows.
+On the randomizer branch, Quality of life's Revealed map switch (with the
+automap on, in either mode) builds the view from the dungeon the party
+stands in (`game::dungeon_cells`: from the party's cell through every door,
+fake wall and stairs cell, following stairs and pitfalls both ways through
+the other floors, without wrapping, plus the cells beside; an exit is shown
+and not walked through). Those cells count as seen and no others do, so what
+was explored in another dungeon sharing the floor stays hidden; the stored
 exploration is unchanged. The ROM check in `rando_tests` follows the stairs
 and pitfalls from all 44 entrances: every open cell belongs to one place, and
 revealing from any of a place's floors shows none of another's.
-The window title adds the Map binding (`Map: M / X` by default) while the
-option is on or REVEALED.
 
 **Tests.** `automap_unit` and `automap_store_unit` (ROM-free) cover the model
 and the file; `rom_<version>_automap_view` the real tables, and
@@ -457,7 +481,7 @@ dungeon departure forgets the fake-wall sample, and the mode test at
 `00:0F48` refuses mode `$2B`); `rom_<version>_automap_passivity_<recording>`
 (`first-dungeon` and `deep-dungeon` of each version, US `boss`, the three
 US dungeon recordings and US `field-menu`), in which four drivers play the recording on four
-threads: recording mode, the option off, the option on but never opened, and
+threads: recording mode, the option off, Side drawing without a hold, and
 the original (the test-side oracle machine) with a tracker; their machines must be equal after every frame
 and at the end, and the three trackers must log the same events (samples with
 their values and cycles, stage, Continue, reset, leave) and hold the same
@@ -1191,7 +1215,7 @@ which need no reference.
 
 ```text
 psmodern_replay <rom> <recording> --dump <selection> --out <new-folder> [--cart-ram <file>] [--no-routines] [--lockstep] [--lockstep-strict] [--compare-recording] [--census <file>]
-                      [--encounter-rate <0|25|50|100|200>] [--experience-rate <100|200|400>]
+                      [--encounter-rate <0|25|50|100|200>] [--experience-rate <100|150|200|300|400>] [--meseta-rate <100|200|400|800>]
 ```
 
 The runner links no SDL and reads no app save. It checks the ROM and initial
@@ -1722,7 +1746,7 @@ interrupts at every position) and `routine_irq_query`.
 
 ### Options
 
-Two optional flags change the game. The app loads saved preferences for
+Three optional flags change the game. The app loads saved preferences for
 omitted fields; an explicit flag overrides just that field, even at 100.
 The headless replay runner always defaults to original and reads no app
 settings. The flags exist in `psmodern.exe` and `psmodern_replay`, share
@@ -1732,7 +1756,8 @@ one parser (`src/game/option_flags.h`) and take their allowed values from
 | Flag | Allowed values | Effect |
 | --- | --- | --- |
 | `--encounter-rate <percent>` | 0, 25, 50, 100 or 200; default 100 | Scales the random-encounter threshold on the map and in dungeons: threshold times the rate divided by 100, rounded down, at most 255. 0 turns random encounters off but still consumes the draw. Fixed and story fights are untouched |
-| `--experience-rate <percent>` | 100, 200 or 400; default 100 | Scales the experience reward once, rounded down, at most 65,535 and never zero when the original reward is not; the message and every character's gain use that value |
+| `--experience-rate <percent>` | 100, 150, 200, 300 or 400; default 100 | Scales the experience reward once, rounded down, at most 65,535 and never zero when the original reward is not; the message and every character's gain use that value |
+| `--meseta-rate <percent>` | 100, 200, 400 or 800, linked to EXP by default | Scales only battle money, rounded down and capped at 65,535 |
 
 A value must be a whole number of digits with no sign or space; a value
 that is not on the list, a missing value or a flag given twice is an error with
@@ -1743,8 +1768,7 @@ with `--no-routines`, `--lockstep`, `--lockstep-strict` and
 and cannot be compared. An explicit 100 is accepted in those modes too. App
 recording forces original execution, retaining configured preferences even
 when SRAM changes, and ignores the Options binding. CLI overrides remain
-session-only until the player opens and leaves Options, which saves the
-displayed values and supersedes launch flags.
+session-only unless the player saves the displayed choices in Gameplay.
 
 **Maintainer decision (2026-11-11).** The options take fixed values, not
 ranges: encounters 0, 50, 100 or 200 percent and experience 100, 200 or 400
@@ -1761,8 +1785,8 @@ experience ceiling keeps gaining one level per fight. The formulas are explained
 Apply first persists configured preferences and queues their activation. A new
 Apply supersedes an older pending choice. Effective rates and their captured
 registry remain unchanged until the native main dispatcher `00:00AF`, after
-the complete mode handler, so a battle's displays, character awards and money
-share one rate. Activation uses the instruction hook forwarded through
+the complete mode handler. Each battle keeps the same pair of rates from
+setup through the last award. Activation uses the instruction hook forwarded through
 `run_frame` without redirecting execution; no hook runs inside a registered
 routine or accepted interrupt. Registry replacement happens only at depth 0, at the main dispatcher `00:00AF`
 (old entries stay alive until nested deliveries end). Reset reaches that dispatcher; F5 creates
@@ -1781,7 +1805,7 @@ psmodern_replay <rom> <recording> --dump 1 --out <new-folder> [--cart-ram <file>
 The census then has five option segments: `00:0F5B` and `01:5FB0` (the
 two threshold comparisons) and `00:170D` and `00:1773` (the reward load and the
 per-character addition), plus `01:60BC` (the battle-money production store).
-The experience rate controls the last three. With an option on, a segment is the original
+The last store follows EXP unless a fixed meseta rate is selected. With an option on, a segment is the original
 instruction rendered by C++ with a register adjusted around it; it adds no
 time and takes interrupts and frame ends at the same boundaries as the
 original. A healthy enhanced census has no refused call on these five; the

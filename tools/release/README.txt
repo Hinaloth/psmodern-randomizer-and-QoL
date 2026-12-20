@@ -81,14 +81,18 @@ SAVES & COMMAND LINE
 
 Save through the game's own menu as on the cartridge. Files live in
 %APPDATA%\PSModern\shared: one cartridge-compatible .sav shared by both
-languages, small companions for options and dungeon maps, and a .bak backup
+languages, small companions for options, maps and slot times, and a .bak backup
 made before the first write of each session. Only one PSModern window can use
 a save at a time. To forget remembered ROMs, delete %APPDATA%\PSModern\roms.txt.
 
 Command-line launch (session overrides):
 
-  psmodern.exe "game.sms" [--encounter-rate N] [--experience-rate N]
+  psmodern.exe "game.sms" [--encounter-rate N] [--experience-rate N] [--meseta-rate N]
   psmodern.exe --version
+
+Battle meseta follows EXP (100/150/200/300/400%) unless you set
+--meseta-rate to 100, 200, 400 or 800. Enhanced displays the last save
+time for each slot. Copy the .sav.times file with the save to keep it.
 
 LICENSE
 

@@ -42,7 +42,7 @@ int main(int argc,char**argv){
         const auto version=identify_digest(recording.rom_sha1);
         app::atomic_save(root/app::save_name(version),original.memory().cartridge_ram());
         app::FrameDriver driver(rom,app::SaveStore(root,version));driver.machine()=original;
-        if(driver.choose_options({50,400}))throw std::runtime_error("Pending Apply failed");
+        if(driver.choose_options({50,300,800}))throw std::runtime_error("Pending Apply failed");
         for(;frame<recording.frames && driver.options_pending();++frame){
             // Milestone 14: the driver takes a frame's sound at the frame
             // observer (a run can end after the segment crossing the frame end).
@@ -58,7 +58,7 @@ int main(int argc,char**argv){
                 if(const auto* entry=driver.routines().find(game::experience_award_unit);entry && entry->counters.cpp_calls)awarded=true;
             }
         }
-        if(driver.options_pending() || driver.effective_options()!=game::Options{50,400} || !awarded || deferred<100)
+        if(driver.options_pending() || driver.effective_options()!=game::Options{50,300,800} || !awarded || deferred<100)
             throw std::runtime_error("Apply did not wait across battle awards then activate at dispatcher");
     }
     test::remove_temporary_folder(root);

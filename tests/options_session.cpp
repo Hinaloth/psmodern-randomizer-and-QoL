@@ -208,10 +208,11 @@ app::MenuInput scripted_menu(SDL_Window* w,const app::Controller& controller){
             if(!app::load_crt_preference(controls_folder))throw std::runtime_error("CRT retry was not written");
             return {.down=true}; // Gameplay
         case 23:return {.accept=true};
-        case 25:case 29:case 33:return {.right=true};
-        case 27:case 31:case 35:case 37:return {.down=true};
-        case 39:return {.accept=true};
-        case 41:return {.cancel=true};
+        case 25:case 29:case 37:return {.right=true}; // encounters, 150% EXP, map
+        case 33:return {.left=true}; // independent 800% meseta
+        case 27:case 31:case 35:case 39:case 41:return {.down=true};
+        case 43:return {.accept=true};
+        case 45:return {.cancel=true};
         default:return {};
         }
     }
@@ -533,7 +534,7 @@ int main(int argc,char**argv){
         auto store=app::SaveStore::shared(root/"PSModern");
         const bool after_fill=mode_under_test>=5;
         const auto saved_mode=after_fill ? WidescreenMode::fill : mode_under_test==4 ? WidescreenMode::on : WidescreenMode::off;
-        if(store.load_preferences(store.load())!=(after_fill ? game::Options{0,200} : game::Options{0,100}) ||
+        if(store.load_preferences(store.load())!=(after_fill ? game::Options{0,150,800} : game::Options{0,100}) ||
            store.automap_preference()!=after_fill || store.widescreen_preference()!=saved_mode)
             throw std::runtime_error("Options exit or restricted session persisted the wrong choices");
     }
