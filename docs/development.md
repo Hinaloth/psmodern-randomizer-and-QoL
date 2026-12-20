@@ -353,17 +353,18 @@ is `2`. The writer checks the committed, pending and backup records. It
 uses format 6 when any retained record selects Enhanced. Otherwise it
 writes format 5 if any contains FILL, format 3 if any contains ON and none
 contains FILL, and format 2 without the widescreen field if all are OFF.
-Format 8 is format 7 with a door keys token (`0` or `1`) after the interface
-field; it is written only when a retained record has the Door keys switch on.
-Format 9 is format 8 with two more tokens, Menu cursor and Hover button (`0` or
-`1` each); it is written only when a retained record has one of them on.
-Format 10 is format 9 with a Fake walls token (`0` or `1`) after Hover button;
-it is written only when a retained record has the Fake walls switch on.
-Format 11 is format 10 with a Pitfalls token (`0` or `1`) after Fake walls;
-it is written only when a retained record has the Pitfalls switch on.
-Format 7 is format 6 with `2` allowed in the automap field (REVEALED); it is
-written only when a retained record selects REVEALED, so turning it back to
-ON or OFF returns the file to the older formats.
+**The randomizer branch's settings.** When a retained record has one of the
+branch's switches on (Revealed map, Door keys, Menu cursor, Hover button, Fake
+walls, Pitfalls), the file starts `psmodern-randomizer-options 1` and each
+populated row is a format 8 row followed by those six tokens (`0` or `1`
+each), in that order. With them all off the branch writes PSModern's own
+formats above, which PSModern itself can open. Before PSModern's formats 7
+and 8, the branch numbered its own formats 7 to 11, still read: its 7 allowed
+`2` in the automap field (on, revealed) and added nothing, so a 7 row without a
+meseta rate is the branch's; its 8 added a door keys token after the interface
+field and was written only when a record had them on, so an 8 file with a `1`
+there (never a meseta rate) is the branch's; its 9 added Menu cursor and Hover
+button, 10 Fake walls and 11 Pitfalls.
 Releases 1.3.2 and 0.4.0 can read formats 3 and 2, respectively. Applying ON before
 downgrading can leave the file in format 5 while its backup still holds FILL.
 
