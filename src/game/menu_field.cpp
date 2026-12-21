@@ -1114,7 +1114,12 @@ void register_all(RoutineRegistry& registry) {
         [](auto& z) -> Exit { return add_item_replace_chosen(z); });                                                        // after the item list is closed (00:3656)
     add(0x2807,add_unit,{F(0x27DF)},{.inherited_stack=2},[](auto& z) -> Exit { return add_item_not_droppable(z); });        // after the "cannot give up" text
     add(0x2814,add_unit,{F(0x2824,2)},{.inherited_stack=2},[](auto& z) -> Exit { return add_item_swapped(z); });            // after the swap text
-    add(0x282E,menu::find_item_unit,{R(0x2834),R(0x2838)},{},[](auto& z) -> Exit { return find_item(z); });
+    {   // Observed: the randomizer may answer a gift's or a search's question
+        // whether the party carries its item (the randomizer branch); the
+        // host sees only observed entries.
+        auto spec=mk::segment(menu::find_item_unit,{R(0x2834),R(0x2838)},{}); spec.observe_entry=true;
+        mk::add_segment(registry,at0(0x282E),std::move(spec),[](auto& z) -> Exit { return find_item(z); });
+    }
 
     // ---- SEARCH ----
     const auto search=menu::search_unit;

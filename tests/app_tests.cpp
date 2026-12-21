@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "rando/session.h"
 #include "app/frame_driver.h"
 #include "scaffold.h"
 #include "app/automap_store.h"
@@ -406,6 +407,21 @@ void observed_segments() {
         }
         if (missing!=awaiting)
             throw std::runtime_error("host-watched addresses without an observed segment:"+names);
+    }
+}
+// The randomizer branch's hooks in the frame driver (a gift's or search's
+// carry check, its add, a shop row's choice, a message) see the game only at
+// observed segment entries: each must begin one, or the hook never runs.
+void randomizer_hooks_observed() {
+    for (const char* digest:{"07fcf297be4f4c9d92cd3f119a7ac48467e06838","fd8dad6acb6fa75dc8e9bbaea2a7e9fd486fc2dd"}) {
+        RoutineRegistry real;
+        check(game::register_routines(real,digest,game::Options{}),"identified registry");
+        for (const auto entry:{RoutineEntry{0,rando::party::carry_check},RoutineEntry{0,0x279F},RoutineEntry{0,rando::party::shop_choice},
+                               RoutineEntry{1,0x575A}}) {
+            const auto* routine=real.find(entry);
+            char name[16];std::snprintf(name,sizeof name,"%02X:%04X",entry.bank,entry.address);
+            if (!routine || !routine->spec.observe_entry) throw std::runtime_error(std::string("randomizer hook ")+name+" does not begin an observed segment");
+        }
     }
 }
 // Authored programs for the frame driver (no ROM): a body at 00:0100 that
@@ -1154,7 +1170,7 @@ void flags() {
 int main() {
     // The authored programs' code that no test renders runs on the oracle's core.
     oracle::Scaffold scaffold;
-    try { colours(); scaling(); canvas_windows(); compositing(); inputs(); saves(); backups(); driver(); flags(); guard(); observed_segments();
+    try { colours(); scaling(); canvas_windows(); compositing(); inputs(); saves(); backups(); driver(); flags(); guard(); observed_segments();randomizer_hooks_observed();
         frame_end_save(); game_stop(); hooks_at_depth(); save_time_files(); automap_files(); unavailable_fm(); resampling(); speed_indicator(); pacing(); screen_pacing();
         std::cout<<"App test groups passed (no SDL or ROM).\n"; return 0;
     } catch (const std::exception& e) { std::cerr<<e.what()<<'\n'; return 1; }
