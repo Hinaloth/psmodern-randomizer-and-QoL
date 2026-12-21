@@ -60,7 +60,8 @@ follows the maintainer's logic sheet. Among its rules:
 - The Road Pass opens the spaceport. Noah's (Lutz's) recruitment and the Road
   Pass open Gothic, Loar, Abion and Bortevo; so does the Hovercraft alone, by water.
 - Dr. Luveno's ship (the Dungeon Key for his hideout, and Hapsby) opens the rest
-  of Motavia and Dezoris.
+  of Motavia and Dezoris; the spaceport and the Hovercraft open them too, but
+  Sopia.
 - The Compass chest appears only after Odin is cured.
 - The Dungeon Key chest appears only after Eppi's elder has spoken.
 - Eppi, in the forest, is reached with the Compass or by Land Rover
@@ -80,7 +81,10 @@ not Noah in the party. The Hovercraft reaches the same lands by water
 Hovercraft needs nothing else (maintainer, 2026-12-21): a seed may lead
 through the Road Pass and the manhole, or through the Hovercraft, and both
 stay open. The same goes for the lost island's tower and Drasgow's dungeon,
-which only the Hovercraft reaches.
+which only the Hovercraft reaches. On Motavia the Hovercraft also goes round
+the sea from Paseo: the Road Pass, the Passport and the Hovercraft reach
+Uzo, Casba, Casba Cave and Tajim's Cave, and from Uzo Dezoris, without
+Luveno's ship (maintainer, 2026-12-21). Sopia keeps the ship's gate.
 
 **Maintainer decision (2026-12-14).** Taking Luveno's ship before the Land
 Rover cuts Paseo's side of Motavia off (Paseo, its shops, the passageway to its

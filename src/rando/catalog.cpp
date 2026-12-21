@@ -271,11 +271,11 @@ Catalog::Catalog(std::span<const std::uint8_t> image) {
         {"Dr. Mad's reward",laconian_pot,{0x4A29,0x4A36},event_at(21,0xC8,"Dr. Mad")&gate::myau,false,{"Abion","Abion"},{0x4A2B}},
         {"Hapsby",hapsby,{0x5546},gate::palma_east(ItemSet{polymaterial}),false,{"Bortevo","Bortevo"},{0x554B}},
         // Bortevo's hovercraft: Casba's villager tells of it (sheet), Hapsby repairs it (01:556C).
-        {"Hovercraft",hovercraft,{0x5576},gate::spaceship(ItemSet{hapsby}),false,{"Bortevo","Bortevo"},{0x557B}},
+        {"Hovercraft",hovercraft,{0x5576},gate::palma_east(ItemSet{hapsby})&gate::motavia_far(),false,{"Bortevo","Bortevo"},{0x557B}},
         // The Laerma tree on Dezoris: the Ice Digger's passage, the torch, and a
         // Laconian Pot besides the one Myau's trade took (sheet). The tree takes
         // the torch (00:2571) before it asks whether the party carries the nuts.
-        {"Laerma nuts",nuts,{0x257D},gate::spaceship(ItemSet{ice_digger,torch,second_laconian_pot}),false,{"Dezoris","Dezoris"},{0x2582},true},
+        {"Laerma nuts",nuts,{0x257D},gate::motavia_far(ItemSet{ice_digger,torch,second_laconian_pot}),false,{"Dezoris","Dezoris"},{0x2582},true},
     };
     for(std::size_t n=0;n<gifts.size();++n) {
         const auto& g=gifts[n];
@@ -303,7 +303,7 @@ Catalog::Catalog(std::span<const std::uint8_t> image) {
     // Both reach the shared tail's carry check (00:28B4); each asks for its
     // location number (C309) with a `cp n` (00:2873, 00:2894).
     const std::vector<Gift> searches{
-        {"Buried flute",flute,{0x2890},gate::spaceship(),false,{"Gothic","Gothic"},{0x28B4}},          // Uzo's villager, then Gothic
+        {"Buried flute",flute,{0x2890},gate::palma_east()&gate::motavia_far(),false,{"Gothic","Gothic"},{0x28B4}},          // Uzo's villager, then Gothic
         {"Buried shield",mirror_shield,{0x28AC},gate::spaceship(ItemSet{gas_shield,hovercraft}),false,{"Motavia","Motavia"},{0x28B4}},  // Sopia, the lake's island
     };
     const std::array<std::uint16_t,2> search_areas{0x2873,0x2894};
@@ -373,8 +373,8 @@ Catalog::Catalog(std::span<const std::uint8_t> image) {
                   Requirement requirement; Place place; std::uint16_t question_site=0; };
     const std::vector<Talk> talks{
         {"Suelo",0xC501,false,0x25,0,0,Requirement::always(),{"Camineet","Camineet"}},
-        {"Uzo's villager",0xC507,false,0,200,0x4F2E,gate::spaceship(),{"Uzo","Uzo"}},
-        {"Casba's villager",0xC508,false,0x29,0,0x4F6B,gate::spaceship(),{"Casba","Casba"}},
+        {"Uzo's villager",0xC507,false,0,200,0x4F2E,gate::motavia_far(),{"Uzo","Uzo"}},
+        {"Casba's villager",0xC508,false,0x29,0,0x4F6B,gate::motavia_far(),{"Casba","Casba"}},
         {"Sopia's leader",0xC509,false,0,300,0x50A0,gate::spaceship(ItemSet{gas_shield}),{"Sopia","Sopia"}},
         {"Eppi's elder",0xC604,true,0x28,0,0x4BB7,gate::eppi(),{"Eppi","Eppi"},0x4B9D},
     };
@@ -446,7 +446,7 @@ Catalog::Catalog(std::span<const std::uint8_t> image) {
 
     // The ending: Baya Malay, the Air Castle and Lassic, then Dark Force. The
     // sheet marks the Laconian arms and the mirror shield as required.
-    goal_=gate::spaceship(gate::myau|gate::noah|gate::odin|ItemSet{
+    goal_=gate::motavia_far(gate::myau|gate::noah|gate::odin|ItemSet{
         hovercraft,mirror_shield,prism,nuts,second_laconian_pot,torch,amber_eye,ice_digger,crystal,miracle_key,
         laconian_sword,laconian_axe,laconian_shield});
     for(const auto& o:goal_.options()) progression_=progression_|o;

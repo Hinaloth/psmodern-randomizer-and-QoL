@@ -50,6 +50,12 @@ inline Requirement palma_east(ItemSet also={}) {
 inline Requirement spaceship(ItemSet also={}) { return palma_east(ItemSet{dungeon_key,hapsby}|also); }
 // Paseo and the near part of Motavia, by the commercial spaceport.
 inline constexpr ItemSet motavia_near{road_pass,passport};
+// Uzo, Casba, their caves (Casba Cave, Tajim's Cave) and Dezoris: by Luveno's
+// ship, or by the spaceport to Paseo and the Hovercraft around Motavia's sea,
+// Dezoris then being reached from Uzo (maintainer, 2026-12-21). Sopia keeps
+// the ship's gate.
+inline constexpr ItemSet by_sea{road_pass,passport,hovercraft};
+inline Requirement motavia_far(ItemSet also={}) { return spaceship(also)|Requirement::all(by_sea|also); }
 // A magic door: the Miracle Key, or Noah's spell.
 inline Requirement magic() { return Requirement::all({miracle_key})|Requirement::all(noah); }
 // Eppi, in the forest: found with the Compass, or reached by Land Rover
