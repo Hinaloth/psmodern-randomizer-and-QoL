@@ -37,9 +37,9 @@ inline constexpr ItemSet noah{companion_3};
 // the event, not Noah in the party (with Progressive Companions he can come
 // from anywhere). The event needs the Road Pass, the Passport and the Letter.
 // The Hovercraft reaches the same lands by water (maintainer's play-test,
-// 2026-12-15); with the Road Pass besides, to be safe.
+// 2026-12-15), on its own: either way opens them (maintainer, 2026-12-21).
 inline constexpr ItemSet manhole{road_pass,passport,letter};
-inline constexpr ItemSet by_water{road_pass,hovercraft};
+inline constexpr ItemSet by_water{hovercraft};
 // Palma's east, with `also` on either way.
 inline Requirement palma_east(ItemSet also={}) {
     return Requirement::all(manhole|also)|Requirement::all(by_water|also);

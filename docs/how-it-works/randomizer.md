@@ -58,7 +58,7 @@ matched, and every chest held what its seed placed.
 **Maintainer decision (2026-12-02).** What each town, dungeon and event needs
 follows the maintainer's logic sheet. Among its rules:
 - The Road Pass opens the spaceport. Noah's (Lutz's) recruitment and the Road
-  Pass open Gothic, Loar, Abion and Bortevo; so does the Hovercraft, by water.
+  Pass open Gothic, Loar, Abion and Bortevo; so does the Hovercraft alone, by water.
 - Dr. Luveno's ship (the Dungeon Key for his hideout, and Hapsby) opens the rest
   of Motavia and Dezoris.
 - The Compass chest appears only after Odin is cured.
@@ -76,8 +76,11 @@ companion in order). With Progressive Companions, Noah can come from anywhere
 while the manhole stays shut, so the gate is the event's own needs (the Road
 Pass, the Passport and the Letter; Maharu Cave is reached with the first two),
 not Noah in the party. The Hovercraft reaches the same lands by water
-(maintainer's play-test, 2026-12-15), so either way opens them; the logic asks
-the Road Pass with the Hovercraft as well, to be safe.
+(maintainer's play-test, 2026-12-15), so either way opens them, and the
+Hovercraft needs nothing else (maintainer, 2026-12-21): a seed may lead
+through the Road Pass and the manhole, or through the Hovercraft, and both
+stay open. The same goes for the lost island's tower and Drasgow's dungeon,
+which only the Hovercraft reaches.
 
 **Maintainer decision (2026-12-14).** Taking Luveno's ship before the Land
 Rover cuts Paseo's side of Motavia off (Paseo, its shops, the passageway to its

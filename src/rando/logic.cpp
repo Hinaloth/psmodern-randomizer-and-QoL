@@ -26,7 +26,7 @@ Requirement entrance(unsigned area, unsigned floor, unsigned cell) {
         case 19: return Requirement::always();                                  // Iala and Naula caves (doors: the key)
         case 20: return palma_east(ItemSet{hovercraft});
         case 22: return palma_east();                                       // the passage to Abion
-        case 23: return need(ItemSet{road_pass,hovercraft});                    // the lost island's tower
+        case 23: return need(ItemSet{hovercraft});                              // the lost island's tower
         }
         break;
     case 1:                                                // Motavia
@@ -44,7 +44,7 @@ Requirement entrance(unsigned area, unsigned floor, unsigned cell) {
         break;
     case 4: if(floor==2) return Requirement::always(); break;                   // Camineet's small dungeon
     case 5: if(floor==0 || floor==2 || floor==21) return palma_east(); break;  // Gothic and Abion's side
-    case 6: if(floor==21) return need(ItemSet{road_pass,hovercraft}); break;   // Drasgow
+    case 6: if(floor==21) return need(ItemSet{hovercraft}); break;             // Drasgow
     case 7: if(floor==33) return need(motavia_near);                            // the passage to Paseo's palace
             if(floor==39) return spaceship(); break;                        // Casba
     case 8: case 9: if(floor==40) return spaceship(); break;               // Skure

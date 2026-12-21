@@ -35,6 +35,20 @@ void requirement_algebra() {
     check((Requirement::never()&a)==Requirement::never(),"never absorbs and");
     check((Requirement::never()|a)==a,"never is neutral for or");
 }
+// Palma's east opens by the manhole (the Road Pass, the Passport and the
+// Letter) or by the Hovercraft alone (maintainer, 2026-12-21); the lost
+// island's tower and Drasgow's dungeon by the Hovercraft alone.
+void hovercraft_gates() {
+    using namespace item;
+    const auto east=gate::palma_east();
+    check(east.met(ItemSet{hovercraft}),"the Hovercraft alone opens Palma's east");
+    check(east.met(ItemSet{road_pass,passport,letter}),"the manhole still opens Palma's east");
+    check(!east.met(ItemSet{road_pass,passport}) && !east.met(ItemSet{road_pass}),"Palma's east needs one whole way");
+    check(gate::entrance(0,23,0).met(ItemSet{hovercraft}) && !gate::entrance(0,23,0).met(ItemSet{road_pass,passport,letter}),
+          "the lost island's tower by the Hovercraft alone");
+    check(gate::entrance(6,21,0).met(ItemSet{hovercraft}) && !gate::entrance(6,21,0).met(ItemSet{road_pass}),
+          "Drasgow's dungeon by the Hovercraft alone");
+}
 void paseo_locations(const Memory::Rom& image, const Catalog& catalog) {
     // Paseo's side: Paseo, its shops, the passageway to its palace, Maharu Cave.
     std::set<std::string> regions;
@@ -653,7 +667,7 @@ void with_cartridge(const Memory::Rom& image) {
 
 int main(int argc, char** argv) {
     try {
-        requirement_algebra();
+        requirement_algebra();hovercraft_gates();
         settings_text();
         if(argc==3) {
             // Both cartridges: a seed patches each with the same placement
