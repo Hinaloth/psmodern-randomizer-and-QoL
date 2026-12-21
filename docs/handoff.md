@@ -121,9 +121,11 @@ The maintainer played a seed to the ending and accepted each switch in play
 Parked: a generation setting to keep or remove the Baya Malay pit that makes
 TRAP necessary, and a replacement for a duplicate Passport.
 
-2026-12-21, local commits not yet pushed (`9770296`, `5e39cad`): 00:282E is
-now an observed entry, so the carry-check hook runs again (the Flute,
-Laerma's nuts and any gift whose item is carried were refused before); and
-the Hovercraft alone opens Palma's east, the lost island and Drasgow
-(maintainer decision). The complete suite ran on the Archipelago branch,
+2026-12-21, local commits not yet pushed (`9770296`, `5e39cad`, `b81975f`):
+00:282E is now an observed entry, so the carry-check hook runs again (the
+Flute, Laerma's nuts and any gift whose item is carried were refused
+before); the Hovercraft alone opens Palma's east, the lost island and
+Drasgow; and the Road Pass, Passport and Hovercraft reach Uzo, Casba, their
+caves and Dezoris without Luveno's ship (maintainer decisions). Sopia keeps
+the ship's gate until the maintainer says otherwise. The complete suite ran on the Archipelago branch,
 which holds both commits; this branch's own build was cleaned for disk.
