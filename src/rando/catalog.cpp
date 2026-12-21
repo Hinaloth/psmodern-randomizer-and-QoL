@@ -304,7 +304,7 @@ Catalog::Catalog(std::span<const std::uint8_t> image) {
     // location number (C309) with a `cp n` (00:2873, 00:2894).
     const std::vector<Gift> searches{
         {"Buried flute",flute,{0x2890},gate::palma_east()&gate::motavia_far(),false,{"Gothic","Gothic"},{0x28B4}},          // Uzo's villager, then Gothic
-        {"Buried shield",mirror_shield,{0x28AC},gate::spaceship(ItemSet{gas_shield,hovercraft}),false,{"Motavia","Motavia"},{0x28B4}},  // Sopia, the lake's island
+        {"Buried shield",mirror_shield,{0x28AC},gate::motavia_far(ItemSet{gas_shield,hovercraft}),false,{"Motavia","Motavia"},{0x28B4}},  // Sopia's leader ($C509, 00:28A2), the lake's island
     };
     const std::array<std::uint16_t,2> search_areas{0x2873,0x2894};
     for(std::size_t n=0;n<searches.size();++n) {
@@ -375,7 +375,7 @@ Catalog::Catalog(std::span<const std::uint8_t> image) {
         {"Suelo",0xC501,false,0x25,0,0,Requirement::always(),{"Camineet","Camineet"}},
         {"Uzo's villager",0xC507,false,0,200,0x4F2E,gate::motavia_far(),{"Uzo","Uzo"}},
         {"Casba's villager",0xC508,false,0x29,0,0x4F6B,gate::motavia_far(),{"Casba","Casba"}},
-        {"Sopia's leader",0xC509,false,0,300,0x50A0,gate::spaceship(ItemSet{gas_shield}),{"Sopia","Sopia"}},
+        {"Sopia's leader",0xC509,false,0,300,0x50A0,gate::motavia_far(ItemSet{gas_shield}),{"Sopia","Sopia"}},
         {"Eppi's elder",0xC604,true,0x28,0,0x4BB7,gate::eppi(),{"Eppi","Eppi"},0x4B9D},
     };
     for(std::size_t n=0;n<talks.size();++n) {

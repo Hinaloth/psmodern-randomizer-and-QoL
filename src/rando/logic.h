@@ -52,8 +52,8 @@ inline Requirement spaceship(ItemSet also={}) { return palma_east(ItemSet{dungeo
 inline constexpr ItemSet motavia_near{road_pass,passport};
 // Uzo, Casba, their caves (Casba Cave, Tajim's Cave) and Dezoris: by Luveno's
 // ship, or by the spaceport to Paseo and the Hovercraft around Motavia's sea,
-// Dezoris then being reached from Uzo (maintainer, 2026-12-21). Sopia keeps
-// the ship's gate.
+// Dezoris then being reached from Uzo (maintainer, 2026-12-21). Sopia also
+// needs the Gas Shield, either way.
 inline constexpr ItemSet by_sea{road_pass,passport,hovercraft};
 inline Requirement motavia_far(ItemSet also={}) { return spaceship(also)|Requirement::all(by_sea|also); }
 // A magic door: the Miracle Key, or Noah's spell.

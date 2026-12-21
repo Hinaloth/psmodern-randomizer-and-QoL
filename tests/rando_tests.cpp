@@ -49,7 +49,8 @@ void hovercraft_gates() {
     check(gate::entrance(6,21,0).met(ItemSet{hovercraft}) && !gate::entrance(6,21,0).met(ItemSet{road_pass}),
           "Drasgow's dungeon by the Hovercraft alone");
     // Uzo, Casba, their caves and Dezoris: by Luveno's ship, or by the
-    // spaceport and the Hovercraft (maintainer, 2026-12-21); Sopia by the ship.
+    // spaceport and the Hovercraft (maintainer, 2026-12-21); Sopia with the
+    // Gas Shield either way.
     const ItemSet sea{road_pass,passport,hovercraft}, ship{road_pass,passport,letter,dungeon_key,hapsby};
     for(const auto [floor,what]:{std::pair{36u,"Tajim's Cave"},{39u,"Casba Cave"}})
         check(gate::entrance(1,floor,0).met(sea) && gate::entrance(1,floor,0).met(ship) &&
@@ -57,6 +58,21 @@ void hovercraft_gates() {
     check(gate::entrance(2,43,0).met(sea) && gate::entrance(2,43,0).met(ship) && gate::shop(24).met(sea) && gate::shop(20).met(sea),
           "Dezoris, Uzo and Casba by the sea or the ship");
     check(!gate::entrance(2,43,0).met(ItemSet{road_pass,passport}),"Dezoris needs more than the spaceport");
+}
+// Sopia's leader and the Mirror Shield buried on the lake's island (whose dig
+// checks the leader's story byte): the Gas Shield, by the ship or by the sea.
+void sopia_locations(const Catalog& catalog) {
+    using namespace item;
+    const ItemSet sea{road_pass,passport,hovercraft,gas_shield}, ship{road_pass,passport,letter,dungeon_key,hapsby,gas_shield};
+    unsigned seen=0;
+    for(const auto& l:catalog.locations()) {
+        if(l.name!="Sopia's leader" && l.name!="Buried shield") continue;
+        ++seen;
+        const ItemSet more=l.name=="Buried shield" ? ItemSet{hovercraft} : ItemSet{};
+        check(l.requirement.met(sea|more) && l.requirement.met(ship|more),l.name+" by the sea or the ship");
+        check(!l.requirement.met(ItemSet{road_pass,passport,hovercraft}),l.name+" needs the Gas Shield");
+    }
+    check(seen==2,"Sopia's leader and the buried shield are in the catalog");
 }
 void paseo_locations(const Memory::Rom& image, const Catalog& catalog) {
     // Paseo's side: Paseo, its shops, the passageway to its palace, Maharu Cave.
@@ -214,6 +230,7 @@ void with_cartridge(const Memory::Rom& image) {
     const auto& locations=catalog.locations();
     xp_session(image,catalog);
     paseo_locations(image,catalog);
+    sopia_locations(catalog);
     std::map<LocationKind,int> kinds;
     for(const auto& l:locations) {
         ++kinds[l.kind];
