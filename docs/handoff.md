@@ -1,6 +1,6 @@
 # Session handoff
 
-Last updated: 2026-12-20
+Last updated: 2026-12-21
 
 ## Release 1.12.0 packaged for review, not published
 
@@ -120,3 +120,10 @@ The maintainer played a seed to the ending and accepted each switch in play
 (2026-12-06). One-time shop slots and kept declined chest items are deferred.
 Parked: a generation setting to keep or remove the Baya Malay pit that makes
 TRAP necessary, and a replacement for a duplicate Passport.
+
+2026-12-21, local commits not yet pushed (`9770296`, `5e39cad`): 00:282E is
+now an observed entry, so the carry-check hook runs again (the Flute,
+Laerma's nuts and any gift whose item is carried were refused before); and
+the Hovercraft alone opens Palma's east, the lost island and Drasgow
+(maintainer decision). The complete suite ran on the Archipelago branch,
+which holds both commits; this branch's own build was cleaned for disk.
